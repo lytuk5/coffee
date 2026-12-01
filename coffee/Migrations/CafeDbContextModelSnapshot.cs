@@ -366,6 +366,16 @@ namespace do_an_1.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CafeDuaHau.Models.LoyaltySettings", b =>
+                {
+                    b.Property<int>("Id").HasColumnType("int");
+                    b.Property<int>("DiscountPercent").HasColumnType("int");
+                    b.Property<int>("RequiredOrders").HasColumnType("int");
+                    b.HasKey("Id");
+                    b.ToTable("LoyaltySettings");
+                    b.HasData(new { Id = 1, RequiredOrders = 5, DiscountPercent = 0 });
+                });
+
             modelBuilder.Entity("CafeDuaHau.Models.Order", b =>
                 {
                     b.Property<string>("Id")
@@ -394,6 +404,10 @@ namespace do_an_1.Migrations
                     b.Property<string>("DeliveryAddress")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("LoyaltyDiscountAmount").HasColumnType("int");
+                    b.Property<int>("LoyaltyDiscountPercent").HasColumnType("int");
+                    b.Property<long>("LoyaltyOrdersUsed").HasColumnType("bigint");
 
                     b.Property<string>("Note")
                         .IsRequired()

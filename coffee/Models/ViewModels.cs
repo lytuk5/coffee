@@ -33,7 +33,10 @@ public class CheckoutViewModel
     [Display(Name = "Phương thức thanh toán")]
     public string PaymentMethod { get; set; } = "cash";
 
+    public int QuotedLoyaltyPercent { get; set; }
+
     // Chỉ để hiển thị lại, không nhận từ form
     [BindNever] public List<CartItem> Items { get; set; } = new();
     [BindNever] public int Total { get; set; }
+    [BindNever] public int LoyaltyDiscountAmount { get; set; }
 }

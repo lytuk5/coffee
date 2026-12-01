@@ -33,6 +33,10 @@
     </tbody>
 </table>
 
+@if (Model.LoyaltyDiscountPercent > 0)
+{
+    <p>Ưu đãi khách hàng thân thiết (@(Model.LoyaltyDiscountPercent)%): −@Money.Format(Model.LoyaltyDiscountAmount)</p>
+}
 <div class="order-card-footer">
     <span class="order-total">@Money.Format(Model.TotalAmount)</span>
     <span class="order-time">@Model.CreatedAt.ToString("HH:mm dd/MM/yyyy")</span>

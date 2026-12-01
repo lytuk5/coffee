@@ -43,9 +43,15 @@ public class Order
     public string DeliveryAddress { get; set; } = "";
     public List<OrderItem> Items { get; set; } = new();
     public int TotalAmount { get; set; }
+    public int LoyaltyDiscountPercent { get; set; }
+    public int LoyaltyDiscountAmount { get; set; }
+    public long LoyaltyOrdersUsed { get; set; }
     public string Note { get; set; } = "";
     public string PaymentMethod { get; set; } = "cash";
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+
+    public static int CalculateLoyaltyDiscount(int subtotal, int percent) =>
+        (int)Math.Round(subtotal * (percent / 100m), MidpointRounding.AwayFromZero);
 }

@@ -1,6 +1,7 @@
 @model List<MenuItem>
 @{
     ViewData["Title"] = "Quản lý thực đơn";
+    var loyalty = (LoyaltySettings)ViewData["LoyaltySettings"]!;
 }
 
 <section class="view coffee-admin">
@@ -13,6 +14,8 @@
             <a asp-action="Edit" class="btn-primary" data-add-menu>+ Thêm món</a>
             <button type="button" class="btn-secondary" aria-haspopup="dialog"
                     onclick="document.getElementById('stock-dialog').showModal()">Quản lý tồn kho</button>
+            <button type="button" class="btn-secondary" aria-haspopup="dialog"
+                    onclick="document.getElementById('loyalty-dialog').showModal()">Ưu đãi khách hàng thân thiết</button>
         </div>
         <form method="get" asp-action="Index" class="coffee-admin-filters">
             <input name="q" value="@ViewData["Keyword"]" placeholder="Tìm kiếm món ăn..." aria-label="Tìm món" />
@@ -149,6 +152,29 @@
     }
 </dialog>
 
+<dialog id="loyalty-dialog" class="login-dialog" aria-labelledby="loyalty-title">
+    <div class="login-dialog-heading">
+        <h2 id="loyalty-title">Ưu đãi khách hàng thân thiết</h2>
+        <form method="dialog">
+            <button class="login-dialog-close" aria-label="Đóng">×</button>
+        </form>
+    </div>
+    @if (TempData["LoyaltyMessage"] is string loyaltyMessage)
+    {
+        <p role="status">@loyaltyMessage</p>
+    }
+    <form method="post" asp-action="SetLoyalty" class="admin-form">
+        <p>Đơn đã giao được tính vào mốc. Ưu đãi áp dụng cho tổng tiền của đơn kế tiếp, sau đó số đơn được tính lại từ đầu.</p>
+        <label for="loyalty-orders">Số đơn đã giao cần đạt</label>
+        <input id="loyalty-orders" name="requiredOrders" type="number" min="1" step="1"
+               value="@loyalty.RequiredOrders" required />
+        <label for="loyalty-percent">Mức giảm (%) · nhập 0 để tắt</label>
+        <input id="loyalty-percent" name="discountPercent" type="number" min="0" max="100" step="1"
+               value="@loyalty.DiscountPercent" required />
+        <button class="btn-primary" type="submit">Lưu ưu đãi</button>
+    </form>
+</dialog>
+
 <dialog id="promotion-dialog" class="login-dialog" aria-labelledby="promotion-title">
     <div class="login-dialog-heading">
         <h2 id="promotion-title">Khuyến mãi</h2>
@@ -176,9 +202,10 @@
 </dialog>
 @section Scripts {
     <script>
-        if (window.location.hash === '#stock-dialog') {
+        if (['#stock-dialog', '#loyalty-dialog'].includes(window.location.hash)) {
+            const dialog = document.getElementById(window.location.hash.slice(1));
             history.replaceState(null, '', window.location.pathname + window.location.search);
-            document.getElementById('stock-dialog').showModal();
+            dialog.showModal();
         }
     </script>
     <script src="~/js/admin-menu.js" asp-append-version="true"></script>

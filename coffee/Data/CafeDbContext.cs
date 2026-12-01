@@ -6,6 +6,7 @@ namespace CafeDuaHau.Data;
 public class CafeDbContext(DbContextOptions<CafeDbContext> options) : DbContext(options)
 {
     public DbSet<Order> Orders => Set<Order>();
+    public DbSet<LoyaltySettings> LoyaltySettings => Set<LoyaltySettings>();
 
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<MenuItem> MenuItems => Set<MenuItem>();
@@ -20,6 +21,12 @@ public class CafeDbContext(DbContextOptions<CafeDbContext> options) : DbContext(
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<LoyaltySettings>(settings =>
+        {
+            settings.Property(rule => rule.Id).ValueGeneratedNever();
+            settings.HasData(new LoyaltySettings());
+        });
+
         modelBuilder.Entity<AdminAccount>().Property(account => account.UserName).HasMaxLength(64);
 
         modelBuilder.Entity<CustomerAccount>(account =>

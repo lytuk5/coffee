@@ -10,8 +10,13 @@
         <h2 id="checkout-dialog-title">Thông tin giao hàng</h2>
         <a class="login-dialog-close" asp-action="Index" aria-label="Đóng hộp thoại">×</a>
     </div>
+    @if (Model.QuotedLoyaltyPercent > 0)
+    {
+        <p>Ưu đãi khách hàng thân thiết (@(Model.QuotedLoyaltyPercent)%): −@Money.Format(Model.LoyaltyDiscountAmount)</p>
+    }
     <p class="checkout-dialog-total">Tổng cộng <strong>@Money.Format(Model.Total)</strong></p>
     <form method="post" asp-action="Checkout" class="checkout-dialog-form" novalidate>
+        <input type="hidden" asp-for="QuotedLoyaltyPercent" />
         <div asp-validation-summary="ModelOnly" class="admin-validation"></div>
         <div class="checkout-form-group">
             <label asp-for="RecipientName"></label>

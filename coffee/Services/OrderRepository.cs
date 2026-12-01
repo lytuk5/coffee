@@ -31,9 +31,48 @@ public class OrderRepository(CafeDbContext database)
     }
 
 
-    public string? Add(Order order)
+    public (long OrdersToReset, int DiscountPercent) GetLoyaltyOffer(Guid? customerId)
+    {
+        if (!customerId.HasValue)
+            return default;
+
+        var rule = database.LoyaltySettings.AsNoTracking().Single();
+        if (rule.DiscountPercent == 0)
+            return default;
+
+        var balance = database.Orders
+            .Where(order => order.CustomerAccountId == customerId && order.Status != OrderStatus.Cancelled)
+            .GroupBy(order => order.CustomerAccountId)
+            .Select(orders => orders.Sum(order => order.LoyaltyOrdersUsed > 0
+                ? -order.LoyaltyOrdersUsed
+                : order.Status == OrderStatus.Delivered ? 1L : 0L))
+            .SingleOrDefault();
+        return balance >= rule.RequiredOrders ? (balance, rule.DiscountPercent) : default;
+    }
+
+    public (string? UnavailableItem, bool DiscountChanged) Add(Order order, int quotedDiscountPercent)
     {
         using var transaction = database.Database.BeginTransaction();
+        if (order.CustomerAccountId is Guid customerId)
+        {
+            // Serialize checkouts for this account until its reward reservation commits.
+            var resource = $"LoyaltyCheckout:{customerId:N}";
+            database.Database.ExecuteSqlInterpolated($"""
+                DECLARE @result int;
+                EXEC @result = sys.sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive', @LockOwner = 'Transaction';
+                IF @result < 0 THROW 50001, 'Could not acquire the customer checkout lock.', 1;
+                """);
+        }
+
+        var offer = GetLoyaltyOffer(order.CustomerAccountId);
+        if (offer.DiscountPercent != quotedDiscountPercent)
+            return (null, true);
+
+        order.LoyaltyOrdersUsed = offer.OrdersToReset;
+        order.LoyaltyDiscountPercent = offer.DiscountPercent;
+        order.LoyaltyDiscountAmount = Order.CalculateLoyaltyDiscount(order.TotalAmount, offer.DiscountPercent);
+        order.TotalAmount -= order.LoyaltyDiscountAmount;
+
         foreach (var group in order.Items.GroupBy(item => item.ItemId).OrderBy(group => group.Key))
         {
             var quantity = group.Sum(item => item.Quantity);
@@ -44,7 +83,7 @@ public class OrderRepository(CafeDbContext database)
                     .SetProperty(item => item.StockQuantity, item => item.StockQuantity - quantity)
                     .SetProperty(item => item.IsSoldOut, item => item.StockQuantity == quantity));
             if (updated == 0)
-                return group.First().Name;
+                return (group.First().Name, false);
 
             var stockDeducted = database.MenuItems.Any(item => item.Id == group.Key && item.StockQuantity != null);
             foreach (var line in group)
@@ -54,7 +93,7 @@ public class OrderRepository(CafeDbContext database)
         database.Orders.Add(order);
         database.SaveChanges();
         transaction.Commit();
-        return null;
+        return (null, false);
     }
 
     public bool Cancel(string orderId, Guid customerId) =>

@@ -37,6 +37,7 @@ public class AdminController(CafeDbContext database) : Controller
         ViewData["PageCount"] = pageCount;
 
         LoadCategories();
+        ViewData["LoyaltySettings"] = database.LoyaltySettings.AsNoTracking().Single();
         ViewData["StockItems"] = database.MenuItems.AsNoTracking().OrderBy(item => item.Name).ToList();
 
         return View(items.OrderBy(item => item.CategoryId).ThenBy(item => item.Name).ThenBy(item => item.Id)
@@ -235,6 +236,25 @@ public class AdminController(CafeDbContext database) : Controller
         }
 
         return RedirectToAction(nameof(Index), controllerName: null, routeValues: null, fragment: "stock-dialog");
+    }
+
+    [HttpPost]
+    public IActionResult SetLoyalty(int? requiredOrders, int? discountPercent)
+    {
+        if (!ModelState.IsValid || requiredOrders is null or < 1 || discountPercent is null or < 0 or > 100)
+        {
+            TempData["LoyaltyMessage"] = "Nhập ít nhất 1 đơn và mức giảm từ 0 đến 100%.";
+        }
+        else
+        {
+            database.LoyaltySettings.Where(rule => rule.Id == LoyaltySettings.SettingsId)
+                .ExecuteUpdate(update => update
+                    .SetProperty(rule => rule.RequiredOrders, requiredOrders.Value)
+                    .SetProperty(rule => rule.DiscountPercent, discountPercent.Value));
+            TempData["LoyaltyMessage"] = "Đã lưu ưu đãi khách hàng thân thiết.";
+        }
+
+        return RedirectToAction(nameof(Index), controllerName: null, routeValues: null, fragment: "loyalty-dialog");
     }
 
     [HttpPost]

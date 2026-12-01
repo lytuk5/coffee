@@ -185,7 +185,12 @@ public class CartController : Controller
             UpdatedAt = now
         };
 
-        var unavailableItem = _orders.Add(order);
+        var (unavailableItem, discountChanged) = _orders.Add(order, model.QuotedLoyaltyPercent);
+        if (discountChanged)
+        {
+            ModelState.AddModelError("", "Ưu đãi đã thay đổi. Vui lòng kiểm tra tổng tiền và xác nhận lại.");
+            return View(BuildCheckoutModel(model, items));
+        }
         if (unavailableItem != null)
         {
             TempData["Error"] = $"Món {unavailableItem} đã hết hàng hoặc không đủ số lượng. Vui lòng kiểm tra lại giỏ hàng.";
@@ -255,7 +260,11 @@ public class CartController : Controller
     {
         ViewData["CartStock"] = GetCartStock(items);
         model.Items = items;
-        model.Total = items.Sum(i => i.LineTotal);
+        var subtotal = items.Sum(i => i.LineTotal);
+        model.QuotedLoyaltyPercent = _orders.GetLoyaltyOffer(CustomerIdentity.GetId(User)).DiscountPercent;
+        ModelState.Remove(nameof(model.QuotedLoyaltyPercent));
+        model.LoyaltyDiscountAmount = Order.CalculateLoyaltyDiscount(subtotal, model.QuotedLoyaltyPercent);
+        model.Total = subtotal - model.LoyaltyDiscountAmount;
         return model;
     }
 
