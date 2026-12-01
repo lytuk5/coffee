@@ -3,11 +3,9 @@
     var item = Model.Item;
     ViewData["Title"] = item.Name;
     var categoryName = ViewData["CategoryName"] as string;
-    var ratingCounts = Model.Reviews.GroupBy(review => review.Rating)
-        .ToDictionary(group => group.Key, group => group.Count());
+    var ratingCounts = Model.RatingCounts;
+    var reviewCount = ratingCounts.Values.Sum();
     var maxRatingCount = Math.Max(1, ratingCounts.Values.DefaultIfEmpty().Max());
-    var visibleReviews = Model.Reviews.Where(review => !Model.SelectedRating.HasValue ||
-        review.Rating == Model.SelectedRating).ToList();
 }
 
 <section class="view">
@@ -39,7 +37,7 @@
             }
             <h2>@item.Name</h2>
             <p>@item.Description</p>
-            <p><strong>@(item.IsSoldOut ? "Hết hàng" : "Còn hàng")</strong></p>
+            <p><strong>@item.AvailabilityLabel</strong></p>
 
             @if (item.HasSizes)
             {
@@ -57,7 +55,7 @@
             {
                 <partial name="_Price" model="@((item.Price, item.SalePrice(item.Price), ""))" />
             }
-            @if (!item.IsSoldOut)
+            @if (item.IsAvailable)
             {
                 <form class="admin-form menu-detail-form" method="post" asp-controller="Cart" asp-action="Add">
                     <input type="hidden" name="itemId" value="@item.Id" />
@@ -94,9 +92,10 @@
 
 <section class="view menu-reviews" id="reviews">
     <h2>Đánh giá món</h2>
-    @if (Model.Reviews.Count > 0)
+    @if (reviewCount > 0)
     {
-        <partial name="_RatingSummary" model="@((Model.Reviews.Average(review => review.Rating), Model.Reviews.Count))" />
+        var average = ratingCounts.Sum(entry => entry.Key * (double)entry.Value) / reviewCount;
+        <partial name="_RatingSummary" model="@((average, reviewCount))" />
     }
     <div class="review-overview">
         <div class="review-breakdown" role="group" aria-label="Số lượt theo mức sao">
@@ -132,11 +131,11 @@
             <button class="btn-primary">Gửi đánh giá</button>
         </form>
     }
-    @if (visibleReviews.Count == 0)
+    @if (Model.Reviews.Count == 0)
     {
         <p>@(Model.SelectedRating.HasValue ? $"Chưa có đánh giá {Model.SelectedRating} sao." : "Chưa có đánh giá.")</p>
     }
-    @foreach (var review in visibleReviews)
+    @foreach (var review in Model.Reviews)
     {
         <article class="menu-review">
             <p class="menu-review-meta">
@@ -174,5 +173,21 @@
                 </form>
             }
         </article>
+    }
+    @if (Model.PageCount > 1)
+    {
+        <nav class="admin-actions order-pagination" aria-label="Phân trang đánh giá">
+            @if (Model.Page > 1)
+            {
+                <a class="btn-secondary" asp-action="Details" asp-route-id="@item.Id" asp-route-rating="@Model.SelectedRating"
+                   asp-route-page="@(Model.Page - 1)" asp-fragment="reviews">Trang trước</a>
+            }
+            <span>Trang @Model.Page / @Model.PageCount</span>
+            @if (Model.Page < Model.PageCount)
+            {
+                <a class="btn-secondary" asp-action="Details" asp-route-id="@item.Id" asp-route-rating="@Model.SelectedRating"
+                   asp-route-page="@(Model.Page + 1)" asp-fragment="reviews">Trang sau</a>
+            }
+        </nav>
     }
 </section>

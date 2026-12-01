@@ -4,15 +4,35 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CafeDuaHau.Services;
 
+public enum OrderStatusUpdateResult
+{
+    Unchanged,
+    Updated,
+    StockLimitExceeded
+}
+
 public class OrderRepository(CafeDbContext database)
 {
-    public List<Order> GetByCustomer(Guid customerId) =>
-        database.Orders.AsNoTracking()
-            .Where(order => order.CustomerAccountId == customerId)
-            .OrderByDescending(order => order.CreatedAt)
-            .ToList();
+    public static DateTime VietnamToday => DateTime.UtcNow.AddHours(7).Date;
 
-    public List<Order> GetAll(string? keyword)
+    public bool Exists(string orderId, Guid customerId) =>
+        database.Orders.Any(order => order.Id == orderId && order.CustomerAccountId == customerId);
+
+    public long GetRevenue(DateTime start, DateTime end)
+    {
+        var utcStart = start > DateTime.MinValue.AddHours(7) ? start.AddHours(-7) : DateTime.MinValue;
+        var utcEnd = end.AddHours(-7);
+        return database.Orders
+            .Where(order => order.Status == OrderStatus.Delivered &&
+                ((order.DeliveredAtUtc >= utcStart && order.DeliveredAtUtc < utcEnd) ||
+                 (order.DeliveredAtUtc == null && order.UpdatedAt >= start && order.UpdatedAt < end)))
+            .Sum(order => (long)order.TotalAmount);
+    }
+
+    public (List<Order> Orders, int Page, int PageCount) GetByCustomer(Guid customerId, int page) =>
+        GetPage(database.Orders.AsNoTracking().Where(order => order.CustomerAccountId == customerId), page);
+
+    public (List<Order> Orders, int Page, int PageCount) GetAll(string? keyword, int page)
     {
         var orders = database.Orders.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(keyword))
@@ -27,9 +47,18 @@ public class OrderRepository(CafeDbContext database)
                     customer.Id == order.CustomerAccountId && customer.UserName.Contains(term))));
         }
 
-        return orders.OrderByDescending(order => order.CreatedAt).ToList();
+        return GetPage(orders, page);
     }
 
+    private static (List<Order> Orders, int Page, int PageCount) GetPage(IQueryable<Order> orders, int page)
+    {
+        const int pageSize = 20;
+        var pageCount = Math.Max(1, (int)Math.Ceiling(orders.Count() / (double)pageSize));
+        page = Math.Clamp(page, 1, pageCount);
+        var results = orders.OrderByDescending(order => order.CreatedAt).ThenByDescending(order => order.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        return (results, page, pageCount);
+    }
 
     public (long OrdersToReset, int DiscountPercent) GetLoyaltyOffer(Guid? customerId)
     {
@@ -62,6 +91,8 @@ public class OrderRepository(CafeDbContext database)
                 EXEC @result = sys.sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive', @LockOwner = 'Transaction';
                 IF @result < 0 THROW 50001, 'Could not acquire the customer checkout lock.', 1;
                 """);
+            if (Exists(order.Id, customerId))
+                return (null, false);
         }
 
         var offer = GetLoyaltyOffer(order.CustomerAccountId);
@@ -77,7 +108,7 @@ public class OrderRepository(CafeDbContext database)
         {
             var quantity = group.Sum(item => item.Quantity);
             var updated = database.MenuItems
-                .Where(item => item.Id == group.Key && !item.IsSoldOut &&
+                .Where(item => item.Id == group.Key && !item.IsSoldOut && !item.IsPaused &&
                     (item.StockQuantity == null || item.StockQuantity >= quantity))
                 .ExecuteUpdate(update => update
                     .SetProperty(item => item.StockQuantity, item => item.StockQuantity - quantity)
@@ -96,24 +127,29 @@ public class OrderRepository(CafeDbContext database)
         return (null, false);
     }
 
-    public bool Cancel(string orderId, Guid customerId) =>
+    public OrderStatusUpdateResult Cancel(string orderId, Guid customerId) =>
         UpdatePendingOrder(orderId, OrderStatus.Cancelled, customerId);
 
-    public bool SetStatus(string orderId, OrderStatus status) =>
-        status is OrderStatus.Cancelled or OrderStatus.Delivered && UpdatePendingOrder(orderId, status);
+    public OrderStatusUpdateResult SetStatus(string orderId, OrderStatus status) =>
+        status is OrderStatus.Cancelled or OrderStatus.Delivered
+            ? UpdatePendingOrder(orderId, status)
+            : OrderStatusUpdateResult.Unchanged;
 
-    private bool UpdatePendingOrder(string orderId, OrderStatus status, Guid? customerId = null)
+    private OrderStatusUpdateResult UpdatePendingOrder(string orderId, OrderStatus status, Guid? customerId = null)
     {
         using var transaction = database.Database.BeginTransaction();
-        var now = DateTime.Now;
+        var utcNow = DateTime.UtcNow;
+        var now = utcNow.ToLocalTime();
+        DateTime? deliveredAtUtc = status == OrderStatus.Delivered ? utcNow : null;
         var updated = database.Orders
             .Where(order => order.Id == orderId && order.Status == OrderStatus.Pending &&
                 (!customerId.HasValue || order.CustomerAccountId == customerId))
             .ExecuteUpdate(update => update
                 .SetProperty(order => order.Status, status)
-                .SetProperty(order => order.UpdatedAt, now));
+                .SetProperty(order => order.UpdatedAt, now)
+                .SetProperty(order => order.DeliveredAtUtc, deliveredAtUtc));
         if (updated == 0)
-            return false;
+            return OrderStatusUpdateResult.Unchanged;
 
         if (status == OrderStatus.Cancelled)
         {
@@ -125,15 +161,21 @@ public class OrderRepository(CafeDbContext database)
 
             foreach (var group in lines.GroupBy(line => line.ItemId).OrderBy(group => group.Key))
             {
-                var quantity = group.Sum(line => line.Quantity);
-                database.MenuItems.Where(item => item.Id == group.Key && item.StockQuantity != null)
+                var quantity = group.Sum(line => (long)line.Quantity);
+                var stockedItem = database.MenuItems.Where(item => item.Id == group.Key && item.StockQuantity != null);
+                var restored = stockedItem.Where(item => item.StockQuantity <= int.MaxValue - quantity)
                     .ExecuteUpdate(update => update
-                        .SetProperty(item => item.StockQuantity, item => item.StockQuantity + quantity)
+                        .SetProperty(item => item.StockQuantity, item => (int?)(item.StockQuantity + quantity))
                         .SetProperty(item => item.IsSoldOut, false));
+                if (restored == 0 && stockedItem.Any())
+                {
+                    transaction.Rollback();
+                    return OrderStatusUpdateResult.StockLimitExceeded;
+                }
             }
         }
 
         transaction.Commit();
-        return true;
+        return OrderStatusUpdateResult.Updated;
     }
 }

@@ -6,23 +6,52 @@ using CafeDuaHau.Data;
 using Microsoft.EntityFrameworkCore;
 using CafeDuaHau.Services;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
+using System.Globalization;
 
 var setupAdmin = args is ["--setup-admin"];
 var builder = WebApplication.CreateBuilder(setupAdmin ? [] : args);
-var authentication = builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
         options.LoginPath = "/Account/Login";
         options.AccessDeniedPath = "/Account/Denied";
         options.Cookie.Name = ".DuaHau.Account";
+        options.Events.OnValidatePrincipal = async context =>
+        {
+            if (context.Principal is not { } principal || !principal.IsInRole("Customer"))
+                return;
+
+            var database = context.HttpContext.RequestServices.GetRequiredService<CafeDbContext>();
+            var version = Guid.TryParseExact(principal.FindFirstValue(ClaimTypes.NameIdentifier), "N", out var id)
+                ? await database.CustomerAccounts.Where(customer => customer.Id == id)
+                    .Select(customer => (long?)customer.LoginVersion)
+                    .SingleOrDefaultAsync(context.HttpContext.RequestAborted)
+                : null;
+            if (version?.ToString(CultureInfo.InvariantCulture) !=
+                (principal.FindFirstValue(CustomerIdentity.LoginVersionClaim) ?? "0"))
+                context.RejectPrincipal();
+        };
     });
-authentication.AddExternalAccounts(builder.Configuration);
 builder.Services.AddAuthorization();
 builder.Services.AddSingleton<PasswordResetRequests>();
+builder.Services.AddHttpClient<PasswordResetSms>(client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("password-reset", context =>
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        var response = context.HttpContext.Response;
+        response.ContentType = "text/plain; charset=utf-8";
+        await response.WriteAsync("Bạn đã gửi quá nhiều yêu cầu. Vui lòng đợi vài phút rồi thử lại.", cancellationToken);
+    };
+    options.AddPolicy("password-reset-send", context =>
+        RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 5,
+            Window = TimeSpan.FromMinutes(5)
+        }));
+    options.AddPolicy("password-reset-check", context =>
         RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress, _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 5,
@@ -72,7 +101,7 @@ if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler("/Home/Error");
 }
 
-app.UseStatusCodePagesWithReExecute("/Home/Error404");
+app.UseStatusCodePagesWithReExecute("/Home/Error{0}");
 
 app.UseStaticFiles(new StaticFileOptions
 {
@@ -102,6 +131,22 @@ app.Use(async (context, next) =>
 
 app.UseRouting();
 app.UseRateLimiter();
+// Session commits on the way out, so keep it inside the lock for cart requests.
+var cartLocks = Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+app.Use(async (context, next) =>
+{
+    if (context.GetRouteValue("controller") is not ("Cart" or "Orders" or "Account") ||
+        !context.Request.Cookies.TryGetValue(".DuaHau.Session", out var sessionCookie))
+    {
+        await next(context);
+        return;
+    }
+
+    var gate = cartLocks[(uint)StringComparer.Ordinal.GetHashCode(sessionCookie) % (uint)cartLocks.Length];
+    await gate.WaitAsync(context.RequestAborted);
+    try { await next(context); }
+    finally { gate.Release(); }
+});
 app.UseSession();
 app.UseAuthentication();
 app.UseAuthorization();

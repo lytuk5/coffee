@@ -7,6 +7,8 @@ public class MenuPhoto
     public int Position { get; set; }
     public string ContentType { get; set; } = "";
     public byte[] Content { get; set; } = [];
+    // Null means a legacy photo is pending conversion. An empty array keeps its original.
+    public byte[]? Thumbnail { get; set; }
 
     public static string? DetectContentType(ReadOnlySpan<byte> bytes)
     {

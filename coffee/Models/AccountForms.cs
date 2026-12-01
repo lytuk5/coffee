@@ -18,7 +18,7 @@ public class LoginForm
 public class RegisterForm : LoginForm
 {
     [Required(ErrorMessage = "Vui lòng nhập số điện thoại.")]
-    [RegularExpression(ExternalPhoneForm.PhonePattern, ErrorMessage = ExternalPhoneForm.PhoneError)]
+    [RegularExpression(PhoneValidation.PhonePattern, ErrorMessage = PhoneValidation.PhoneError)]
     public string PhoneNumber { get; set; } = "";
 
     [Required(ErrorMessage = "Vui lòng nhập lại mật khẩu.")]
@@ -26,12 +26,8 @@ public class RegisterForm : LoginForm
     public string ConfirmPassword { get; set; } = "";
 }
 
-public class ExternalPhoneForm
+internal static class PhoneValidation
 {
     public const string PhonePattern = "0[0-9]{9}";
     public const string PhoneError = "Số điện thoại phải có 10 chữ số và bắt đầu bằng 0.";
-
-    [Required(ErrorMessage = "Vui lòng nhập số điện thoại.")]
-    [RegularExpression(PhonePattern, ErrorMessage = PhoneError)]
-    public string PhoneNumber { get; set; } = "";
 }

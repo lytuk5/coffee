@@ -21,9 +21,16 @@ public class MenuItem
 
     public string ImageUrl { get; set; } = "";
     public bool IsSoldOut { get; set; }
+    public bool IsPaused { get; set; }
     public int? StockQuantity { get; set; }
     public bool IsHot { get; set; }
     public int? DiscountPercent { get; set; }
+
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public bool IsAvailable => !IsPaused && !IsSoldOut;
+
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public string AvailabilityLabel => IsPaused ? "Ngừng bán" : IsSoldOut ? "Hết hàng" : "Còn hàng";
 
     public int SalePrice(int regularPrice) =>
         (int)Math.Round(regularPrice * (100m - (DiscountPercent ?? 0)) / 100m, MidpointRounding.AwayFromZero);

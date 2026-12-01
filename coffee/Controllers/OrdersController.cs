@@ -10,10 +10,13 @@ namespace CafeDuaHau.Controllers;
 [Authorize(Roles = "Customer")]
 public class OrdersController(OrderRepository orders, CafeDbContext database, CartService cart) : Controller
 {
-    public IActionResult Index()
+    public IActionResult Index(int page = 1)
     {
         var customerId = CustomerIdentity.GetId(User);
-        var history = orders.GetByCustomer(customerId);
+        var result = orders.GetByCustomer(customerId, page);
+        var history = result.Orders;
+        ViewData["OrderPage"] = result.Page;
+        ViewData["OrderPageCount"] = result.PageCount;
         var deliveredIds = history.Where(order => order.Status == OrderStatus.Delivered)
             .SelectMany(order => order.Items).Select(item => item.ItemId).Distinct().ToList();
         ViewData["ReviewableItems"] = database.MenuItems.AsNoTracking()
@@ -41,7 +44,7 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
         var unavailable = new HashSet<string>();
         foreach (var line in order.Items)
         {
-            if (!menu.TryGetValue(line.ItemId, out var item) || item.IsSoldOut)
+            if (!menu.TryGetValue(line.ItemId, out var item) || !item.IsAvailable)
             {
                 unavailable.Add(line.Name);
                 continue;
@@ -97,13 +100,16 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
     }
 
     [HttpPost]
-    public IActionResult Cancel(string id)
+    public IActionResult Cancel(string id, int page = 1)
     {
-        if (orders.Cancel(id, CustomerIdentity.GetId(User)))
+        var result = orders.Cancel(id, CustomerIdentity.GetId(User));
+        if (result == OrderStatusUpdateResult.Updated)
             TempData["Success"] = "Đã hủy đơn hàng thành công.";
         else
-            TempData["Error"] = "Không thể hủy đơn hàng này.";
+            TempData["Error"] = result == OrderStatusUpdateResult.StockLimitExceeded
+                ? "Chưa thể hủy đơn vì tồn kho đã đạt giới hạn. Vui lòng liên hệ cửa hàng."
+                : "Không thể hủy đơn hàng này.";
 
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction(nameof(Index), new { page });
     }
 }

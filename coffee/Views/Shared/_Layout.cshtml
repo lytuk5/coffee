@@ -28,49 +28,57 @@
 </head>
 <body class="@(menuIndex ? "coffee-redesign" : "")">
 
+    <a class="skip-link" href="#app-root">Chuyển đến nội dung chính</a>
+
     <div id="toast-container" class="toast-container">
         @if (TempData["Success"] is string successMessage)
         {
-            <div class="toast toast-success toast-show">@successMessage</div>
+            <div class="toast toast-success toast-show" role="status">@successMessage</div>
         }
         @if (TempData["Error"] is string errorMessage)
         {
-            <div class="toast toast-error toast-show">@errorMessage</div>
+            <div class="toast toast-error toast-show" role="alert">@errorMessage</div>
         }
     </div>
 
     <header id="main-header" class="main-header">
         <div class="header-container">
-            <a class="logo-area" asp-controller="Menu" asp-action="Index" style="text-decoration:none;">
+            <a class="logo-area" asp-controller="Menu" asp-action="Index">
                 <img src="~/images/logo.svg" alt="" class="logo-img" />
                 <span class="logo-text">Dưa hấu coffee</span>
             </a>
 
-            <nav class="main-nav">
+            <button id="mobile-menu-toggle" class="mobile-menu-toggle" type="button"
+                    aria-label="Menu điều hướng" aria-expanded="false" aria-controls="main-navigation">
+                <span aria-hidden="true">☰</span>
+            </button>
+            <nav id="main-navigation" class="main-nav" aria-label="Điều hướng chính">
                 @if (isAdmin)
                 {
-                    <a class="nav-btn @(controller == "Menu" ? "nav-active" : "")" asp-controller="Menu" asp-action="Index">Xem thực đơn</a>
+                    <a class="nav-btn @(controller == "Menu" ? "nav-active" : "")"
+                       aria-current="@(controller == "Menu" ? "location" : null)" asp-controller="Menu" asp-action="Index">Xem thực đơn</a>
                     <a class="nav-btn @(controller == "Admin" ? "nav-active" : "")"
-                       asp-controller="Admin" asp-action="Index">Quản lý thực đơn</a>
+                       aria-current="@(controller == "Admin" ? "location" : null)" asp-controller="Admin" asp-action="Index">Quản lý thực đơn</a>
                     <a class="nav-btn @(controller == "AdminOrders" ? "nav-active" : "")"
-                       asp-controller="AdminOrders" asp-action="Index">Đơn hàng</a>
+                       aria-current="@(controller == "AdminOrders" ? "location" : null)" asp-controller="AdminOrders" asp-action="Index">Đơn hàng</a>
                 }
                 else
                 {
                     <a class="nav-btn @(controller == "Menu" ? "nav-active" : "")"
-                       asp-controller="Menu" asp-action="Index">☕ Thực đơn</a>
+                       aria-current="@(controller == "Menu" ? "location" : null)" asp-controller="Menu" asp-action="Index"><span aria-hidden="true">☕</span> Thực đơn</a>
                     <a class="nav-btn @(controller == "Cart" ? "nav-active" : "")"
-                       asp-controller="Cart" asp-action="Index">
-                        🛒 Giỏ hàng
+                       aria-label="@(cartCount > 0 ? $"Giỏ hàng, {cartCount} phần" : null)"
+                       aria-current="@(controller == "Cart" ? "location" : null)" asp-controller="Cart" asp-action="Index">
+                        <span aria-hidden="true">🛒</span> Giỏ hàng
                         @if (cartCount > 0)
                         {
-                            <span class="badge">@(cartCount > 99 ? "99+" : cartCount.ToString())</span>
+                            <span class="badge" aria-hidden="true">@(cartCount > 99 ? "99+" : cartCount.ToString())</span>
                         }
                     </a>
                     @if (signedIn)
                     {
                         <a class="nav-btn @(controller == "Orders" ? "nav-active" : "")"
-                           asp-controller="Orders" asp-action="Index">📦 Đơn của tôi</a>
+                           aria-current="@(controller == "Orders" ? "location" : null)" asp-controller="Orders" asp-action="Index"><span aria-hidden="true">📦</span> Đơn của tôi</a>
                     }
                 }
             </nav>
@@ -86,11 +94,10 @@
                 <a class="nav-btn nav-login" data-open-login asp-controller="Account" asp-action="Login">Đăng nhập</a>
             }
 
-            <button id="mobile-menu-toggle" class="mobile-menu-toggle" type="button">☰</button>
         </div>
     </header>
 
-    <main id="app-root" class="app-root">
+    <main id="app-root" class="app-root" tabindex="-1">
         @RenderBody()
     </main>
 

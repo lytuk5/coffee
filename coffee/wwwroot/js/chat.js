@@ -25,7 +25,10 @@
         launcher.hidden = true;
         launcher.setAttribute("aria-expanded", "true");
         panel.hidden = false;
-        markRead();
+        if (window.signalR) {
+            markRead();
+            loadMessages();
+        }
         list.scrollTop = list.scrollHeight;
         if (!input.disabled) input.focus();
         else minimize.focus();
@@ -59,8 +62,8 @@
     let selected = null;
     let connected = false;
     let sending = false;
-    let selectVersion = 0;
-    let refreshVersion = 0;
+    let historyRequest = null;
+    let conversationRefresh = null;
 
     function updateUnread() {
         const count = [...unreadConversations.values()].reduce((total, ids) => total + ids.size, 0);
@@ -156,7 +159,7 @@
         picker.replaceChildren(...options);
         if (selected && !conversations.has(selected)) {
             selected = null;
-            ++selectVersion;
+            historyRequest = null;
             input.value = "";
             messages.clear();
             displayMessages([]);
@@ -166,13 +169,19 @@
     }
 
     async function loadConversations() {
-        const version = ++refreshVersion;
-        const entries = await connection.invoke("GetConversations");
-        if (version !== refreshVersion) return;
+        const arrivals = new Map();
+        conversationRefresh = arrivals;
+        try {
+            const entries = await connection.invoke("GetConversations");
+            if (conversationRefresh !== arrivals) return;
 
-        conversations.clear();
-        entries.forEach(entry => conversations.set(entry.customerId, entry.userName));
-        renderConversations();
+            conversations.clear();
+            entries.forEach(entry => conversations.set(entry.customerId, entry.userName));
+            arrivals.forEach((name, id) => conversations.set(id, name));
+            renderConversations();
+        } finally {
+            if (conversationRefresh === arrivals) conversationRefresh = null;
+        }
     }
 
     function displayMessages(incoming, scrollToEnd = false) {
@@ -241,37 +250,51 @@
         list.scrollTop = scrollToEnd || wasAtEnd ? list.scrollHeight : oldTop;
     }
 
-    async function loadMessages(scrollToEnd = false) {
-        const version = ++selectVersion;
-        if (isAdmin && !selected) return;
+    async function loadMessages() {
+        if (!connected || panel.hidden || historyRequest || (isAdmin && !selected)) return;
 
-        const history = await connection.invoke("GetMessages", selected);
-        if (version === selectVersion) displayMessages(history, scrollToEnd);
+        // Keep this marker after success so reopening this conversation reuses its history.
+        const request = {};
+        historyRequest = request;
+        try {
+            const history = await connection.invoke("GetMessages", selected);
+            if (historyRequest === request) {
+                if (status.textContent === "Chưa thể tải tin nhắn.") status.textContent = "";
+                displayMessages(history, true);
+            }
+        } catch {
+            if (historyRequest !== request) return;
+            historyRequest = null;
+            if (connected) status.textContent = "Chưa thể tải tin nhắn.";
+        }
     }
 
     if (picker) {
-        picker.addEventListener("change", async () => {
+        picker.addEventListener("change", () => {
+            const customer = picker.value || null;
+            if (selected === customer) return;
+
             if (selected) drafts.set(selected, input.value);
-            selected = picker.value || null;
+            selected = customer;
+            historyRequest = null;
             input.value = drafts.get(selected) || "";
             markRead();
             messages.clear();
             displayMessages([]);
             renderConversations();
             status.textContent = "";
-            try {
-                await loadMessages(true);
-            } catch {
-                if (connected) status.textContent = "Chưa thể tải tin nhắn.";
-            }
+            loadMessages();
         });
     }
 
     connection.on("MessageReceived", (message, senderName) => {
         const inCurrentChat = !isAdmin || selected === message.customerAccountId;
         const isIncoming = message.fromAdmin !== isAdmin;
-        if (isAdmin && isIncoming && senderName && !conversations.has(message.customerAccountId))
-            conversations.set(message.customerAccountId, senderName);
+        if (isAdmin && isIncoming && senderName) {
+            conversationRefresh?.set(message.customerAccountId, senderName);
+            if (!conversations.has(message.customerAccountId))
+                conversations.set(message.customerAccountId, senderName);
+        }
 
         if (isIncoming && (panel.hidden || !inCurrentChat)) {
             const key = isAdmin ? message.customerAccountId : null;
@@ -333,21 +356,27 @@
         connected = true;
         updateControls();
         status.textContent = "";
+        try {
+            if (isAdmin) await loadConversations();
+        } catch {
+            if (connected) status.textContent = "Chưa thể tải danh sách khách.";
+        }
+        loadMessages();
+    }
+
+    function disconnectChat(message) {
+        connected = false;
+        historyRequest = null;
+        conversationRefresh = null;
         messages.clear();
         deletedMessages.clear();
         displayMessages([]);
-        try {
-            if (isAdmin) await loadConversations();
-            await loadMessages(true);
-        } catch {
-            if (connected) status.textContent = "Chưa thể tải trò chuyện.";
-        }
+        status.textContent = message;
+        updateControls();
     }
 
     connection.onreconnecting(() => {
-        connected = false;
-        status.textContent = "Đang kết nối lại…";
-        updateControls();
+        disconnectChat("Đang kết nối lại…");
     });
 
     connection.onreconnected(restoreChat);
@@ -363,9 +392,7 @@
     }
 
     connection.onclose(() => {
-        connected = false;
-        updateControls();
-        status.textContent = "Đã mất kết nối. Đang kết nối lại…";
+        disconnectChat("Đã mất kết nối. Đang kết nối lại…");
         setTimeout(connect, 3000);
     });
 

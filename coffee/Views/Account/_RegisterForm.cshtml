@@ -7,7 +7,7 @@
         <input asp-for="UserName" autofocus autocomplete="username" minlength="3" maxlength="64" required />
         <label asp-for="PhoneNumber">Số điện thoại</label>
         <input asp-for="PhoneNumber" type="tel" autocomplete="tel" inputmode="numeric"
-               maxlength="10" pattern="@ExternalPhoneForm.PhonePattern" required />
+               maxlength="10" pattern="@PhoneValidation.PhonePattern" required />
         <label asp-for="Password">Mật khẩu (ít nhất 8 ký tự)</label>
         <div class="password-field">
             <input asp-for="Password" type="password" autocomplete="new-password" minlength="8" maxlength="256" required />
@@ -21,5 +21,4 @@
         <button class="btn-primary">Đăng ký</button>
         <p>Đã có tài khoản? <a data-account-view asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl">Đăng nhập</a></p>
     </form>
-    <partial name="~/Views/Account/_ExternalButtons.cshtml" model="Model.ReturnUrl" />
 </div>

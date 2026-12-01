@@ -2,17 +2,41 @@
 @{
     ViewData["Title"] = "Đơn hàng";
     var query = ViewData["Query"] as string;
+    var revenueDate = ViewData["RevenueDate"] as string;
+    var revenuePeriod = ViewData["RevenuePeriod"] as string;
 }
 
 <section class="view view-tracking">
     <div class="view-header"><h2>Đơn hàng</h2></div>
+    <details class="order-revenue" open="@(Context.Request.Query.ContainsKey("showRevenue"))">
+        <summary class="btn-secondary">Xem doanh thu</summary>
+        <div class="order-card">
+        <form method="get" asp-action="Index" class="admin-actions">
+            <input type="hidden" name="q" value="@query" />
+            <input type="hidden" name="showRevenue" value="true" />
+            <label for="revenue-date">Chọn ngày</label>
+            <input id="revenue-date" type="date" name="revenueDate" value="@revenueDate" required />
+            <button type="submit" name="revenuePeriod" value="day"
+                    class="@(revenuePeriod == "day" ? "btn-primary" : "btn-secondary")">Xem theo ngày</button>
+            <button type="submit" name="revenuePeriod" value="month"
+                    class="@(revenuePeriod == "month" ? "btn-primary" : "btn-secondary")">Xem theo tháng</button>
+        </form>
+        <p>Doanh thu @(revenuePeriod == "month" ? "tháng" : "ngày") @ViewData["RevenueLabel"]
+            <strong class="order-total">@Money.Format((long)ViewData["RevenueTotal"]!)</strong>
+        </p>
+        <p>Tính theo thời điểm xác nhận đã giao, dựa trên số tiền sau giảm giá.</p>
+        </div>
+    </details>
     <form method="get" asp-action="Index" class="order-search">
+        <input type="hidden" name="revenueDate" value="@revenueDate" />
+        <input type="hidden" name="revenuePeriod" value="@revenuePeriod" />
         <input class="menu-search-input" type="search" name="q" value="@query"
                aria-label="Tìm đơn hàng" placeholder="Mã đơn, tài khoản, người nhận hoặc số điện thoại" />
         <button class="btn-primary">Tìm đơn</button>
         @if (!string.IsNullOrEmpty(query))
         {
-            <a class="btn-secondary" asp-action="Index">Xóa tìm kiếm</a>
+            <a class="btn-secondary" asp-action="Index" asp-route-revenueDate="@revenueDate"
+               asp-route-revenuePeriod="@revenuePeriod">Xóa tìm kiếm</a>
         }
     </form>
     @if (Model.Count == 0)
@@ -31,7 +55,10 @@
                 @if (order.Status == OrderStatus.Pending)
                 {
                     <form method="post" asp-action="SetStatus" asp-route-id="@order.Id" class="admin-actions order-admin-actions">
+                        <input type="hidden" name="page" value="@ViewData["OrderPage"]" />
                         <input type="hidden" name="q" value="@query" />
+                        <input type="hidden" name="revenueDate" value="@revenueDate" />
+                        <input type="hidden" name="revenuePeriod" value="@revenuePeriod" />
                         <button class="btn-primary" type="submit" name="status" value="Delivered"
                                 data-confirm="Xác nhận đơn này đã giao hàng?">Xác nhận đã giao</button>
                         <button class="btn-secondary" type="submit" name="status" value="Cancelled"
@@ -41,4 +68,5 @@
             </article>
         }
     </div>
+    <partial name="_OrderPagination" />
 </section>

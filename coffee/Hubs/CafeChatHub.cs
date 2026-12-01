@@ -15,7 +15,7 @@ public class CafeChatHub(CafeDbContext database) : Hub
 
     public override async Task OnConnectedAsync()
     {
-        var group = IsAdmin ? AdminGroup : CustomerGroup(CustomerIdentity.GetId(Context.User!));
+        var group = IsAdmin ? AdminGroup : (await GetConversationAsync(null)).Group;
         await Groups.AddToGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted);
         await base.OnConnectedAsync();
     }
@@ -42,7 +42,7 @@ public class CafeChatHub(CafeDbContext database) : Hub
 
     public async Task<List<ChatMessage>> GetMessages(Guid? customerId)
     {
-        var conversation = GetConversationId(customerId);
+        var (conversation, _) = await GetConversationAsync(customerId);
         var recent = await database.ChatMessages.AsNoTracking()
             .Where(message => message.CustomerAccountId == conversation)
             .OrderByDescending(message => message.Id)
@@ -54,13 +54,10 @@ public class CafeChatHub(CafeDbContext database) : Hub
 
     public async Task<ChatMessage> SendMessage(Guid? customerId, string? text)
     {
-        var conversation = GetConversationId(customerId);
+        var (conversation, group) = await GetConversationAsync(customerId);
         text = text?.Trim();
         if (string.IsNullOrEmpty(text) || text.Length > 1000)
             throw new HubException("Tin nhắn phải có từ 1 đến 1.000 ký tự.");
-
-        if (IsAdmin && !await database.CustomerAccounts.AnyAsync(customer => customer.Id == conversation, Context.ConnectionAborted))
-            throw new HubException("Khách hàng này không còn tồn tại.");
 
         var message = new ChatMessage
         {
@@ -72,7 +69,7 @@ public class CafeChatHub(CafeDbContext database) : Hub
 
         database.ChatMessages.Add(message);
         await database.SaveChangesAsync(Context.ConnectionAborted);
-        await Clients.Groups(AdminGroup, CustomerGroup(conversation)).SendAsync("MessageReceived", message, IsAdmin ? null : Context.User?.Identity?.Name);
+        await Clients.Groups(AdminGroup, group).SendAsync("MessageReceived", message, IsAdmin ? null : Context.User?.Identity?.Name);
         return message;
     }
 
@@ -87,24 +84,34 @@ public class CafeChatHub(CafeDbContext database) : Hub
         if (deleted == 0)
             return false;
 
-        await Clients.Groups(AdminGroup, CustomerGroup(customerId))
+        var (_, group) = await GetConversationAsync(customerId);
+        await Clients.Groups(AdminGroup, group)
             .SendAsync("MessageDeleted", customerId, messageId);
         return true;
     }
 
-    private Guid GetConversationId(Guid? customerId)
+    private async Task<(Guid Id, string Group)> GetConversationAsync(Guid? customerId)
     {
-        if (IsAdmin)
-            return customerId ?? throw new HubException("Hãy chọn khách để trò chuyện.");
-
-        var ownId = CustomerIdentity.GetId(Context.User!);
-        if (customerId.HasValue && customerId.Value != ownId)
+        var id = IsAdmin
+            ? customerId ?? throw new HubException("Hãy chọn khách để trò chuyện.")
+            : CustomerIdentity.GetId(Context.User!);
+        if (!IsAdmin && customerId.HasValue && customerId.Value != id)
             throw new HubException("Bạn chỉ có thể xem cuộc trò chuyện của mình.");
 
-        return ownId;
-    }
+        var version = await database.CustomerAccounts.Where(customer => customer.Id == id)
+            .Select(customer => (long?)customer.LoginVersion).SingleOrDefaultAsync(Context.ConnectionAborted);
+        if (version is null)
+            throw new HubException("Khách hàng này không còn tồn tại.");
 
-    private static string CustomerGroup(Guid customerId) => $"chat-customer:{customerId:N}";
+        var versionText = version.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (!IsAdmin && versionText != (Context.User!.FindFirst(CustomerIdentity.LoginVersionClaim)?.Value ?? "0"))
+        {
+            Context.Abort();
+            throw new HubException("Phiên đăng nhập đã hết hiệu lực.");
+        }
+
+        return (id, $"chat-customer:{id:N}:{versionText}");
+    }
 }
 
 public record ChatConversation(Guid CustomerId, string UserName);

@@ -17,6 +17,7 @@
     <p class="checkout-dialog-total">Tổng cộng <strong>@Money.Format(Model.Total)</strong></p>
     <form method="post" asp-action="Checkout" class="checkout-dialog-form" novalidate>
         <input type="hidden" asp-for="QuotedLoyaltyPercent" />
+        <input type="hidden" asp-for="CheckoutToken" />
         <div asp-validation-summary="ModelOnly" class="admin-validation"></div>
         <div class="checkout-form-group">
             <label asp-for="RecipientName"></label>

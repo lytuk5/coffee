@@ -9,4 +9,5 @@ public class CustomerAccount
     public string? ExternalProvider { get; set; }
     public string? ExternalSubject { get; set; }
     public string PasswordHash { get; set; } = "";
+    public long LoginVersion { get; set; }
 }

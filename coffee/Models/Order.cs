@@ -51,6 +51,7 @@ public class Order
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    public DateTime? DeliveredAtUtc { get; set; }
 
     public static int CalculateLoyaltyDiscount(int subtotal, int percent) =>
         (int)Math.Round(subtotal * (percent / 100m), MidpointRounding.AwayFromZero);

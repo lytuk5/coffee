@@ -1,5 +1,6 @@
 using CafeDuaHau.Data;
 using CafeDuaHau.Models;
+using CafeDuaHau.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -143,12 +144,19 @@ public class AdminController(CafeDbContext database) : Controller
                 return MenuFormView(form);
             }
 
+            if (!MenuPhotoThumbnail.TryCreate(bytes, out var thumbnail))
+            {
+                ModelState.AddModelError(nameof(form.Photos), "Ảnh bị lỗi hoặc vượt quá 24 triệu điểm ảnh.");
+                return MenuFormView(form);
+            }
+
             photos.Add(new MenuPhoto
             {
                 MenuItemId = item.Id,
                 Position = ++nextPosition,
                 ContentType = type,
-                Content = bytes
+                Content = bytes,
+                Thumbnail = thumbnail
             });
         }
 
@@ -275,6 +283,18 @@ public class AdminController(CafeDbContext database) : Controller
             return NotFound();
 
         TempData["Success"] = "Đã lưu khuyến mãi của món.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    public IActionResult SetMenuPaused(string id, bool paused)
+    {
+        var updated = database.MenuItems.Where(item => item.Id == id)
+            .ExecuteUpdate(update => update.SetProperty(item => item.IsPaused, paused));
+        if (updated == 0)
+            return NotFound();
+
+        TempData["Success"] = paused ? "Đã ngừng bán món." : "Đã bỏ tạm ngừng bán.";
         return RedirectToAction(nameof(Index));
     }
 

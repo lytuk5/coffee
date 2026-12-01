@@ -1,4 +1,4 @@
-﻿@using System.Text.Json
+@using System.Text.Json
 @model MenuIndexViewModel
 @{
     ViewData["Title"] = "Thực đơn";
@@ -40,13 +40,13 @@
         {
             var sizesJson = JsonSerializer.Serialize(item.Sizes.Select(s => new { label = s.Label, price = s.Price }));
 
-            <div class="menu-item-card @(item.IsSoldOut ? "is-sold-out" : "")">
+            <div class="menu-item-card @(!item.IsAvailable ? "is-sold-out" : "")">
                 <div class="menu-item-image">
                     <img src="@item.ImageUrl" alt="@item.Name" loading="lazy"
                          onerror="this.onerror=null;this.src='/images/menu/placeholder.svg'" />
-                    @if (item.IsSoldOut)
+                    @if (!item.IsAvailable)
                     {
-                        <span class="sold-out-badge">Hết hàng</span>
+                        <span class="sold-out-badge">@item.AvailabilityLabel</span>
                     }
                 </div>
                 <div class="menu-item-info">
@@ -61,14 +61,14 @@
                                     data-open-item data-mode="cart"
                                     data-id="@item.Id" data-name="@item.Name" data-image="@item.ImageUrl"
                                     data-price="@item.Price" data-sizes="@sizesJson"
-                                    disabled="@item.IsSoldOut">
+                                    disabled="@(!item.IsAvailable)">
                                 <span aria-hidden="true">🛒</span>
                             </button>
                             <button type="button" class="btn-icon-action" title="Mua ngay"
                                     data-open-item data-mode="buyNow"
                                     data-id="@item.Id" data-name="@item.Name" data-image="@item.ImageUrl"
                                     data-price="@item.Price" data-sizes="@sizesJson"
-                                    disabled="@item.IsSoldOut">
+                                    disabled="@(!item.IsAvailable)">
                                 <span aria-hidden="true">🚚</span>
                             </button>
                         </div>

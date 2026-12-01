@@ -7,6 +7,7 @@ namespace CafeDuaHau.Services;
 public class CartService
 {
     private const string SessionKey = "cart";
+    private const string VersionKey = "cart-version";
     private readonly IHttpContextAccessor _http;
 
     public CartService(IHttpContextAccessor http) => _http = http;
@@ -27,24 +28,48 @@ public class CartService
         }
     }
 
-    public void Save(List<CartItem> items) =>
-        Session.SetString(SessionKey, JsonSerializer.Serialize(items));
+    public void Save(List<CartItem> items)
+    {
+        var json = JsonSerializer.Serialize(items);
+        if (Session.GetString(SessionKey) == json)
+            return;
+
+        Session.SetString(SessionKey, json);
+        Session.SetString(VersionKey, Guid.NewGuid().ToString("N"));
+    }
+
+    public Guid GetVersion()
+    {
+        if (Guid.TryParseExact(Session.GetString(VersionKey), "N", out var version))
+            return version;
+
+        version = Guid.NewGuid();
+        Session.SetString(VersionKey, version.ToString("N"));
+        return version;
+    }
 
     public int Count => GetItems().Sum(i => i.Quantity);
     public int Total => GetItems().Sum(i => i.LineTotal);
 
-    public void Add(CartItem newItem)
+    public bool TryAdd(CartItem newItem, int? stockQuantity)
     {
         var items = GetItems();
         var existing = items.FirstOrDefault(i => i.Key == newItem.Key);
+        if ((existing?.Quantity ?? 0) + newItem.Quantity > 99 ||
+            (stockQuantity is int stock &&
+                items.Where(i => i.ItemId == newItem.ItemId).Sum(i => i.Quantity) + newItem.Quantity > stock))
+            return false;
+
         if (existing != null)
         {
             existing.Name = newItem.Name;
             existing.Price = newItem.Price;
-            existing.Quantity = Math.Min(99, existing.Quantity + newItem.Quantity);
+            existing.ImageUrl = newItem.ImageUrl;
+            existing.Quantity += newItem.Quantity;
         }
         else items.Add(newItem);
         Save(items);
+        return true;
     }
 
     public void ChangeQuantity(string key, int delta)
@@ -65,5 +90,9 @@ public class CartService
         Save(items);
     }
 
-    public void Clear() => Session.Remove(SessionKey);
+    public void Clear()
+    {
+        Session.Remove(SessionKey);
+        Session.Remove(VersionKey);
+    }
 }

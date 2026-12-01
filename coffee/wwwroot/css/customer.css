@@ -518,14 +518,15 @@
     color: #0f5132;
 }
 
-.status-completed {
-    background-color: #d4edda;
-    color: #155724;
+.status-completed,
+.status-delivered {
+    background-color: var(--color-selected-bg);
+    color: var(--color-selected-text);
 }
 
 .status-cancelled {
-    background-color: #f8d7da;
-    color: #721c24;
+    background-color: var(--color-coral-soft);
+    color: var(--color-coral-dark);
 }
 
 .order-card-items {

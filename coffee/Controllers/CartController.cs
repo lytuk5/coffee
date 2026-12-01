@@ -33,7 +33,7 @@ public class CartController : Controller
     public IActionResult Add(string itemId, string? size, int quantity, string? note, bool buyNow, string? returnUrl)
     {
         var item = _database.MenuItems.AsNoTracking().SingleOrDefault(item => item.Id == itemId);
-        if (item == null || item.IsSoldOut)
+        if (item == null || !item.IsAvailable)
         {
             TempData["Error"] = "Món này hiện không thể đặt.";
             return RedirectBack(returnUrl);
@@ -62,7 +62,7 @@ public class CartController : Controller
 
         quantity = Math.Clamp(quantity, 1, 99);
 
-        _cart.Add(new CartItem
+        if (!_cart.TryAdd(new CartItem
         {
             ItemId = item.Id,
             Name = item.Name,
@@ -71,7 +71,11 @@ public class CartController : Controller
             Note = note?.Trim() ?? "",
             Size = sizeLabel,
             Quantity = quantity
-        });
+        }, item.StockQuantity))
+        {
+            TempData["Error"] = "Không thể thêm số lượng đã chọn. Vui lòng kiểm tra tồn kho và giới hạn 99 phần mỗi dòng trong giỏ.";
+            return RedirectBack(returnUrl);
+        }
 
         if (buyNow) return RedirectToAction(nameof(Checkout));
 
@@ -144,6 +148,16 @@ public class CartController : Controller
     [HttpPost]
     public IActionResult Checkout(CheckoutViewModel model)
     {
+        var customerId = CustomerIdentity.GetId(User);
+        if (model.CheckoutToken == Guid.Empty)
+            return RedirectToAction(nameof(Checkout));
+
+        var hash = System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"{customerId:N}:{model.CheckoutToken:N}"));
+        var orderId = Convert.ToHexStringLower(hash.AsSpan(0, 16));
+        if (_orders.Exists(orderId, customerId))
+            return RedirectToAction("Index", "Orders");
+
         var items = _cart.GetItems();
         if (items.Count == 0)
         {
@@ -151,10 +165,13 @@ public class CartController : Controller
             return RedirectToAction(nameof(Index));
         }
 
+        var cartChanged = _cart.GetVersion() != model.CheckoutToken;
         if (!RefreshCart(items, out var pricesChanged))
             return RedirectToAction(nameof(Index));
 
-        if (pricesChanged)
+        if (cartChanged)
+            ModelState.AddModelError("", "Giỏ hàng đã thay đổi. Vui lòng kiểm tra món và tổng tiền rồi xác nhận lại.");
+        else if (pricesChanged)
             ModelState.AddModelError("", "Giá món đã thay đổi. Vui lòng kiểm tra tổng tiền và xác nhận lại.");
 
         if (!ModelState.IsValid)
@@ -163,8 +180,8 @@ public class CartController : Controller
         var now = DateTime.Now;
         var order = new Order
         {
-            Id = Guid.NewGuid().ToString("N"),
-            CustomerAccountId = CustomerIdentity.GetId(User),
+            Id = orderId,
+            CustomerAccountId = customerId,
             CustomerName = model.RecipientName.Trim(),
             CustomerPhone = model.RecipientPhone.Trim(),
             DeliveryAddress = model.Address.Trim(),
@@ -212,7 +229,7 @@ public class CartController : Controller
 
         foreach (var group in items.GroupBy(item => item.ItemId))
         {
-            if (menu.TryGetValue(group.Key, out var item) && !item.IsSoldOut &&
+            if (menu.TryGetValue(group.Key, out var item) && item.IsAvailable &&
                 item.StockQuantity is int stock && group.Sum(line => line.Quantity) > stock)
             {
                 TempData["Error"] = $"Món {item.Name} chỉ còn {stock} phần. Vui lòng giảm số lượng trong giỏ hàng.";
@@ -222,7 +239,7 @@ public class CartController : Controller
 
         foreach (var item in items)
         {
-            if (!menu.TryGetValue(item.ItemId, out var current) || current.IsSoldOut)
+            if (!menu.TryGetValue(item.ItemId, out var current) || !current.IsAvailable)
             {
                 TempData["Error"] = $"Món {item.Name} hiện không thể đặt. Vui lòng xóa món khỏi giỏ.";
                 return false;
@@ -251,7 +268,7 @@ public class CartController : Controller
     {
         var ids = items.Select(item => item.ItemId).Distinct().ToList();
         var stock = _database.MenuItems.Where(item => ids.Contains(item.Id))
-            .Select(item => new { item.Id, Available = item.IsSoldOut ? 0 : item.StockQuantity })
+            .Select(item => new { item.Id, Available = item.IsPaused || item.IsSoldOut ? 0 : item.StockQuantity })
             .ToDictionary(item => item.Id, item => item.Available);
         return ids.ToDictionary(id => id, id => stock.TryGetValue(id, out var available) ? available : 0);
     }
@@ -260,6 +277,8 @@ public class CartController : Controller
     {
         ViewData["CartStock"] = GetCartStock(items);
         model.Items = items;
+        model.CheckoutToken = _cart.GetVersion();
+        ModelState.Remove(nameof(model.CheckoutToken));
         var subtotal = items.Sum(i => i.LineTotal);
         model.QuotedLoyaltyPercent = _orders.GetLoyaltyOffer(CustomerIdentity.GetId(User)).DiscountPercent;
         ModelState.Remove(nameof(model.QuotedLoyaltyPercent));

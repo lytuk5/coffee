@@ -5,11 +5,16 @@ namespace CafeDuaHau.Models;
 
 public class MenuIndexViewModel
 {
+    public string BannerTitle { get; set; } = "Tươi mát mỗi ngày";
+    public string BannerIntro { get; set; } = "Trải nghiệm hương vị tự nhiên\ntừ Dưa hấu & Cà phê";
     public List<Category> Categories { get; set; } = new();
     public List<MenuItem> Items { get; set; } = new();
+    public Dictionary<string, string> CardImages { get; set; } = new();
     public Dictionary<string, long> SoldQuantities { get; set; } = new();
     public string ActiveCategory { get; set; } = "all";
     public string Keyword { get; set; } = "";
+    public int Page { get; set; } = 1;
+    public int PageCount { get; set; } = 1;
 }
 
 public class CheckoutViewModel
@@ -34,6 +39,7 @@ public class CheckoutViewModel
     public string PaymentMethod { get; set; } = "cash";
 
     public int QuotedLoyaltyPercent { get; set; }
+    public Guid CheckoutToken { get; set; }
 
     // Chỉ để hiển thị lại, không nhận từ form
     [BindNever] public List<CartItem> Items { get; set; } = new();

@@ -1,0 +1,21 @@
+@{
+    var currentPage = (int)ViewData["OrderPage"]!;
+    var pageCount = (int)ViewData["OrderPageCount"]!;
+    var filters = Context.Request.Query
+        .Where(entry => entry.Key is "q" or "revenueDate" or "revenuePeriod" or "showRevenue")
+        .ToDictionary(entry => entry.Key, entry => entry.Value.ToString());
+}
+@if (pageCount > 1)
+{
+    <nav class="admin-actions order-pagination" aria-label="Phân trang đơn hàng">
+        @if (currentPage > 1)
+        {
+            <a class="btn-secondary" asp-action="Index" asp-all-route-data="filters" asp-route-page="@(currentPage - 1)">Trang trước</a>
+        }
+        <span>Trang @currentPage / @pageCount</span>
+        @if (currentPage < pageCount)
+        {
+            <a class="btn-secondary" asp-action="Index" asp-all-route-data="filters" asp-route-page="@(currentPage + 1)">Trang sau</a>
+        }
+    </nav>
+}

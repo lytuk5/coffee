@@ -7,7 +7,6 @@
 <section class="view coffee-admin">
     <div class="view-header">
         <h2>Quản lý thực đơn</h2>
-        <a asp-controller="Account" asp-action="PasswordRequests" class="btn-secondary">Yêu cầu đặt lại mật khẩu</a>
     </div>
     <div class="coffee-admin-toolbar">
         <div class="admin-actions">
@@ -45,7 +44,7 @@
                     <td class="admin-menu-name">@item.Name</td>
                     <td>@(item.HasSizes ? string.Join(" / ", item.Sizes.OrderByDescending(size => size.Label).Select(size => $"{size.Label} {Money.Format(size.Price)}")) : Money.Format(item.Price))</td>
                     <td>
-                        <span class="@(item.IsSoldOut ? "coffee-stock-out" : "coffee-stock-in")">@(item.IsSoldOut ? "Hết hàng" : "Còn hàng")</span>
+                        <span class="@(item.IsAvailable ? "coffee-stock-in" : "coffee-stock-out")">@item.AvailabilityLabel</span>
                     </td>
                     <td class="admin-menu-promotion">
                         <span class="admin-mobile-label">Khuyến mãi</span>
@@ -61,9 +60,13 @@
                             <div class="admin-actions">
                                 <a asp-action="Edit" asp-route-id="@item.Id" class="btn-secondary">Sửa</a>
                                 <a asp-controller="Menu" asp-action="Details" asp-route-id="@item.Id" asp-fragment="reviews" class="btn-secondary">Đánh giá</a>
+                                <form method="post" asp-action="SetMenuPaused" asp-route-id="@item.Id">
+                                    <button class="btn-secondary" name="paused" value="@(item.IsPaused ? "false" : "true")"
+                                            type="submit">@(item.IsPaused ? "Mở bán lại" : "Ngừng bán")</button>
+                                </form>
                                 <form method="post" asp-action="Delete" asp-route-id="@item.Id"
-                                      onsubmit="return confirm('Bạn có chắc muốn xóa món này?')">
-                                    <button class="btn-secondary">Xóa</button>
+                                      onsubmit="return confirm('Xóa vĩnh viễn món, ảnh và các đánh giá? Chọn Ngừng bán nếu muốn giữ dữ liệu.')">
+                                    <button class="btn-secondary">Xóa vĩnh viễn</button>
                                 </form>
                             </div>
                         </details>

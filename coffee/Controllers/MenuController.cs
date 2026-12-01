@@ -8,89 +8,295 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CafeDuaHau.Controllers;
 
-public class MenuController(CafeDbContext database) : Controller
+public class MenuController(CafeDbContext database, IWebHostEnvironment environment, ILogger<MenuController> logger) : Controller
 {
+    private static readonly SemaphoreSlim LegacyThumbnailLock = new(1);
+    private string BannerPath => Path.Combine(environment.ContentRootPath, "App_Data", "menu-banner");
+    private string BannerIntroPath => BannerPath + ".txt";
+    private string BannerCopyPath => BannerPath + ".json";
+    private sealed record BannerCopy(string Title, string Intro);
+
+    [HttpGet]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Banner(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var content = await System.IO.File.ReadAllBytesAsync(BannerPath, cancellationToken);
+            if (MenuPhoto.DetectContentType(content) is string contentType)
+            {
+                Response.Headers["X-Content-Type-Options"] = "nosniff";
+                return File(content, contentType);
+            }
+        }
+        catch (FileNotFoundException) { }
+        catch (DirectoryNotFoundException) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(error, "Could not read the custom banner image. Using the default image.");
+        }
+
+        return LocalRedirect(Url.Content("~/images/Menu/ca-phe-sua.jpg"));
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "Admin")]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    public async Task<IActionResult> UpdateBanner(IFormFile? image, CancellationToken cancellationToken)
+    {
+        if (image is null || image.Length is <= 0 or > 5 * 1024 * 1024)
+        {
+            TempData["Error"] = "Chọn ảnh banner có dung lượng tối đa 5 MB.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        using var buffer = new MemoryStream((int)image.Length);
+        await image.CopyToAsync(buffer, cancellationToken);
+        var content = buffer.ToArray();
+        if (MenuPhoto.DetectContentType(content) is null)
+        {
+            TempData["Error"] = "Chỉ nhận ảnh JPG, PNG hoặc WebP.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        await SaveBannerFileAsync(BannerPath, content, cancellationToken);
+        TempData["Success"] = "Đã cập nhật ảnh banner.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> UpdateBannerIntro(string? title, string? intro, CancellationToken cancellationToken)
+    {
+        title = title?.Trim();
+        intro = intro?.Trim();
+        if (string.IsNullOrEmpty(title) || title.Length > 60)
+            TempData["Error"] = "Tiêu đề banner cần có từ 1 đến 60 ký tự.";
+        else if (string.IsNullOrEmpty(intro) || intro.Length > 160)
+            TempData["Error"] = "Câu giới thiệu cần có từ 1 đến 160 ký tự.";
+        else
+        {
+            var content = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new BannerCopy(title, intro));
+            await SaveBannerFileAsync(BannerCopyPath, content, cancellationToken);
+            TempData["Success"] = "Đã cập nhật nội dung banner.";
+        }
+
+        return RedirectToAction(nameof(Index));
+    }
+
+    private static async Task SaveBannerFileAsync(string path, byte[] content, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temporaryPath = path + "." + Guid.NewGuid().ToString("N");
+        try
+        {
+            await System.IO.File.WriteAllBytesAsync(temporaryPath, content, cancellationToken);
+            System.IO.File.Move(temporaryPath, path, overwrite: true);
+        }
+        finally
+        {
+            System.IO.File.Delete(temporaryPath);
+        }
+
+    }
+
     // GET /  hoặc  /Menu?category=ca-phe&q=sữa
-    public IActionResult Index(string? category, string? q)
+    public async Task<IActionResult> Index(string? category, string? q, int page = 1,
+        CancellationToken cancellationToken = default)
     {
         var active = string.IsNullOrWhiteSpace(category) ? "all" : category;
         var keyword = q?.Trim() ?? "";
 
-        IEnumerable<MenuItem> items = database.MenuItems.AsNoTracking().ToList();
+        var items = database.MenuItems.AsNoTracking();
 
         if (active != "all")
-            items = items.Where(i => i.CategoryId == active);
+            items = items.Where(item => EF.Functions.Collate(item.CategoryId, "Latin1_General_100_BIN2") == active);
 
         if (keyword.Length > 0)
-            items = items.Where(i => i.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase));
+            items = items.Where(item => EF.Functions.Collate(item.Name, "Vietnamese_100_CI_AS").Contains(keyword));
 
-        var visibleItems = items.ToList();
+        const int pageSize = 24;
+        var itemCount = await items.CountAsync(cancellationToken);
+        var pageCount = Math.Max(1, (int)Math.Ceiling(itemCount / (double)pageSize));
+        page = Math.Clamp(page, 1, pageCount);
+        var visibleItems = await items.OrderBy(item => item.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         var ids = visibleItems.Select(item => item.Id).ToList();
-        var soldQuantities = database.Orders.Where(order => order.Status == OrderStatus.Delivered)
-            .SelectMany(order => order.Items)
-            .Where(line => ids.Contains(line.ItemId))
-            .GroupBy(line => line.ItemId)
-            .Select(group => new { Id = group.Key, Quantity = group.Sum(line => (long)line.Quantity) })
-            .ToDictionary(group => group.Id, group => group.Quantity);
+        var soldQuantities = ids.Count == 0
+            ? new Dictionary<string, long>()
+            : await database.Orders.Where(order => order.Status == OrderStatus.Delivered)
+                .SelectMany(order => order.Items)
+                .Where(line => ids.Contains(line.ItemId))
+                .GroupBy(line => line.ItemId)
+                .Select(group => new { Id = group.Key, Quantity = group.Sum(line => (long)line.Quantity) })
+                .ToDictionaryAsync(group => group.Id, group => group.Quantity, cancellationToken);
 
         var model = new MenuIndexViewModel
         {
-            Categories = database.Categories.AsNoTracking().OrderBy(category => category.Name).ToList(),
+            Categories = await database.Categories.AsNoTracking().OrderBy(category => category.Name).ToListAsync(cancellationToken),
             Items = visibleItems,
+            CardImages = visibleItems.ToDictionary(item => item.Id, item => GetCardImageUrl(item.ImageUrl)),
             SoldQuantities = soldQuantities,
             ActiveCategory = active,
-            Keyword = keyword
+            Keyword = keyword,
+            Page = page,
+            PageCount = pageCount
         };
+
+        try
+        {
+            if (System.IO.File.Exists(BannerCopyPath))
+            {
+                var copy = System.Text.Json.JsonSerializer.Deserialize<BannerCopy>(System.IO.File.ReadAllText(BannerCopyPath));
+                if (copy is not null && !string.IsNullOrWhiteSpace(copy.Title) && !string.IsNullOrWhiteSpace(copy.Intro))
+                {
+                    model.BannerTitle = copy.Title;
+                    model.BannerIntro = copy.Intro;
+                }
+                else
+                    logger.LogWarning("Custom banner content is incomplete. Using the default copy.");
+            }
+            else
+                model.BannerIntro = System.IO.File.ReadAllText(BannerIntroPath);
+        }
+        catch (FileNotFoundException) { }
+        catch (DirectoryNotFoundException) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            logger.LogWarning(error, "Could not read custom banner content. Using the default copy.");
+        }
 
         return View(model);
     }
 
     [AllowAnonymous]
-    public IActionResult Details(string id, int? rating = null)
+    public async Task<IActionResult> Details(string id, int? rating = null, int page = 1,
+        CancellationToken cancellationToken = default)
     {
-        var item = database.MenuItems.AsNoTracking().SingleOrDefault(item => item.Id == id);
+        var item = await database.MenuItems.AsNoTracking().SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (item is null)
             return NotFound();
 
-        ViewData["CategoryName"] = database.Categories.Where(category => category.Id == item.CategoryId)
-            .Select(category => category.Name).SingleOrDefault();
+        ViewData["CategoryName"] = await database.Categories.Where(category => category.Id == item.CategoryId)
+            .Select(category => category.Name).SingleOrDefaultAsync(cancellationToken);
 
-        var photoIds = database.MenuPhotos
+        var photoIds = await database.MenuPhotos
             .Where(photo => photo.MenuItemId == id)
             .OrderBy(photo => photo.Position).ThenBy(photo => photo.Id)
-            .Select(photo => photo.Id).ToList();
+            .Select(photo => photo.Id).ToListAsync(cancellationToken);
         var photos = photoIds.Select(photoId => Url.Action(nameof(Photo), new { id = photoId })!).ToList();
         if (photos.Count == 0)
             photos.Add(item.ImageUrl);
 
-        var reviews =
-            (from review in database.MenuReviews
+        var reviewsQuery = database.MenuReviews.Where(review => review.MenuItemId == id);
+        var ratingCounts = await reviewsQuery.GroupBy(review => review.Rating)
+            .Select(group => new { Rating = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(group => group.Rating, group => group.Count, cancellationToken);
+        int? selectedRating = rating is >= 1 and <= 5 ? rating : null;
+        var visibleCount = selectedRating.HasValue
+            ? ratingCounts.GetValueOrDefault(selectedRating.Value)
+            : ratingCounts.Values.Sum();
+        const int pageSize = 10;
+        var pageCount = Math.Max(1, (int)Math.Ceiling(visibleCount / (double)pageSize));
+        page = Math.Clamp(page, 1, pageCount);
+        if (selectedRating.HasValue)
+            reviewsQuery = reviewsQuery.Where(review => review.Rating == selectedRating.Value);
+
+        var reviews = await
+            (from review in reviewsQuery
              join customer in database.CustomerAccounts on review.CustomerAccountId equals customer.Id
-             where review.MenuItemId == id
-             orderby review.CreatedAt descending
+             orderby review.CreatedAt descending, review.CustomerAccountId
              select new MenuReviewEntry(review.CustomerAccountId, customer.UserName, review.Rating, review.Comment, review.CreatedAt))
-            .ToList();
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         Guid? customerId = User.IsInRole("Customer") ? CustomerIdentity.GetId(User) : null;
         ViewData["ReviewCustomerId"] = customerId;
         var canReview = customerId.HasValue && CanReview(id, customerId.Value);
-        return View(new MenuDetailsViewModel(item, photos, reviews, canReview, rating is >= 1 and <= 5 ? rating : null));
+        return View(new MenuDetailsViewModel(item, photos, reviews, canReview, selectedRating, ratingCounts, page, pageCount));
     }
 
     [HttpGet]
-    public IActionResult Photo(Guid id)
+    public async Task<IActionResult> Photo(Guid id, CancellationToken cancellationToken)
     {
-        var photo = database.MenuPhotos.AsNoTracking().SingleOrDefault(photo => photo.Id == id);
+        var photo = await database.MenuPhotos.Where(photo => photo.Id == id)
+            .Select(photo => new { photo.Content, photo.ContentType }).SingleOrDefaultAsync(cancellationToken);
+        return photo is null ? NotFound() : ServePhoto(photo.Content, photo.ContentType);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Thumbnail(Guid id, CancellationToken cancellationToken)
+    {
+        var query = database.MenuPhotos.Where(photo => photo.Id == id);
+        var photo = await query.Select(photo => new { photo.Thumbnail }).SingleOrDefaultAsync(cancellationToken);
         if (photo is null)
             return NotFound();
+        if (photo.Thumbnail is { Length: > 0 } thumbnail)
+            return ServePhoto(thumbnail, "image/webp");
+        if (photo.Thumbnail is not null)
+            return await Photo(id, cancellationToken);
 
+        // A single conversion at a time bounds decoding memory for older photos.
+        await LegacyThumbnailLock.WaitAsync(cancellationToken);
+        try
+        {
+            photo = await query.Select(photo => new { photo.Thumbnail }).SingleOrDefaultAsync(cancellationToken);
+            if (photo is null)
+                return NotFound();
+            if (photo.Thumbnail is { Length: > 0 } saved)
+                return ServePhoto(saved, "image/webp");
+
+            var original = await query.Select(photo => new { photo.Content, photo.ContentType }).SingleOrDefaultAsync(cancellationToken);
+            if (original is null)
+                return NotFound();
+            if (photo.Thumbnail is not null)
+                return ServePhoto(original.Content, original.ContentType);
+
+            byte[] generated = [];
+            if (original.Content.Length <= 5 * 1024 * 1024)
+                MenuPhotoThumbnail.TryCreate(original.Content, out generated);
+            var updated = await query.Where(photo => photo.Thumbnail == null)
+                .ExecuteUpdateAsync(update => update.SetProperty(photo => photo.Thumbnail, generated), cancellationToken);
+            if (updated == 0 && !await query.AnyAsync(cancellationToken))
+                return NotFound();
+
+            return generated.Length > 0
+                ? ServePhoto(generated, "image/webp")
+                : ServePhoto(original.Content, original.ContentType);
+        }
+        finally
+        {
+            LegacyThumbnailLock.Release();
+        }
+    }
+
+    private FileContentResult ServePhoto(byte[] bytes, string contentType)
+    {
         Response.Headers["X-Content-Type-Options"] = "nosniff";
         Response.Headers.CacheControl = "public, max-age=86400";
-        return File(photo.Content, photo.ContentType);
+        return File(bytes, contentType);
+    }
+
+    private string GetCardImageUrl(string originalUrl)
+    {
+        var lastSlash = originalUrl.LastIndexOf('/');
+        if (Url.IsLocalUrl(originalUrl) && lastSlash > 0 &&
+            originalUrl.AsSpan(0, lastSlash).EndsWith("/Menu/Photo", StringComparison.OrdinalIgnoreCase) &&
+            Guid.TryParse(originalUrl.AsSpan(lastSlash + 1), out var id))
+            return Url.Action(nameof(Thumbnail), new { id })!;
+
+        if (originalUrl.StartsWith("/images/menu/", StringComparison.OrdinalIgnoreCase))
+        {
+            var name = Path.GetFileNameWithoutExtension(originalUrl);
+            var path = $"images/Menu/Thumbs/{name}.webp";
+            if (environment.WebRootFileProvider.GetFileInfo(path).Exists)
+                return Url.Content("~/" + path);
+        }
+
+        return originalUrl;
     }
 
     [HttpPost]
     [Authorize(Roles = "Customer")]
-    public IActionResult Review(string id, MenuReviewForm form, bool fromOrders = false)
+    public IActionResult Review(string id, MenuReviewForm form, bool fromOrders = false, int page = 1)
     {
         if (!database.MenuItems.Any(item => item.Id == id))
             return NotFound();
@@ -121,18 +327,18 @@ public class MenuController(CafeDbContext database) : Controller
             }
         }
 
-        return AfterReview(id, fromOrders);
+        return AfterReview(id, fromOrders, page);
     }
 
     [HttpPost]
     [Authorize(Roles = "Customer")]
-    public IActionResult EditReview(string id, MenuReviewForm form, bool fromOrders = false)
+    public IActionResult EditReview(string id, MenuReviewForm form, bool fromOrders = false, int page = 1)
     {
         var customerId = CustomerIdentity.GetId(User);
         if (!ModelState.IsValid)
         {
             TempData["Error"] = ModelState.Values.SelectMany(value => value.Errors).First().ErrorMessage;
-            return AfterReview(id, fromOrders);
+            return AfterReview(id, fromOrders, page);
         }
 
         var updated = database.MenuReviews
@@ -144,12 +350,12 @@ public class MenuController(CafeDbContext database) : Controller
             return NotFound();
 
         TempData["Success"] = "Đã cập nhật đánh giá.";
-        return AfterReview(id, fromOrders);
+        return AfterReview(id, fromOrders, page);
     }
 
     [HttpPost]
     [Authorize(Roles = "Customer,Admin")]
-    public IActionResult DeleteReview(string id, Guid? authorId, bool fromOrders = false)
+    public IActionResult DeleteReview(string id, Guid? authorId, bool fromOrders = false, int page = 1)
     {
         if (User.IsInRole("Admin"))
         {
@@ -171,12 +377,12 @@ public class MenuController(CafeDbContext database) : Controller
             return NotFound();
 
         TempData["Success"] = "Đã xóa đánh giá.";
-        return AfterReview(id, fromOrders);
+        return AfterReview(id, fromOrders, page);
     }
 
-    private IActionResult AfterReview(string id, bool fromOrders) =>
+    private IActionResult AfterReview(string id, bool fromOrders, int page) =>
         fromOrders
-            ? RedirectToAction("Index", "Orders")
+            ? RedirectToAction("Index", "Orders", new { page })
             : RedirectToAction(nameof(Details), controllerName: null, routeValues: new { id }, fragment: "reviews");
 
     private bool CanReview(string itemId, Guid customerId) =>

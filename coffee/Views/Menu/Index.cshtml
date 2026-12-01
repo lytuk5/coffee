@@ -9,12 +9,41 @@
 <section class="coffee-hero" aria-labelledby="coffee-hero-title">
     <div class="coffee-hero-photo coffee-hero-left"></div>
     <div class="coffee-hero-copy">
-        <h1 id="coffee-hero-title">Tươi mát mỗi ngày</h1>
-        <p>Trải nghiệm hương vị tự nhiên<br />từ Dưa hấu &amp; Cà phê</p>
+        <h1 id="coffee-hero-title">@Model.BannerTitle</h1>
+        <p>@Model.BannerIntro</p>
         <a class="btn-primary" href="#thuc-don">Đặt ngay</a>
+        @if (User.IsInRole("Admin"))
+        {
+            <button type="button" class="btn-secondary" aria-haspopup="dialog"
+                    onclick="document.getElementById('banner-dialog').showModal()">Sửa banner</button>
+        }
     </div>
     <div class="coffee-hero-photo coffee-hero-right"></div>
 </section>
+
+@if (User.IsInRole("Admin"))
+{
+    <dialog id="banner-dialog" class="login-dialog" aria-labelledby="banner-dialog-title">
+        <div class="login-dialog-heading">
+            <h2 id="banner-dialog-title">Sửa banner</h2>
+            <form method="dialog">
+                <button class="login-dialog-close" aria-label="Đóng">×</button>
+            </form>
+        </div>
+        <form method="post" asp-action="UpdateBanner" enctype="multipart/form-data" class="admin-form">
+            <label for="banner-image">Ảnh mới (JPG, PNG hoặc WebP, tối đa 5 MB)</label>
+            <input id="banner-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" required />
+            <button type="submit" class="btn-primary">Lưu ảnh</button>
+        </form>
+        <form method="post" asp-action="UpdateBannerIntro" class="admin-form banner-intro-form">
+            <label for="banner-title">Tiêu đề banner</label>
+            <input id="banner-title" name="title" value="@Model.BannerTitle" maxlength="60" required />
+            <label for="banner-intro">Câu giới thiệu</label>
+            <textarea id="banner-intro" name="intro" rows="3" maxlength="160" required>@Model.BannerIntro</textarea>
+            <button type="submit" class="btn-primary">Lưu nội dung banner</button>
+        </form>
+    </dialog>
+}
 
 <section id="thuc-don" class="view view-menu coffee-menu">
     <div class="view-header">
@@ -50,15 +79,16 @@
         @foreach (var item in Model.Items)
         {
             var sizesJson = JsonSerializer.Serialize(item.Sizes.Select(s => new { label = s.Label, price = item.SalePrice(s.Price) }));
+            var cardImage = Model.CardImages.GetValueOrDefault(item.Id, item.ImageUrl);
 
-            <div class="menu-item-card @(item.IsSoldOut ? "is-sold-out" : "")">
+            <div class="menu-item-card @(!item.IsAvailable ? "is-sold-out" : "")">
                 <a class="menu-item-image menu-detail-link" asp-action="Details" asp-route-id="@item.Id">
-                    <img src="@item.ImageUrl" alt="@item.Name" loading="lazy"
+                    <img src="@cardImage" alt="@item.Name" loading="lazy"
                          onerror="this.onerror=null;this.src='/images/menu/placeholder.svg'" />
                     <partial name="_Badges" model="item" />
-                    @if (item.IsSoldOut)
+                    @if (!item.IsAvailable)
                     {
-                        <span class="sold-out-badge">Hết hàng</span>
+                        <span class="sold-out-badge">@item.AvailabilityLabel</span>
                     }
                 </a>
                 <div class="menu-item-info">
@@ -75,16 +105,16 @@
                         <div class="menu-item-actions">
                             <button type="button" class="btn-icon-action" title="Thêm vào giỏ hàng"
                                     data-open-item data-mode="cart"
-                                    data-id="@item.Id" data-name="@item.Name" data-image="@item.ImageUrl"
+                                    data-id="@item.Id" data-name="@item.Name" data-image="@cardImage"
                                     data-price="@item.SalePrice(item.Price)" data-sizes="@sizesJson"
-                                    disabled="@item.IsSoldOut">
+                                    disabled="@(!item.IsAvailable)">
                                 <span aria-hidden="true">+</span>
                             </button>
                             <button type="button" class="btn-icon-action" title="Mua ngay"
                                     data-open-item data-mode="buyNow"
-                                    data-id="@item.Id" data-name="@item.Name" data-image="@item.ImageUrl"
+                                    data-id="@item.Id" data-name="@item.Name" data-image="@cardImage"
                                     data-price="@item.SalePrice(item.Price)" data-sizes="@sizesJson"
-                                    disabled="@item.IsSoldOut">
+                                    disabled="@(!item.IsAvailable)">
                                 <span aria-hidden="true">🚚</span>
                             </button>
                         </div>
@@ -93,6 +123,22 @@
             </div>
         }
     </div>
+    @if (Model.PageCount > 1)
+    {
+        <nav class="admin-actions order-pagination" aria-label="Phân trang thực đơn">
+            @if (Model.Page > 1)
+            {
+                <a class="btn-secondary" asp-action="Index" asp-route-category="@Model.ActiveCategory"
+                   asp-route-q="@keywordRoute" asp-route-page="@(Model.Page - 1)" asp-fragment="thuc-don">Trang trước</a>
+            }
+            <span>Trang @Model.Page / @Model.PageCount</span>
+            @if (Model.Page < Model.PageCount)
+            {
+                <a class="btn-secondary" asp-action="Index" asp-route-category="@Model.ActiveCategory"
+                   asp-route-q="@keywordRoute" asp-route-page="@(Model.Page + 1)" asp-fragment="thuc-don">Trang sau</a>
+            }
+        </nav>
+    }
 </section>
 
 @* Hộp thoại chọn size / số lượng / ghi chú — dùng chung cho mọi món (điều khiển bởi site.js) *@

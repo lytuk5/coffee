@@ -13,16 +13,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CafeDuaHau.Controllers;
 
-public partial class AccountController(CafeDbContext database, CartService cart, IAuthenticationSchemeProvider schemes) : Controller
+public partial class AccountController(CafeDbContext database, CartService cart) : Controller
 {
     [HttpGet]
-    public IActionResult Login(string? returnUrl, bool externalError = false)
+    public IActionResult Login(string? returnUrl)
     {
         if (User.Identity?.IsAuthenticated == true)
             return SignedInDestination(returnUrl, User.IsInRole("Admin"));
-
-        if (externalError)
-            ModelState.AddModelError("", "Đăng nhập qua Google hoặc Facebook chưa hoàn tất. Vui lòng thử lại.");
 
         return AccountView(nameof(Login), new LoginForm { ReturnUrl = returnUrl });
     }
@@ -52,7 +49,7 @@ public partial class AccountController(CafeDbContext database, CartService cart,
                 .SingleOrDefaultAsync(account => account.NormalizedUserName == normalized);
             if (customer is not null && customer.PasswordHash.Length > 0 && PasswordMatches(customer, customer.PasswordHash, form.Password))
             {
-                await SignIn(customer.UserName, customer.Id.ToString("N"), "Customer");
+                await SignIn(customer.UserName, customer.Id.ToString("N"), "Customer", customer.LoginVersion);
                 return SignedInDestination(form.ReturnUrl, isAdmin: false);
             }
         }
@@ -105,116 +102,9 @@ public partial class AccountController(CafeDbContext database, CartService cart,
             return AccountView(nameof(Register), form);
         }
 
-        await SignIn(customer.UserName, customer.Id.ToString("N"), "Customer");
+        await SignIn(customer.UserName, customer.Id.ToString("N"), "Customer", customer.LoginVersion);
         return SignedInDestination(form.ReturnUrl, isAdmin: false);
     }
-
-    [HttpPost]
-    public async Task<IActionResult> ExternalLogin(string? provider, string? returnUrl)
-    {
-        if (User.Identity?.IsAuthenticated == true)
-            return SignedInDestination(returnUrl, User.IsInRole("Admin"));
-
-        if (!Request.IsHttps || !ExternalAccounts.Supports(provider) ||
-            await schemes.GetSchemeAsync(provider!) is null)
-        {
-            TempData["Error"] = "Đăng nhập qua nhà cung cấp này chưa khả dụng.";
-            return RedirectToAction(nameof(Login), new { returnUrl });
-        }
-
-        await HttpContext.SignOutAsync(ExternalAccounts.Cookie);
-        var properties = new AuthenticationProperties
-        {
-            RedirectUri = Url.Action(nameof(ExternalCallback))
-        };
-        properties.Items[ExternalAccounts.ProviderKey] = provider;
-        properties.Items[ExternalAccounts.ReturnUrlKey] = Url.IsLocalUrl(returnUrl) ? returnUrl : null;
-        return Challenge(properties, provider!);
-    }
-
-    [HttpGet]
-    public async Task<IActionResult> ExternalCallback()
-    {
-        if (User.Identity?.IsAuthenticated == true)
-            return SignedInDestination(null, User.IsInRole("Admin"));
-
-        var identity = await ReadExternalIdentity();
-        if (identity is null)
-            return RedirectToAction(nameof(Login), new { externalError = true });
-
-        var customer = await FindExternalCustomer(identity);
-        return customer is null
-            ? View(nameof(ExternalPhone), new ExternalPhoneForm())
-            : await CompleteExternalLogin(customer, identity);
-    }
-
-    [HttpPost]
-    public async Task<IActionResult> ExternalPhone(ExternalPhoneForm form)
-    {
-        if (User.Identity?.IsAuthenticated == true)
-            return SignedInDestination(null, User.IsInRole("Admin"));
-
-        var identity = await ReadExternalIdentity();
-        if (identity is null)
-            return RedirectToAction(nameof(Login), new { externalError = true });
-
-        if (!ModelState.IsValid)
-            return AccountView(nameof(ExternalPhone), form);
-
-        var customer = await FindExternalCustomer(identity);
-        if (customer is null)
-        {
-            customer = new CustomerAccount
-            {
-                UserName = identity.Name,
-                NormalizedUserName = $"@{identity.Provider}:{Guid.NewGuid():N}",
-                PhoneNumber = form.PhoneNumber,
-                ExternalProvider = identity.Provider,
-                ExternalSubject = identity.Subject
-            };
-            database.CustomerAccounts.Add(customer);
-            try
-            {
-                await database.SaveChangesAsync();
-            }
-            catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
-            {
-                customer = await FindExternalCustomer(identity);
-                if (customer is null)
-                    throw;
-            }
-        }
-
-        return await CompleteExternalLogin(customer, identity);
-    }
-
-    private async Task<ExternalIdentity?> ReadExternalIdentity()
-    {
-        var ticket = await HttpContext.AuthenticateAsync(ExternalAccounts.Cookie);
-        var subject = ticket.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!ticket.Succeeded || string.IsNullOrEmpty(subject) || subject.Length > 255 ||
-            !ticket.Properties!.Items.TryGetValue(ExternalAccounts.ProviderKey, out var provider) ||
-            !ExternalAccounts.Supports(provider))
-            return null;
-
-        var name = ticket.Principal?.FindFirstValue(ClaimTypes.Name)?.Trim();
-        name = string.IsNullOrWhiteSpace(name) ? $"Khách {provider}" : name;
-        ticket.Properties.Items.TryGetValue(ExternalAccounts.ReturnUrlKey, out var returnUrl);
-        return new ExternalIdentity(provider!, subject, name[..Math.Min(64, name.Length)], returnUrl);
-    }
-
-    private Task<CustomerAccount?> FindExternalCustomer(ExternalIdentity identity) =>
-        database.CustomerAccounts.AsNoTracking().SingleOrDefaultAsync(customer =>
-            customer.ExternalProvider == identity.Provider && customer.ExternalSubject == identity.Subject);
-
-    private async Task<IActionResult> CompleteExternalLogin(CustomerAccount customer, ExternalIdentity identity)
-    {
-        await HttpContext.SignOutAsync(ExternalAccounts.Cookie);
-        await SignIn(customer.UserName, customer.Id.ToString("N"), "Customer");
-        return SignedInDestination(identity.ReturnUrl, isAdmin: false);
-    }
-
-    private sealed record ExternalIdentity(string Provider, string Subject, string Name, string? ReturnUrl);
 
     [Authorize]
     [HttpPost]
@@ -242,12 +132,13 @@ public partial class AccountController(CafeDbContext database, CartService cart,
         new PasswordHasher<TAccount>().VerifyHashedPassword(account, hash, password)
             != PasswordVerificationResult.Failed;
 
-    private Task SignIn(string userName, string accountId, string role)
+    private Task SignIn(string userName, string accountId, string role, long loginVersion = 0)
     {
         var scheme = CookieAuthenticationDefaults.AuthenticationScheme;
         var identity = new ClaimsIdentity(
             [new Claim(ClaimTypes.Name, userName), new Claim(ClaimTypes.NameIdentifier, accountId),
-             new Claim(ClaimTypes.Role, role)], scheme);
+             new Claim(ClaimTypes.Role, role),
+             new Claim(CustomerIdentity.LoginVersionClaim, loginVersion.ToString(System.Globalization.CultureInfo.InvariantCulture))], scheme);
         return HttpContext.SignInAsync(scheme, new ClaimsPrincipal(identity));
     }
 

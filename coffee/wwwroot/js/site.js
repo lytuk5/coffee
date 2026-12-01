@@ -20,7 +20,17 @@
     const toggle = document.getElementById("mobile-menu-toggle");
     const nav = document.querySelector(".main-nav");
     if (toggle && nav) {
-        toggle.addEventListener("click", () => nav.classList.toggle("nav-open"));
+        function setMenuOpen(open) {
+            nav.classList.toggle("nav-open", open);
+            toggle.setAttribute("aria-expanded", String(open));
+        }
+
+        toggle.addEventListener("click", () => setMenuOpen(toggle.getAttribute("aria-expanded") === "false"));
+        toggle.closest("header").addEventListener("keydown", (event) => {
+            if (event.key !== "Escape" || !toggle.offsetWidth || toggle.getAttribute("aria-expanded") !== "true") return;
+            setMenuOpen(false);
+            toggle.focus();
+        });
     }
 
     // ---------- Xác nhận trước khi hủy đơn ----------
@@ -82,6 +92,12 @@
                 });
                 if (response.redirected) {
                     window.location.assign(response.url);
+                    return;
+                }
+
+                if (response.status === 429) {
+                    error.textContent = await response.text();
+                    error.hidden = false;
                     return;
                 }
 

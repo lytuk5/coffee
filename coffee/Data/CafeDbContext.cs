@@ -51,6 +51,7 @@ public class CafeDbContext(DbContextOptions<CafeDbContext> options) : DbContext(
         modelBuilder.Entity<MenuItem>(menu =>
         {
             menu.Property(item => item.Id).HasMaxLength(32);
+            menu.Property(item => item.IsPaused).HasDefaultValue(false);
             menu.HasData(MenuData.Items.Select(item => new
             {
                 item.Id,
@@ -103,6 +104,10 @@ public class CafeDbContext(DbContextOptions<CafeDbContext> options) : DbContext(
             order.Property(o => o.Id).HasMaxLength(32);
             order.Property(o => o.CustomerKey).HasMaxLength(64);
             order.HasIndex(o => new { o.CustomerAccountId, o.CreatedAt });
+            order.HasIndex(o => new { o.DeliveredAtUtc, o.UpdatedAt })
+                .HasDatabaseName("IX_Orders_Revenue")
+                .HasFilter($"[Status] = {(int)OrderStatus.Delivered}")
+                .IncludeProperties(o => o.TotalAmount);
             order.HasOne<CustomerAccount>().WithMany()
                 .HasForeignKey(o => o.CustomerAccountId)
                 .OnDelete(DeleteBehavior.Restrict);

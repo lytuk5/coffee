@@ -5,12 +5,42 @@ namespace CafeDuaHau.Services;
 public sealed class PasswordResetRequests : IDisposable
 {
     private readonly MemoryCache requests = new(new MemoryCacheOptions { SizeLimit = 500 });
+    private readonly MemoryCache sends = new(new MemoryCacheOptions { SizeLimit = 10_000 });
     private readonly object gate = new();
+    private DateTimeOffset unavailableUntil;
 
-    public sealed record Request(Guid Id, Guid CustomerId, string UserName, string PhoneNumber, string PasswordHash)
+    public bool SmsUnavailable
     {
-        public bool Approved { get; internal set; }
+        get { lock (gate) return unavailableUntil > DateTimeOffset.UtcNow; }
     }
+
+    public void MarkSmsUnavailable()
+    {
+        lock (gate)
+            unavailableUntil = DateTimeOffset.UtcNow.AddMinutes(1);
+    }
+
+    public bool TryReserveSend(string phone)
+    {
+        lock (gate)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var recent = sends.Get<List<DateTimeOffset>>(phone) ?? [];
+            recent.RemoveAll(sent => sent <= now.AddMinutes(-15));
+            if (recent.Count >= 3 || (recent.Count > 0 && recent[^1] > now.AddMinutes(-1)))
+                return false;
+
+            recent.Add(now);
+            sends.Set(phone, recent, new MemoryCacheEntryOptions
+            {
+                Size = 1,
+                AbsoluteExpiration = now.AddMinutes(15)
+            });
+            return sends.TryGetValue(phone, out _);
+        }
+    }
+
+    public sealed record Request(Guid Id, Guid CustomerId, string PhoneNumber, string PasswordHash, string VerificationSid);
 
     public Request? Get(Guid id)
     {
@@ -24,24 +54,8 @@ public sealed class PasswordResetRequests : IDisposable
             requests.Set(request.Id, request, new MemoryCacheEntryOptions
             {
                 Size = 1,
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30)
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10)
             });
-    }
-
-    public IReadOnlyList<Request> Pending()
-    {
-        lock (gate)
-            return requests.Keys.OfType<Guid>().Select(id => requests.Get<Request>(id))
-                .OfType<Request>().Where(request => !request.Approved).ToList();
-    }
-
-    public void Approve(Guid id)
-    {
-        lock (gate)
-        {
-            if (requests.Get<Request>(id) is { } request)
-                request.Approved = true;
-        }
     }
 
     public void Remove(Guid id)
@@ -50,5 +64,9 @@ public sealed class PasswordResetRequests : IDisposable
             requests.Remove(id);
     }
 
-    public void Dispose() => requests.Dispose();
+    public void Dispose()
+    {
+        requests.Dispose();
+        sends.Dispose();
+    }
 }

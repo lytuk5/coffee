@@ -48,7 +48,7 @@
                                         var ratingId = $"review-{order.Id}-{item.ItemId}";
                                         ownReviews.TryGetValue(item.ItemId, out var review);
                                         <form method="post" asp-controller="Menu" asp-action="@(review == null ? "Review" : "EditReview")" asp-route-id="@item.ItemId"
-                                              asp-route-fromOrders="true" class="order-review-form">
+                                              asp-route-fromOrders="true" asp-route-page="@(ViewData["OrderPage"])" class="order-review-form">
                                             <fieldset>
                                                 <legend>@item.Name</legend>
                                                 <partial name="_StarRating" model="@(review?.Rating ?? 0)" />
@@ -59,7 +59,7 @@
                                         </form>
                                         @if (review != null)
                                         {
-                                            <form method="post" asp-controller="Menu" asp-action="DeleteReview" asp-route-id="@item.ItemId" asp-route-fromOrders="true">
+                                            <form method="post" asp-controller="Menu" asp-action="DeleteReview" asp-route-id="@item.ItemId" asp-route-fromOrders="true" asp-route-page="@(ViewData["OrderPage"])">
                                                 <button type="submit" class="btn-secondary" data-confirm="Bạn có chắc muốn xóa đánh giá này?">Xóa đánh giá</button>
                                             </form>
                                         }
@@ -73,6 +73,7 @@
                     {
                         <form method="post" asp-action="Cancel" class="cancel-order-form">
                             <input type="hidden" name="id" value="@order.Id" />
+                            <input type="hidden" name="page" value="@ViewData["OrderPage"]" />
                             <button type="submit" class="btn-secondary btn-block"
                                     style="margin-top:10px; color:var(--color-danger); border-color:var(--color-danger);"
                                     data-confirm="Bạn có chắc chắn muốn hủy đơn hàng này? Hành động này không thể hoàn tác.">
@@ -84,4 +85,5 @@
             }
         </div>
     }
+    <partial name="_OrderPagination" />
 </section>

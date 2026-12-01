@@ -102,6 +102,8 @@ namespace do_an_1.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
 
+                    b.Property<long>("LoginVersion").HasColumnType("bigint");
+
                     b.Property<string>("NormalizedUserName")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -155,6 +157,8 @@ namespace do_an_1.Migrations
 
                     b.Property<bool>("IsHot")
                         .HasColumnType("bit");
+
+                    b.Property<bool>("IsPaused").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(false);
 
                     b.Property<bool>("IsSoldOut")
                         .HasColumnType("bit");
@@ -330,6 +334,9 @@ namespace do_an_1.Migrations
                     b.Property<int>("Position")
                         .HasColumnType("int");
 
+                    b.Property<byte[]>("Thumbnail")
+                        .HasColumnType("varbinary(max)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("MenuItemId", "Position");
@@ -405,6 +412,8 @@ namespace do_an_1.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTime?>("DeliveredAtUtc").HasColumnType("datetime2");
+
                     b.Property<int>("LoyaltyDiscountAmount").HasColumnType("int");
                     b.Property<int>("LoyaltyDiscountPercent").HasColumnType("int");
                     b.Property<long>("LoyaltyOrdersUsed").HasColumnType("bigint");
@@ -429,6 +438,11 @@ namespace do_an_1.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerAccountId", "CreatedAt");
+
+                    b.HasIndex("DeliveredAtUtc", "UpdatedAt")
+                        .HasDatabaseName("IX_Orders_Revenue")
+                        .HasFilter("[Status] = 2")
+                        .IncludeProperties("TotalAmount");
 
                     b.ToTable("Orders");
                 });
