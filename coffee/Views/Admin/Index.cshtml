@@ -16,7 +16,7 @@
         </div>
         <form method="get" asp-action="Index" class="coffee-admin-filters">
             <input name="q" value="@ViewData["Keyword"]" placeholder="Tìm kiếm món ăn..." aria-label="Tìm món" />
-            <select name="category" aria-label="Danh mục">
+            <select name="category" aria-label="Danh mục" data-category-filter>
                 <option value="">Tất cả danh mục</option>
                 @foreach (var category in (List<Category>)ViewData["Categories"]!)
                 {

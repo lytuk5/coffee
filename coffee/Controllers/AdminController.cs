@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
+using System.Data;
 
 namespace CafeDuaHau.Controllers;
 
@@ -89,7 +90,10 @@ public class AdminController(CafeDbContext database) : Controller
                 }
             }
         }
-        else if (!await database.Categories.AnyAsync(category => category.Id == categoryId, cancellationToken))
+
+        await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        if (newCategory is null && categoryId != AdminMenuForm.NewCategoryOption &&
+            !await database.Categories.AnyAsync(category => category.Id == categoryId, cancellationToken))
             ModelState.AddModelError(nameof(form.CategoryId), "Danh mục không hợp lệ.");
 
         var hasSizes = form.MediumPrice.HasValue || form.LargePrice.HasValue || form.ExtraLargePrice.HasValue;
@@ -100,7 +104,6 @@ public class AdminController(CafeDbContext database) : Controller
             ModelState.AddModelError(nameof(form.MediumPrice), "Vui lòng nhập giá size M để làm giá mặc định.");
 
         ViewData["ItemId"] = id;
-        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         var item = id is null
             ? new MenuItem { Id = Guid.NewGuid().ToString("N"), ImageUrl = MenuData.PlaceholderImage, StockQuantity = 0, IsSoldOut = true }
             : FindMenuItemForPhotoUpdate(id);
@@ -178,6 +181,22 @@ public class AdminController(CafeDbContext database) : Controller
         }
         TempData["Success"] = "Đã lưu món.";
         return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> DeleteCategory(string id, CancellationToken cancellationToken)
+    {
+        await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var deleted = await database.Categories.Where(category => category.Id == id)
+            .ExecuteDeleteAsync(cancellationToken);
+        if (deleted == 0)
+            return NotFound("Danh mục đã bị xóa hoặc không tồn tại.");
+
+        if (await database.MenuItems.AnyAsync(item => item.CategoryId == id, cancellationToken))
+            return Conflict("Danh mục còn món. Hãy chuyển các món sang danh mục khác trước khi xóa.");
+
+        await transaction.CommitAsync(cancellationToken);
+        return NoContent();
     }
 
     private void LoadCategories() =>

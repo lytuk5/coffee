@@ -312,9 +312,56 @@ document.addEventListener("change", function (event) {
 
 document.addEventListener("change", event => {
     if (!event.target.matches("[data-category-select]")) return;
-    const field = event.target.form.querySelector("[data-new-category]");
+    const form = event.target.form;
+    const field = form.querySelector("[data-new-category]");
     const input = field.querySelector("input");
     field.hidden = event.target.value !== "+new";
     input.disabled = field.hidden;
+    const remove = form.querySelector("[data-delete-category]");
+    remove.disabled = remove.hasAttribute("aria-busy") || !event.target.value || !field.hidden;
     if (!field.hidden) input.focus();
+});
+
+document.addEventListener("click", async event => {
+    const button = event.target.closest("[data-delete-category]");
+    if (!button || button.disabled) return;
+
+    const form = button.form;
+    const select = form.querySelector("[data-category-select]");
+    const option = select.selectedOptions[0];
+    if (!option?.value || option.value === "+new") return;
+    const name = option.textContent.trim();
+    if (!window.confirm(`Xóa danh mục “${name}”?`)) return;
+
+    const status = form.querySelector("[data-category-status]");
+    const submit = form.querySelector('button:not([type]), button[type="submit"]');
+    const body = new FormData();
+    body.set("id", option.value);
+    body.set("__RequestVerificationToken", form.elements["__RequestVerificationToken"].value);
+    status.hidden = true;
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    submit.disabled = true;
+
+    try {
+        const response = await fetch(button.dataset.deleteCategory, { method: "POST", body });
+        if (response.status === 204) {
+            if (option.selected) select.value = "";
+            option.remove();
+            const filter = document.querySelector("[data-category-filter]");
+            Array.from(filter?.options ?? []).find(entry => entry.value === option.value)?.remove();
+            status.textContent = `Đã xóa danh mục “${name}”.`;
+        } else if (!response.redirected && (response.status === 409 || response.status === 404)) {
+            status.textContent = await response.text();
+        } else {
+            throw new Error("Category deletion failed");
+        }
+    } catch {
+        status.textContent = "Chưa thể xóa danh mục. Vui lòng thử lại.";
+    } finally {
+        status.hidden = false;
+        submit.disabled = false;
+        button.removeAttribute("aria-busy");
+        button.disabled = !select.value || select.value === "+new";
+    }
 });
