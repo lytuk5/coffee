@@ -66,7 +66,11 @@ public class CartController : Controller
             return RedirectBack(returnUrl);
         }
 
-        quantity = Math.Clamp(quantity, 1, 99);
+        if (!ModelState.IsValid || quantity is < 1 or > 99)
+        {
+            TempData["Error"] = "Số lượng phải là số nguyên từ 1 đến 99.";
+            return RedirectBack(returnUrl);
+        }
 
         if (!_cart.TryAdd(new CartItem
         {
@@ -152,7 +156,7 @@ public class CartController : Controller
     // POST /Cart/Checkout
     [Authorize(Roles = "Customer")]
     [HttpPost]
-    public IActionResult Checkout(CheckoutViewModel model)
+    public IActionResult Checkout(CheckoutViewModel model, [FromServices] BankTransfer bankTransfer)
     {
         var customerId = CustomerIdentity.GetId(User);
         if (model.CheckoutToken == Guid.Empty)
@@ -180,10 +184,13 @@ public class CartController : Controller
         else if (pricesChanged)
             ModelState.AddModelError("", "Giá món đã thay đổi. Vui lòng kiểm tra tổng tiền và xác nhận lại.");
 
+        if (model.PaymentMethod != "cash" && (model.PaymentMethod != "transfer" || !bankTransfer.IsAvailable))
+            ModelState.AddModelError("", "Phương thức thanh toán này hiện không khả dụng. Vui lòng chọn lại.");
+
         if (!ModelState.IsValid)
             return View(BuildCheckoutModel(model, items, subtotal));
 
-        var now = DateTime.Now;
+        var utcNow = DateTime.UtcNow;
         var order = new Order
         {
             Id = orderId,
@@ -204,8 +211,9 @@ public class CartController : Controller
             Note = model.Note?.Trim() ?? "",
             PaymentMethod = model.PaymentMethod == "transfer" ? "transfer" : "cash",
             Status = OrderStatus.Pending,
-            CreatedAt = now,
-            UpdatedAt = now
+            CreatedAtUtc = utcNow,
+            CreatedAt = utcNow.AddHours(7),
+            UpdatedAt = utcNow.AddHours(7)
         };
 
         var (unavailableItem, discountChanged, menuChanged) = _orders.Add(order, model.QuotedLoyaltyPercent);

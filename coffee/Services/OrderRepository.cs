@@ -145,7 +145,7 @@ public class OrderRepository(CafeDbContext database)
     {
         using var transaction = database.Database.BeginTransaction();
         var utcNow = DateTime.UtcNow;
-        var now = utcNow.ToLocalTime();
+        var now = utcNow.AddHours(7);
         DateTime? deliveredAtUtc = status == OrderStatus.Delivered ? utcNow : null;
         var updated = database.Orders
             .Where(order => order.Id == orderId && order.Status == OrderStatus.Pending &&

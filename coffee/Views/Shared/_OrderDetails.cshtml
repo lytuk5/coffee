@@ -1,10 +1,23 @@
 @model Order
+@inject CafeDuaHau.Services.BankTransfer BankTransfer
 
 <dl class="order-contact">
     <div><dt>Người nhận</dt><dd>@Model.CustomerName</dd></div>
     <div><dt>Số điện thoại</dt><dd>@Model.CustomerPhone</dd></div>
     <div><dt>Địa chỉ giao hàng</dt><dd>@Model.DeliveryAddress</dd></div>
     <div><dt>Thanh toán</dt><dd>@(Model.PaymentMethod == "transfer" ? "Chuyển khoản" : "Tiền mặt khi nhận hàng")</dd></div>
+    @if (Model.PaymentMethod == "transfer" && Model.Status == OrderStatus.Pending)
+    {
+        @if (BankTransfer.IsAvailable)
+        {
+            <div><dt>Tài khoản nhận</dt><dd>@BankTransfer.BankName · @BankTransfer.AccountNumber · @BankTransfer.AccountName</dd></div>
+            <div><dt>Nội dung chuyển khoản</dt><dd>DH-@Model.Id</dd></div>
+        }
+        else
+        {
+            <div><dt>Hướng dẫn thanh toán</dt><dd>Vui lòng liên hệ chủ quán để xác nhận thông tin chuyển khoản.</dd></div>
+        }
+    }
     @if (!string.IsNullOrEmpty(Model.Note))
     {
         <div><dt>Ghi chú giao hàng</dt><dd>@Model.Note</dd></div>
@@ -40,5 +53,5 @@
 }
 <div class="order-card-footer">
     <span class="order-total">@Money.Format(Model.TotalAmount)</span>
-    <span class="order-time">@Model.CreatedAt.ToString("HH:mm dd/MM/yyyy")</span>
+    <span class="order-time">@((Model.CreatedAtUtc?.AddHours(7) ?? Model.CreatedAt).ToString("HH:mm dd/MM/yyyy"))</span>
 </div>

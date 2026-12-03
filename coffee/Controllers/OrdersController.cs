@@ -50,14 +50,17 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
                 continue;
             }
 
-            int? price = item.HasSizes
-                ? item.Sizes.Find(size => size.Label == line.Size)?.Price
-                : line.Size == null ? item.Price : null;
+            if (item.GetUnitPrice(line.Size) is not int price)
+            {
+                unavailable.Add(line.Name);
+                continue;
+            }
+
             var newLine = new CartItem
             {
                 ItemId = item.Id,
                 Name = item.Name,
-                Price = item.SalePrice(price.GetValueOrDefault()),
+                Price = price,
                 Size = line.Size,
                 Note = line.Note,
                 ImageUrl = item.ImageUrl
@@ -66,9 +69,9 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
             var quantityInCart = cartItems.Where(entry => entry.ItemId == item.Id).Sum(entry => entry.Quantity);
             var stockRoom = item.StockQuantity.HasValue ? item.StockQuantity.Value - quantityInCart : line.Quantity;
             var quantity = Math.Min(line.Quantity, Math.Min(stockRoom, 99 - (existing?.Quantity ?? 0)));
-            if (!price.HasValue || quantity < line.Quantity)
+            if (quantity < line.Quantity)
                 unavailable.Add(line.Name);
-            if (!price.HasValue || quantity <= 0)
+            if (quantity <= 0)
                 continue;
 
             if (existing == null)

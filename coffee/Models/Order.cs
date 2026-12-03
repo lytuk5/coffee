@@ -50,6 +50,7 @@ public class Order
     public string PaymentMethod { get; set; } = "cash";
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
     public DateTime CreatedAt { get; set; }
+    public DateTime? CreatedAtUtc { get; set; }
     public DateTime UpdatedAt { get; set; }
     public DateTime? DeliveredAtUtc { get; set; }
 

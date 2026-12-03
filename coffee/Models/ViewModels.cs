@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace CafeDuaHau.Models;
@@ -46,3 +46,5 @@ public class CheckoutViewModel
     [BindNever] public int Total { get; set; }
     [BindNever] public int LoyaltyDiscountAmount { get; set; }
 }
+
+public record StockRow(string Id, string Name, int? StockQuantity, bool IsSoldOut);

@@ -84,6 +84,7 @@ builder.Services.AddSession(options =>
     options.IdleTimeout = TimeSpan.FromHours(8);
 });
 
+builder.Services.AddSingleton(builder.Configuration.GetSection("BankTransfer").Get<BankTransfer>() ?? new BankTransfer());
 builder.Services.AddScoped<CartService>();
 builder.Services.AddDbContext<CafeDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("CafeDatabase")));

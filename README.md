@@ -75,3 +75,21 @@ LocalDB mặc định dùng instance `(localdb)\MSSQLLocalDB`. Cơ sở dữ li�
 Khi sao lưu hoặc chuyển máy chủ, sao lưu cả cơ sở dữ liệu và các tệp `menu-banner`, `menu-banner.json`, `menu-banner.txt` hiện có trong `coffee/App_Data`. Đơn mới được ghi thời điểm giao theo UTC và báo cáo dùng giờ Việt Nam. Đơn cũ dùng ngày giao đã lưu trước đây.
 
 Khi đưa dự án lên GitHub, giữ tệp SQL và migrations trong mã nguồn. Bỏ qua các thư mục `.vs/`, `bin/`, `obj/`, các tệp `App_Data/*.mdf`, `App_Data/*.ldf` và các khóa dịch vụ.
+
+### Bật thanh toán chuyển khoản
+
+Đặt đủ ba biến môi trường `BankTransfer__BankName`, `BankTransfer__AccountNumber` và `BankTransfer__AccountName` trước khi khởi động. Khách thấy tài khoản nhận tiền và nội dung chuyển khoản trong chi tiết đơn đang chờ. Chủ quán đối chiếu giao dịch thủ công.
+
+### Chạy kiểm thử hồi quy đặt hàng
+
+Cần PowerShell 7, `sqlcmd` và SQL Server LocalDB. Từ thư mục repo, khởi động một phiên riêng dùng cơ sở dữ liệu thử có tên bắt đầu bằng `CafeDuaHauTest_`:
+
+```powershell
+$env:ConnectionStrings__CafeDatabase = 'Server=(localdb)\MSSQLLocalDB;Database=CafeDuaHauTest_Checkout;Integrated Security=True;TrustServerCertificate=True'
+$env:BankTransfer__BankName = 'Test Bank'
+$env:BankTransfer__AccountNumber = '00000000'
+$env:BankTransfer__AccountName = 'Test Account'
+dotnet run --project ./coffee/do_an_1.csproj --no-launch-profile --urls http://127.0.0.1:5579
+```
+
+Mở terminal khác và chạy `./tests/checkout-regression.ps1 -Database CafeDuaHauTest_Checkout`. Kịch bản tạo tài khoản, đặt đơn và sửa dữ liệu món mẫu trong cơ sở dữ liệu thử.

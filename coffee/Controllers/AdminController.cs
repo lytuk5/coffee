@@ -17,7 +17,7 @@ public class AdminController(CafeDbContext database) : Controller
     public IActionResult Login() => RedirectToAction("Login", "Account");
 
     [HttpGet]
-    public IActionResult Index(string? q, string? category, int page = 1)
+    public IActionResult Index(string? q, string? category, int page = 1, string? stockFilter = null, int stockPage = 1)
     {
         const int pageSize = 10;
         var keyword = q?.Trim();
@@ -39,7 +39,21 @@ public class AdminController(CafeDbContext database) : Controller
 
         LoadCategories();
         ViewData["LoyaltySettings"] = database.LoyaltySettings.AsNoTracking().Single();
-        ViewData["StockItems"] = database.MenuItems.AsNoTracking().OrderBy(item => item.Name).ToList();
+        var stock = database.MenuItems.AsNoTracking();
+        stock = stockFilter switch
+        {
+            "low" => stock.Where(item => !item.IsSoldOut && item.StockQuantity >= 1 && item.StockQuantity <= 5),
+            "out" => stock.Where(item => item.IsSoldOut),
+            _ => stock
+        };
+        var stockPageCount = Math.Max(1, (int)Math.Ceiling(stock.Count() / (double)pageSize));
+        stockPage = Math.Clamp(stockPage, 1, stockPageCount);
+        ViewData["StockFilter"] = stockFilter is "low" or "out" ? stockFilter : "all";
+        ViewData["StockPage"] = stockPage;
+        ViewData["StockPageCount"] = stockPageCount;
+        ViewData["StockItems"] = stock.OrderBy(item => item.Name).ThenBy(item => item.Id)
+            .Skip((stockPage - 1) * pageSize).Take(pageSize)
+            .Select(item => new StockRow(item.Id, item.Name, item.StockQuantity, item.IsSoldOut)).ToList();
 
         return View(items.OrderBy(item => item.CategoryId).ThenBy(item => item.Name).ThenBy(item => item.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToList());
@@ -224,7 +238,8 @@ public class AdminController(CafeDbContext database) : Controller
     }
 
     [HttpPost]
-    public IActionResult SetStock(string id, int? originalQuantity, int? quantity)
+    public IActionResult SetStock(string id, int? originalQuantity, int? quantity,
+        string? q, string? category, int page = 1, string? stockFilter = null, int stockPage = 1)
     {
         if (!ModelState.IsValid || quantity is null or < 0)
         {
@@ -243,7 +258,7 @@ public class AdminController(CafeDbContext database) : Controller
                 TempData["StockMessage"] = "Tồn kho vừa thay đổi hoặc món đã bị xóa. Vui lòng kiểm tra lại.";
         }
 
-        return RedirectToAction(nameof(Index), controllerName: null, routeValues: null, fragment: "stock-dialog");
+        return RedirectToAction(nameof(Index), controllerName: null, routeValues: new { q, category, page, stockFilter, stockPage }, fragment: "stock-dialog");
     }
 
     [HttpPost]

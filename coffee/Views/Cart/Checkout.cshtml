@@ -1,4 +1,5 @@
 @model CheckoutViewModel
+@inject CafeDuaHau.Services.BankTransfer BankTransfer
 @{
     ViewData["Title"] = "Thông tin giao hàng";
 }
@@ -42,7 +43,10 @@
             <label asp-for="PaymentMethod"></label>
             <select asp-for="PaymentMethod">
                 <option value="cash">Tiền mặt khi nhận</option>
-                <option value="transfer">Chuyển khoản</option>
+                @if (BankTransfer.IsAvailable)
+                {
+                    <option value="transfer">Chuyển khoản</option>
+                }
             </select>
         </div>
 
