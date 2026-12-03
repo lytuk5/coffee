@@ -35,6 +35,14 @@ public class MenuItem
     public int SalePrice(int regularPrice) =>
         (int)Math.Round(regularPrice * (100m - (DiscountPercent ?? 0)) / 100m, MidpointRounding.AwayFromZero);
 
+    public int? GetUnitPrice(string? size)
+    {
+        int? regularPrice = HasSizes
+            ? Sizes.Find(option => option.Label == size)?.Price
+            : size == null ? Price : null;
+        return regularPrice is int price ? SalePrice(price) : null;
+    }
+
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public bool HasSizes => Sizes.Count > 0;
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]

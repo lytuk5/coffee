@@ -79,7 +79,7 @@ public class OrderRepository(CafeDbContext database)
         return balance >= rule.RequiredOrders ? (balance, rule.DiscountPercent) : default;
     }
 
-    public (string? UnavailableItem, bool DiscountChanged) Add(Order order, int quotedDiscountPercent)
+    public (string? UnavailableItem, bool DiscountChanged, bool MenuChanged) Add(Order order, int quotedDiscountPercent)
     {
         using var transaction = database.Database.BeginTransaction();
         if (order.CustomerAccountId is Guid customerId)
@@ -92,12 +92,12 @@ public class OrderRepository(CafeDbContext database)
                 IF @result < 0 THROW 50001, 'Could not acquire the customer checkout lock.', 1;
                 """);
             if (Exists(order.Id, customerId))
-                return (null, false);
+                return (null, false, false);
         }
 
         var offer = GetLoyaltyOffer(order.CustomerAccountId);
         if (offer.DiscountPercent != quotedDiscountPercent)
-            return (null, true);
+            return (null, true, false);
 
         order.LoyaltyOrdersUsed = offer.OrdersToReset;
         order.LoyaltyDiscountPercent = offer.DiscountPercent;
@@ -114,17 +114,23 @@ public class OrderRepository(CafeDbContext database)
                     .SetProperty(item => item.StockQuantity, item => item.StockQuantity - quantity)
                     .SetProperty(item => item.IsSoldOut, item => item.StockQuantity == quantity));
             if (updated == 0)
-                return (group.First().Name, false);
+                return (group.First().Name, false, false);
 
-            var stockDeducted = database.MenuItems.Any(item => item.Id == group.Key && item.StockQuantity != null);
+            // The stock update locks this row against admin menu changes until the order commits.
+            var current = database.MenuItems.AsNoTracking().Single(item => item.Id == group.Key);
             foreach (var line in group)
-                line.StockDeducted = stockDeducted;
+            {
+                if (current.GetUnitPrice(line.Size) != line.Price)
+                    return (null, false, true);
+
+                line.StockDeducted = current.StockQuantity.HasValue;
+            }
         }
 
         database.Orders.Add(order);
         database.SaveChanges();
         transaction.Commit();
-        return (null, false);
+        return (null, false, false);
     }
 
     public OrderStatusUpdateResult Cancel(string orderId, Guid customerId) =>

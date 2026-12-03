@@ -60,6 +60,12 @@ public class CartController : Controller
             return RedirectBack(returnUrl);
         }
 
+        if (note?.Length > 200)
+        {
+            TempData["Error"] = "Ghi chú món tối đa 200 ký tự.";
+            return RedirectBack(returnUrl);
+        }
+
         quantity = Math.Clamp(quantity, 1, 99);
 
         if (!_cart.TryAdd(new CartItem
@@ -134,13 +140,13 @@ public class CartController : Controller
         var items = _cart.GetItems();
         if (items.Count == 0) return RedirectToAction(nameof(Index));
 
-        if (!RefreshCart(items, out var pricesChanged))
+        if (!RefreshCart(items, out var pricesChanged, out var subtotal))
             return RedirectToAction(nameof(Index));
 
         if (pricesChanged)
             TempData["Error"] = "Giá món đã thay đổi. Vui lòng kiểm tra tổng tiền trước khi đặt hàng.";
 
-        return View(BuildCheckoutModel(new CheckoutViewModel(), items));
+        return View(BuildCheckoutModel(new CheckoutViewModel(), items, subtotal));
     }
 
     // POST /Cart/Checkout
@@ -166,7 +172,7 @@ public class CartController : Controller
         }
 
         var cartChanged = _cart.GetVersion() != model.CheckoutToken;
-        if (!RefreshCart(items, out var pricesChanged))
+        if (!RefreshCart(items, out var pricesChanged, out var subtotal))
             return RedirectToAction(nameof(Index));
 
         if (cartChanged)
@@ -175,7 +181,7 @@ public class CartController : Controller
             ModelState.AddModelError("", "Giá món đã thay đổi. Vui lòng kiểm tra tổng tiền và xác nhận lại.");
 
         if (!ModelState.IsValid)
-            return View(BuildCheckoutModel(model, items));
+            return View(BuildCheckoutModel(model, items, subtotal));
 
         var now = DateTime.Now;
         var order = new Order
@@ -194,7 +200,7 @@ public class CartController : Controller
                 Note = i.Note,
                 Size = i.Size
             }).ToList(),
-            TotalAmount = items.Sum(i => i.LineTotal),
+            TotalAmount = subtotal,
             Note = model.Note?.Trim() ?? "",
             PaymentMethod = model.PaymentMethod == "transfer" ? "transfer" : "cash",
             Status = OrderStatus.Pending,
@@ -202,11 +208,19 @@ public class CartController : Controller
             UpdatedAt = now
         };
 
-        var (unavailableItem, discountChanged) = _orders.Add(order, model.QuotedLoyaltyPercent);
+        var (unavailableItem, discountChanged, menuChanged) = _orders.Add(order, model.QuotedLoyaltyPercent);
         if (discountChanged)
         {
             ModelState.AddModelError("", "Ưu đãi đã thay đổi. Vui lòng kiểm tra tổng tiền và xác nhận lại.");
-            return View(BuildCheckoutModel(model, items));
+            return View(BuildCheckoutModel(model, items, subtotal));
+        }
+        if (menuChanged)
+        {
+            if (!RefreshCart(items, out _, out subtotal))
+                return RedirectToAction(nameof(Index));
+
+            ModelState.AddModelError("", "Giá món đã thay đổi. Vui lòng kiểm tra tổng tiền và xác nhận lại.");
+            return View(BuildCheckoutModel(model, items, subtotal));
         }
         if (unavailableItem != null)
         {
@@ -219,9 +233,10 @@ public class CartController : Controller
         return RedirectToAction("Index", "Orders");
     }
 
-    private bool RefreshCart(List<CartItem> items, out bool pricesChanged)
+    private bool RefreshCart(List<CartItem> items, out bool pricesChanged, out int subtotal)
     {
         pricesChanged = false;
+        subtotal = 0;
         var ids = items.Select(item => item.ItemId).Distinct().ToList();
         var menu = _database.MenuItems.AsNoTracking()
             .Where(item => ids.Contains(item.Id))
@@ -245,22 +260,26 @@ public class CartController : Controller
                 return false;
             }
 
-            int? price = current.HasSizes
-                ? current.Sizes.FirstOrDefault(size => size.Label == item.Size)?.Price
-                : item.Size == null ? current.Price : null;
-            if (price == null)
+            if (current.GetUnitPrice(item.Size) is not int salePrice)
             {
                 TempData["Error"] = $"Kích cỡ của món {item.Name} đã thay đổi. Vui lòng chọn lại món.";
                 return false;
             }
 
-            var salePrice = current.SalePrice(price.Value);
             pricesChanged |= item.Price != salePrice;
             item.Price = salePrice;
             item.Name = current.Name;
         }
 
         _cart.Save(items);
+        var total = items.Sum(item => item.LineTotal);
+        if (total > int.MaxValue)
+        {
+            TempData["Error"] = "Tạm tính vượt giới hạn cho một đơn hàng. Vui lòng giảm số lượng trong giỏ.";
+            return false;
+        }
+
+        subtotal = (int)total;
         return true;
     }
 
@@ -273,13 +292,12 @@ public class CartController : Controller
         return ids.ToDictionary(id => id, id => stock.TryGetValue(id, out var available) ? available : 0);
     }
 
-    private CheckoutViewModel BuildCheckoutModel(CheckoutViewModel model, List<CartItem> items)
+    private CheckoutViewModel BuildCheckoutModel(CheckoutViewModel model, List<CartItem> items, int subtotal)
     {
         ViewData["CartStock"] = GetCartStock(items);
         model.Items = items;
         model.CheckoutToken = _cart.GetVersion();
         ModelState.Remove(nameof(model.CheckoutToken));
-        var subtotal = items.Sum(i => i.LineTotal);
         model.QuotedLoyaltyPercent = _orders.GetLoyaltyOffer(CustomerIdentity.GetId(User)).DiscountPercent;
         ModelState.Remove(nameof(model.QuotedLoyaltyPercent));
         model.LoyaltyDiscountAmount = Order.CalculateLoyaltyDiscount(subtotal, model.QuotedLoyaltyPercent);

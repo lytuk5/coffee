@@ -287,14 +287,17 @@ public class AdminController(CafeDbContext database) : Controller
     }
 
     [HttpPost]
-    public IActionResult SetMenuPaused(string id, bool paused)
+    public IActionResult SetMenuPaused(string id, bool? paused)
     {
+        if (!ModelState.IsValid || paused is not bool isPaused)
+            return BadRequest();
+
         var updated = database.MenuItems.Where(item => item.Id == id)
-            .ExecuteUpdate(update => update.SetProperty(item => item.IsPaused, paused));
+            .ExecuteUpdate(update => update.SetProperty(item => item.IsPaused, isPaused));
         if (updated == 0)
             return NotFound();
 
-        TempData["Success"] = paused ? "Đã ngừng bán món." : "Đã bỏ tạm ngừng bán.";
+        TempData["Success"] = isPaused ? "Đã ngừng bán món." : "Đã bỏ tạm ngừng bán.";
         return RedirectToAction(nameof(Index));
     }
 

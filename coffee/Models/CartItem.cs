@@ -13,5 +13,5 @@ public class CartItem
     /// <summary>Hai dòng cùng món + cùng size + cùng ghi chú sẽ được gộp làm một.</summary>
     public string Key => $"{ItemId}::{Size}::{Note}";
 
-    public int LineTotal => Price * Quantity;
+    public long LineTotal => (long)Price * Quantity;
 }

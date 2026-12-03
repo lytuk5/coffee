@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,6 +26,7 @@ public partial class AccountController(CafeDbContext database, CartService cart)
     }
 
     [HttpPost]
+    [EnableRateLimiting("account-login")]
     public async Task<IActionResult> Login(LoginForm form)
     {
         if (User.Identity?.IsAuthenticated == true)

@@ -49,7 +49,7 @@ public class CartService
     }
 
     public int Count => GetItems().Sum(i => i.Quantity);
-    public int Total => GetItems().Sum(i => i.LineTotal);
+    public long Total => GetItems().Sum(i => i.LineTotal);
 
     public bool TryAdd(CartItem newItem, int? stockQuantity)
     {

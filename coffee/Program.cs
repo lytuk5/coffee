@@ -45,6 +45,12 @@ builder.Services.AddRateLimiter(options =>
         response.ContentType = "text/plain; charset=utf-8";
         await response.WriteAsync("Bạn đã gửi quá nhiều yêu cầu. Vui lòng đợi vài phút rồi thử lại.", cancellationToken);
     };
+    options.AddPolicy("account-login", context =>
+        RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1)
+        }));
     options.AddPolicy("password-reset-send", context =>
         RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress, _ => new FixedWindowRateLimiterOptions
         {

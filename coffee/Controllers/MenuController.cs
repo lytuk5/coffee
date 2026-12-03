@@ -119,7 +119,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
         var itemCount = await items.CountAsync(cancellationToken);
         var pageCount = Math.Max(1, (int)Math.Ceiling(itemCount / (double)pageSize));
         page = Math.Clamp(page, 1, pageCount);
-        var visibleItems = await items.OrderBy(item => item.Id)
+        List<MenuItem> visibleItems = itemCount == 0 ? [] : await items.OrderBy(item => item.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         var ids = visibleItems.Select(item => item.Id).ToList();
         var soldQuantities = ids.Count == 0
@@ -147,7 +147,8 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
         {
             if (System.IO.File.Exists(BannerCopyPath))
             {
-                var copy = System.Text.Json.JsonSerializer.Deserialize<BannerCopy>(System.IO.File.ReadAllText(BannerCopyPath));
+                var content = await System.IO.File.ReadAllTextAsync(BannerCopyPath, cancellationToken);
+                var copy = System.Text.Json.JsonSerializer.Deserialize<BannerCopy>(content);
                 if (copy is not null && !string.IsNullOrWhiteSpace(copy.Title) && !string.IsNullOrWhiteSpace(copy.Intro))
                 {
                     model.BannerTitle = copy.Title;
@@ -157,7 +158,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
                     logger.LogWarning("Custom banner content is incomplete. Using the default copy.");
             }
             else
-                model.BannerIntro = System.IO.File.ReadAllText(BannerIntroPath);
+                model.BannerIntro = await System.IO.File.ReadAllTextAsync(BannerIntroPath, cancellationToken);
         }
         catch (FileNotFoundException) { }
         catch (DirectoryNotFoundException) { }
@@ -173,12 +174,15 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
     public async Task<IActionResult> Details(string id, int? rating = null, int page = 1,
         CancellationToken cancellationToken = default)
     {
-        var item = await database.MenuItems.AsNoTracking().SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
-        if (item is null)
+        var details = await database.MenuItems.AsNoTracking().Where(item => item.Id == id)
+            .LeftJoin(database.Categories, item => item.CategoryId, category => category.Id,
+                (item, category) => new { Item = item, CategoryName = category == null ? null : category.Name })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (details is null)
             return NotFound();
 
-        ViewData["CategoryName"] = await database.Categories.Where(category => category.Id == item.CategoryId)
-            .Select(category => category.Name).SingleOrDefaultAsync(cancellationToken);
+        var item = details.Item;
+        ViewData["CategoryName"] = details.CategoryName;
 
         var photoIds = await database.MenuPhotos
             .Where(photo => photo.MenuItemId == id)
@@ -202,7 +206,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
         if (selectedRating.HasValue)
             reviewsQuery = reviewsQuery.Where(review => review.Rating == selectedRating.Value);
 
-        var reviews = await
+        List<MenuReviewEntry> reviews = visibleCount == 0 ? [] : await
             (from review in reviewsQuery
              join customer in database.CustomerAccounts on review.CustomerAccountId equals customer.Id
              orderby review.CreatedAt descending, review.CustomerAccountId
@@ -210,7 +214,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         Guid? customerId = User.IsInRole("Customer") ? CustomerIdentity.GetId(User) : null;
         ViewData["ReviewCustomerId"] = customerId;
-        var canReview = customerId.HasValue && CanReview(id, customerId.Value);
+        var canReview = customerId.HasValue && await CanReviewAsync(id, customerId.Value, cancellationToken);
         return View(new MenuDetailsViewModel(item, photos, reviews, canReview, selectedRating, ratingCounts, page, pageCount));
     }
 
@@ -296,13 +300,14 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
 
     [HttpPost]
     [Authorize(Roles = "Customer")]
-    public IActionResult Review(string id, MenuReviewForm form, bool fromOrders = false, int page = 1)
+    public async Task<IActionResult> Review(string id, MenuReviewForm form, bool fromOrders = false, int page = 1,
+        CancellationToken cancellationToken = default)
     {
-        if (!database.MenuItems.Any(item => item.Id == id))
+        if (!await database.MenuItems.AnyAsync(item => item.Id == id, cancellationToken))
             return NotFound();
 
         var customerId = CustomerIdentity.GetId(User);
-        if (!CanReview(id, customerId))
+        if (!await CanReviewAsync(id, customerId, cancellationToken))
             TempData["Error"] = "Bạn chỉ có thể đánh giá một lần cho mỗi món đã nhận.";
         else if (!ModelState.IsValid)
             TempData["Error"] = ModelState.Values.SelectMany(value => value.Errors).First().ErrorMessage;
@@ -318,7 +323,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
             });
             try
             {
-                database.SaveChanges();
+                await database.SaveChangesAsync(cancellationToken);
                 TempData["Success"] = "Đã gửi đánh giá.";
             }
             catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
@@ -385,8 +390,9 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
             ? RedirectToAction("Index", "Orders", new { page })
             : RedirectToAction(nameof(Details), controllerName: null, routeValues: new { id }, fragment: "reviews");
 
-    private bool CanReview(string itemId, Guid customerId) =>
-        database.Orders.Any(order => order.CustomerAccountId == customerId &&
-            order.Status == OrderStatus.Delivered && order.Items.Any(item => item.ItemId == itemId)) &&
-        !database.MenuReviews.Any(review => review.CustomerAccountId == customerId && review.MenuItemId == itemId);
+    private Task<bool> CanReviewAsync(string itemId, Guid customerId, CancellationToken cancellationToken) =>
+        database.Orders.AnyAsync(order => order.CustomerAccountId == customerId &&
+            order.Status == OrderStatus.Delivered && order.Items.Any(item => item.ItemId == itemId) &&
+            !database.MenuReviews.Any(review => review.CustomerAccountId == customerId && review.MenuItemId == itemId),
+            cancellationToken);
 }
