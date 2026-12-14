@@ -4,9 +4,12 @@
     var query = ViewData["Query"] as string;
     var revenueDate = ViewData["RevenueDate"] as string;
     var revenuePeriod = ViewData["RevenuePeriod"] as string;
+    var waitingTransfer = ViewData["WaitingTransfer"] is true;
+    var overdueTransferCutoff = DateTime.UtcNow.AddMinutes(-30);
 }
 
-<section class="view view-tracking">
+<section class="view view-tracking admin-orders">
+    <div class="orders-heading">
     <div class="view-header"><h2>Đơn hàng</h2></div>
     <details class="order-revenue" open="@(Context.Request.Query.ContainsKey("showRevenue"))">
         <summary class="btn-secondary">Xem doanh thu</summary>
@@ -14,6 +17,7 @@
         <form method="get" asp-action="Index" class="admin-actions">
             <input type="hidden" name="q" value="@query" />
             <input type="hidden" name="showRevenue" value="true" />
+            <input type="hidden" name="waitingTransfer" value="@(waitingTransfer ? "true" : "false")" />
             <label for="revenue-date">Chọn ngày</label>
             <input id="revenue-date" type="date" name="revenueDate" value="@revenueDate" required />
             <button type="submit" name="revenuePeriod" value="day"
@@ -27,21 +31,32 @@
         <p>Tính theo thời điểm xác nhận đã giao, dựa trên số tiền sau giảm giá.</p>
         </div>
     </details>
+    </div>
+    @{ var recipients = (Dictionary<Guid, string>)ViewData["Recipients"]!; }
+    <div class="order-tools">
+    <nav aria-label="Lọc đơn hàng" class="order-filters">
+        <a asp-action="Index" asp-route-q="@query" asp-route-revenueDate="@revenueDate" asp-route-revenuePeriod="@revenuePeriod"
+           aria-current="@(!waitingTransfer ? "page" : null)">Tất cả</a>
+        <a asp-action="Index" asp-route-q="@query" asp-route-revenueDate="@revenueDate" asp-route-revenuePeriod="@revenuePeriod"
+           asp-route-waitingTransfer="true" aria-current="@(waitingTransfer ? "page" : null)">Chờ chuyển khoản</a>
+    </nav>
     <form method="get" asp-action="Index" class="order-search">
+        <input type="hidden" name="waitingTransfer" value="@(waitingTransfer ? "true" : "false")" />
         <input type="hidden" name="revenueDate" value="@revenueDate" />
         <input type="hidden" name="revenuePeriod" value="@revenuePeriod" />
         <input class="menu-search-input" type="search" name="q" value="@query"
-               aria-label="Tìm đơn hàng" placeholder="Mã đơn, tài khoản, người nhận hoặc số điện thoại" />
+               aria-label="Tìm đơn hàng" placeholder="Mã đơn, tài khoản, tên hoặc SĐT" />
         <button class="btn-primary">Tìm đơn</button>
         @if (!string.IsNullOrEmpty(query))
         {
             <a class="btn-secondary" asp-action="Index" asp-route-revenueDate="@revenueDate"
-               asp-route-revenuePeriod="@revenuePeriod">Xóa tìm kiếm</a>
+               asp-route-revenuePeriod="@revenuePeriod" asp-route-waitingTransfer="@(waitingTransfer ? "true" : "false")">Xóa tìm kiếm</a>
         }
     </form>
+    </div>
     @if (Model.Count == 0)
     {
-        <p>@(string.IsNullOrEmpty(query) ? "Chưa có đơn hàng." : "Không tìm thấy đơn hàng phù hợp.")</p>
+        <p>@(waitingTransfer ? "Không có đơn chờ chuyển khoản phù hợp." : string.IsNullOrEmpty(query) ? "Chưa có đơn hàng." : "Không tìm thấy đơn hàng phù hợp.")</p>
     }
     <div class="orders-list">
         @foreach (var order in Model)
@@ -49,20 +64,47 @@
             <article class="order-card">
                 <div class="order-card-header">
                     <span class="order-id">Đơn #@order.Id[^6..].ToUpperInvariant()</span>
+                    <span class="order-time">@((order.CreatedAtUtc?.AddHours(7) ?? order.CreatedAt).ToString("HH:mm · dd/MM/yyyy"))</span>
                     <span class="order-status-badge status-@order.Status.ToString().ToLowerInvariant()">@order.Status.Label()</span>
                 </div>
+                @if (order.AwaitsTransfer && (order.CreatedAtUtc ?? order.CreatedAt.AddHours(-7)) <= overdueTransferCutoff)
+                {
+                    <p class="admin-notice"><strong>Đã chờ ít nhất 30 phút.</strong> Đối chiếu giao dịch trước khi hủy đơn.</p>
+                }
+                @if (order.BankTransferTransactionId is long transactionId)
+                {
+                    <p>Giao dịch SePay #@transactionId</p>
+                    @if (order.Status == OrderStatus.Cancelled)
+                    {
+                        <p class="coffee-stock-out">Đơn đã hủy có giao dịch chuyển khoản. Hãy kiểm tra và xử lý hoàn tiền nếu cần.</p>
+                    }
+                }
+                @if (order.AssistedCustomerId is Guid recipient && recipients.TryGetValue(recipient, out var username))
+                {
+                    <p class="points-note">Đặt hộ · @username · @(order.Status == OrderStatus.Delivered ? "Đã cộng 1 điểm" : order.Status == OrderStatus.Cancelled ? "Không cộng điểm" : "Cộng 1 điểm khi giao xong")</p>
+                }
                 <partial name="_OrderDetails" model="order" />
                 @if (order.Status == OrderStatus.Pending)
                 {
                     <form method="post" asp-action="SetStatus" asp-route-id="@order.Id" class="admin-actions order-admin-actions">
                         <input type="hidden" name="page" value="@ViewData["OrderPage"]" />
+                        <input type="hidden" name="transferConfirmed" value="@(order.TransferConfirmedAtUtc.HasValue ? "true" : "false")" />
+                        <input type="hidden" name="waitingTransfer" value="@(waitingTransfer ? "true" : "false")" />
                         <input type="hidden" name="q" value="@query" />
                         <input type="hidden" name="revenueDate" value="@revenueDate" />
                         <input type="hidden" name="revenuePeriod" value="@revenuePeriod" />
-                        <button class="btn-primary" type="submit" name="status" value="Delivered"
-                                data-confirm="Xác nhận đơn này đã giao hàng?">Xác nhận đã giao</button>
+                        @if (order.AwaitsTransfer)
+                        {
+                            <button class="btn-primary" type="submit" asp-action="ConfirmTransfer" asp-route-id="@order.Id"
+                                    data-confirm="Bạn đã đối chiếu và nhận đủ tiền chuyển khoản?">Xác nhận đã nhận tiền</button>
+                        }
+                        else
+                        {
+                            <button class="btn-primary" type="submit" name="status" value="Delivered"
+                                    data-confirm="Xác nhận đơn này đã giao hàng?">Xác nhận đã giao</button>
+                        }
                         <button class="btn-secondary" type="submit" name="status" value="Cancelled"
-                                data-confirm="Bạn có chắc muốn hủy đơn này?">Hủy đơn</button>
+                                data-confirm="@(order.TransferConfirmedAtUtc.HasValue ? "Đơn đã nhận tiền. Hãy xử lý hoàn tiền với khách trước khi hủy." : "Bạn có chắc muốn hủy đơn này?")">Hủy đơn</button>
                     </form>
                 }
             </article>

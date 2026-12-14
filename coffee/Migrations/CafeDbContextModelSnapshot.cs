@@ -30,6 +30,8 @@ namespace do_an_1.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<long>("LoginVersion").HasColumnType("bigint");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -383,6 +385,19 @@ namespace do_an_1.Migrations
                     b.HasData(new { Id = 1, RequiredOrders = 5, DiscountPercent = 0 });
                 });
 
+            modelBuilder.Entity("CafeDuaHau.Models.PaymentSettings", b =>
+                {
+                    b.Property<int>("Id").HasColumnType("int");
+                    b.Property<string>("AccountName").IsRequired().HasMaxLength(80).HasColumnType("nvarchar(80)");
+                    b.Property<string>("AccountNumber").IsRequired().HasMaxLength(19).HasColumnType("nvarchar(19)");
+                    b.Property<string>("BankCode").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+                    b.Property<string>("BankName").IsRequired().HasMaxLength(80).HasColumnType("nvarchar(80)");
+                    b.Property<byte[]>("ReferenceImage").HasColumnType("varbinary(max)");
+                    b.HasKey("Id");
+                    b.ToTable("PaymentSettings");
+                    b.HasData(new { Id = 1, AccountName = "", AccountNumber = "", BankCode = "", BankName = "" });
+                });
+
             modelBuilder.Entity("CafeDuaHau.Models.Order", b =>
                 {
                     b.Property<string>("Id")
@@ -412,12 +427,25 @@ namespace do_an_1.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("BankTransferAccountNumber").HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("BankTransferBankCode").HasMaxLength(20).HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("BankTransferDemo").HasColumnType("bit");
+
+                    b.Property<long?>("BankTransferTransactionId").HasColumnType("bigint");
+
+                    b.Property<string>("BankTransferRecipient").HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime?>("CreatedAtUtc").HasColumnType("datetime2");
 
                     b.Property<DateTime?>("DeliveredAtUtc").HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("TransferConfirmedAtUtc").HasColumnType("datetime2");
+
                     b.Property<int>("LoyaltyDiscountAmount").HasColumnType("int");
                     b.Property<int>("LoyaltyDiscountPercent").HasColumnType("int");
+                    b.Property<Guid?>("AssistedCustomerId").HasColumnType("uniqueidentifier");
                     b.Property<long>("LoyaltyOrdersUsed").HasColumnType("bigint");
 
                     b.Property<string>("Note")
@@ -439,6 +467,10 @@ namespace do_an_1.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BankTransferTransactionId").IsUnique()
+                        .HasFilter("[BankTransferTransactionId] IS NOT NULL");
+
+                    b.HasIndex("AssistedCustomerId");
                     b.HasIndex("CustomerAccountId", "CreatedAt");
 
                     b.HasIndex("DeliveredAtUtc", "UpdatedAt")
@@ -604,6 +636,11 @@ namespace do_an_1.Migrations
                     b.HasOne("CafeDuaHau.Models.CustomerAccount", null)
                         .WithMany()
                         .HasForeignKey("CustomerAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("CafeDuaHau.Models.CustomerAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AssistedCustomerId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.OwnsMany("CafeDuaHau.Models.OrderItem", "Items", b1 =>

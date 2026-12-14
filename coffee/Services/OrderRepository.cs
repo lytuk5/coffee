@@ -15,8 +15,18 @@ public class OrderRepository(CafeDbContext database)
 {
     public static DateTime VietnamToday => DateTime.UtcNow.AddHours(7).Date;
 
-    public bool Exists(string orderId, Guid customerId) =>
-        database.Orders.Any(order => order.Id == orderId && order.CustomerAccountId == customerId);
+    public bool Exists(string orderId, OrderOwner owner) =>
+        ForOwner(owner).Any(order => order.Id == orderId);
+
+    private IQueryable<Order> ForOwner(OrderOwner owner)
+    {
+        if (owner.AccountId is Guid accountId)
+            return database.Orders.Where(order => order.CustomerAccountId == accountId);
+
+        return !string.IsNullOrEmpty(owner.GuestKey)
+            ? database.Orders.Where(order => order.CustomerAccountId == null && order.CustomerKey == owner.GuestKey)
+            : database.Orders.Where(order => false);
+    }
 
     public long GetRevenue(DateTime start, DateTime end)
     {
@@ -29,12 +39,17 @@ public class OrderRepository(CafeDbContext database)
             .Sum(order => (long)order.TotalAmount);
     }
 
-    public (List<Order> Orders, int Page, int PageCount) GetByCustomer(Guid customerId, int page) =>
-        GetPage(database.Orders.AsNoTracking().Where(order => order.CustomerAccountId == customerId), page);
+    public (List<Order> Orders, int Page, int PageCount) GetByOwner(OrderOwner owner, int page) =>
+        owner.IsEmpty ? ([], 1, 1) : GetPage(ForOwner(owner).AsNoTracking(), page);
 
-    public (List<Order> Orders, int Page, int PageCount) GetAll(string? keyword, int page)
+    public Order? Find(string id, OrderOwner owner) =>
+        ForOwner(owner).AsNoTracking().SingleOrDefault(order => order.Id == id);
+
+    public (List<Order> Orders, int Page, int PageCount) GetAll(string? keyword, int page, bool waitingTransfer)
     {
         var orders = database.Orders.AsNoTracking();
+        if (waitingTransfer)
+            orders = AwaitingTransfer(orders);
         if (!string.IsNullOrWhiteSpace(keyword))
         {
             var term = keyword.Trim();
@@ -43,8 +58,9 @@ public class OrderRepository(CafeDbContext database)
                 (orderCode.Length > 0 && order.Id.Contains(orderCode)) ||
                 order.CustomerName.Contains(term) ||
                 order.CustomerPhone.Contains(term) ||
-                (order.CustomerAccountId.HasValue && database.CustomerAccounts.Any(customer =>
-                    customer.Id == order.CustomerAccountId && customer.UserName.Contains(term))));
+                database.CustomerAccounts.Any(customer =>
+                    (customer.Id == order.CustomerAccountId || customer.Id == order.AssistedCustomerId) &&
+                    customer.UserName.Contains(term)));
         }
 
         return GetPage(orders, page);
@@ -69,33 +85,33 @@ public class OrderRepository(CafeDbContext database)
         if (rule.DiscountPercent == 0)
             return default;
 
-        var balance = database.Orders
-            .Where(order => order.CustomerAccountId == customerId && order.Status != OrderStatus.Cancelled)
-            .GroupBy(order => order.CustomerAccountId)
-            .Select(orders => orders.Sum(order => order.LoyaltyOrdersUsed > 0
-                ? -order.LoyaltyOrdersUsed
-                : order.Status == OrderStatus.Delivered ? 1L : 0L))
-            .SingleOrDefault();
+        var balance = GetPoints(customerId.Value);
         return balance >= rule.RequiredOrders ? (balance, rule.DiscountPercent) : default;
     }
+
+    public long GetPoints(Guid customerId) =>
+        database.Orders
+            .Where(order => (order.CustomerAccountId == customerId || order.AssistedCustomerId == customerId)
+                && order.Status != OrderStatus.Cancelled)
+            .Sum(order => order.LoyaltyOrdersUsed > 0
+                ? -order.LoyaltyOrdersUsed
+                : order.Status == OrderStatus.Delivered ? 1L : 0L);
 
     public (string? UnavailableItem, bool DiscountChanged, bool MenuChanged) Add(Order order, int quotedDiscountPercent)
     {
         using var transaction = database.Database.BeginTransaction();
-        if (order.CustomerAccountId is Guid customerId)
-        {
-            // Serialize checkouts for this account until its reward reservation commits.
-            var resource = $"LoyaltyCheckout:{customerId:N}";
-            database.Database.ExecuteSqlInterpolated($"""
-                DECLARE @result int;
-                EXEC @result = sys.sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive', @LockOwner = 'Transaction';
-                IF @result < 0 THROW 50001, 'Could not acquire the customer checkout lock.', 1;
-                """);
-            if (Exists(order.Id, customerId))
-                return (null, false, false);
-        }
+        var owner = new OrderOwner(order.CustomerAccountId, order.CustomerKey);
+        // Serialize retries for this owner and protect account reward reservations.
+        var resource = $"LoyaltyCheckout:{owner.CheckoutKey}";
+        database.Database.ExecuteSqlInterpolated($"""
+            DECLARE @result int;
+            EXEC @result = sys.sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive', @LockOwner = 'Transaction';
+            IF @result < 0 THROW 50001, 'Could not acquire the customer checkout lock.', 1;
+            """);
+        if (Exists(order.Id, owner))
+            return (null, false, false);
 
-        var offer = GetLoyaltyOffer(order.CustomerAccountId);
+        var offer = order.TotalAmount > 0 ? GetLoyaltyOffer(order.CustomerAccountId) : default;
         if (offer.DiscountPercent != quotedDiscountPercent)
             return (null, true, false);
 
@@ -133,23 +149,57 @@ public class OrderRepository(CafeDbContext database)
         return (null, false, false);
     }
 
-    public OrderStatusUpdateResult Cancel(string orderId, Guid customerId) =>
-        UpdatePendingOrder(orderId, OrderStatus.Cancelled, customerId);
+    public OrderStatusUpdateResult Cancel(string orderId, OrderOwner owner) =>
+        UpdatePendingOrder(ForOwner(owner).Where(order => !order.TransferConfirmedAtUtc.HasValue),
+            orderId, OrderStatus.Cancelled);
 
-    public OrderStatusUpdateResult SetStatus(string orderId, OrderStatus status) =>
+    private static IQueryable<Order> AwaitingTransfer(IQueryable<Order> orders) =>
+        orders.Where(order => order.Status == OrderStatus.Pending && order.PaymentMethod == "transfer" &&
+            !order.TransferConfirmedAtUtc.HasValue);
+
+    public bool ConfirmTransfer(string orderId)
+        => ConfirmTransfer(database.Orders, orderId);
+
+    public bool ConfirmDemoTransfer(string orderId, OrderOwner owner)
+        => ConfirmTransfer(ForOwner(owner).Where(order => order.BankTransferDemo), orderId);
+
+    private static bool ConfirmTransfer(IQueryable<Order> orders, string orderId)
+    {
+        var utcNow = DateTime.UtcNow;
+        return AwaitingTransfer(orders).Where(order => order.Id == orderId)
+            .ExecuteUpdate(update => update.SetProperty(order => order.TransferConfirmedAtUtc, utcNow)) == 1;
+    }
+
+    public bool RecordBankTransfer(string orderId, string accountNumber, int amount, long transactionId)
+    {
+        var utcNow = DateTime.UtcNow;
+        return database.Orders
+            .Where(order => order.Id == orderId && order.PaymentMethod == "transfer" && !order.BankTransferDemo &&
+                order.BankTransferAccountNumber == accountNumber && order.TotalAmount == amount &&
+                order.BankTransferTransactionId == null &&
+                !database.Orders.Any(paid => paid.BankTransferTransactionId == transactionId))
+            .ExecuteUpdate(update => update
+                .SetProperty(order => order.BankTransferTransactionId, transactionId)
+                .SetProperty(order => order.TransferConfirmedAtUtc, order => order.TransferConfirmedAtUtc ?? utcNow)) == 1;
+    }
+
+    public OrderStatusUpdateResult SetStatus(string orderId, OrderStatus status, bool transferConfirmed) =>
         status is OrderStatus.Cancelled or OrderStatus.Delivered
-            ? UpdatePendingOrder(orderId, status)
+            ? UpdatePendingOrder(
+                status == OrderStatus.Delivered
+                    ? database.Orders.Where(order => order.PaymentMethod != "transfer" || order.TransferConfirmedAtUtc.HasValue)
+                    : database.Orders.Where(order => order.TransferConfirmedAtUtc.HasValue == transferConfirmed),
+                orderId, status)
             : OrderStatusUpdateResult.Unchanged;
 
-    private OrderStatusUpdateResult UpdatePendingOrder(string orderId, OrderStatus status, Guid? customerId = null)
+    private OrderStatusUpdateResult UpdatePendingOrder(IQueryable<Order> orders, string orderId, OrderStatus status)
     {
         using var transaction = database.Database.BeginTransaction();
         var utcNow = DateTime.UtcNow;
         var now = utcNow.AddHours(7);
         DateTime? deliveredAtUtc = status == OrderStatus.Delivered ? utcNow : null;
-        var updated = database.Orders
-            .Where(order => order.Id == orderId && order.Status == OrderStatus.Pending &&
-                (!customerId.HasValue || order.CustomerAccountId == customerId))
+        var updated = orders
+            .Where(order => order.Id == orderId && order.Status == OrderStatus.Pending)
             .ExecuteUpdate(update => update
                 .SetProperty(order => order.Status, status)
                 .SetProperty(order => order.UpdatedAt, now)

@@ -266,7 +266,7 @@ public class AdminController(CafeDbContext database) : Controller
     {
         if (!ModelState.IsValid || requiredOrders is null or < 1 || discountPercent is null or < 0 or > 100)
         {
-            TempData["LoyaltyMessage"] = "Nhập ít nhất 1 đơn và mức giảm từ 0 đến 100%.";
+            TempData["LoyaltyMessage"] = "Nhập ít nhất 1 điểm và mức giảm từ 0 đến 100%.";
         }
         else
         {

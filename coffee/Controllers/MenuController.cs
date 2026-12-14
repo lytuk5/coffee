@@ -113,13 +113,16 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
             items = items.Where(item => EF.Functions.Collate(item.CategoryId, "Latin1_General_100_BIN2") == active);
 
         if (keyword.Length > 0)
-            items = items.Where(item => EF.Functions.Collate(item.Name, "Vietnamese_100_CI_AS").Contains(keyword));
+            items = items.Where(item => EF.Functions.Collate(item.Name, "Latin1_General_100_CI_AI").Contains(keyword));
 
         const int pageSize = 24;
         var itemCount = await items.CountAsync(cancellationToken);
         var pageCount = Math.Max(1, (int)Math.Ceiling(itemCount / (double)pageSize));
         page = Math.Clamp(page, 1, pageCount);
-        List<MenuItem> visibleItems = itemCount == 0 ? [] : await items.OrderBy(item => item.Id)
+        List<MenuItem> visibleItems = itemCount == 0 ? [] : await items
+            .OrderBy(item => item.IsPaused || item.IsSoldOut)
+            .ThenByDescending(item => item.IsHot)
+            .ThenBy(item => item.Name).ThenBy(item => item.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         var ids = visibleItems.Select(item => item.Id).ToList();
         var soldQuantities = ids.Count == 0
@@ -190,7 +193,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
             .Select(photo => photo.Id).ToListAsync(cancellationToken);
         var photos = photoIds.Select(photoId => Url.Action(nameof(Photo), new { id = photoId })!).ToList();
         if (photos.Count == 0)
-            photos.Add(item.ImageUrl);
+            photos.Add(Services.MenuImages.Existing(environment, item.ImageUrl));
 
         var reviewsQuery = database.MenuReviews.Where(review => review.MenuItemId == id);
         var ratingCounts = await reviewsQuery.GroupBy(review => review.Rating)
@@ -295,7 +298,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
                 return Url.Content("~/" + path);
         }
 
-        return originalUrl;
+        return Services.MenuImages.Existing(environment, originalUrl);
     }
 
     [HttpPost]

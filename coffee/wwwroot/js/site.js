@@ -33,6 +33,14 @@
         });
     }
 
+    document.addEventListener("click", event => {
+        if (!toggle || toggle.contains(event.target)) return;
+        if (!nav.contains(event.target) || event.target.closest("a")) {
+            nav.classList.remove("nav-open");
+            toggle.setAttribute("aria-expanded", "false");
+        }
+    });
+
     // ---------- Xác nhận trước khi hủy đơn ----------
     document.querySelectorAll("[data-confirm]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
@@ -165,11 +173,56 @@
         promotion.querySelector("[data-promotion-close]").addEventListener("click", () => promotion.close());
     }
 
+    window.addEventListener("pageshow", event => {
+        if (event.persisted) document.querySelectorAll("form[aria-busy]").forEach(form => form.removeAttribute("aria-busy"));
+    });
     const checkoutDialog = document.getElementById("checkout-dialog");
     if (checkoutDialog && typeof checkoutDialog.showModal === "function") {
         checkoutDialog.removeAttribute("open");
         checkoutDialog.showModal();
+        const invalid = checkoutDialog.querySelector(".input-validation-error, .validation-summary-errors");
+        if (invalid) {
+            invalid.tabIndex = -1;
+            invalid.focus();
+        }
         checkoutDialog.addEventListener("close", () => window.location.assign(checkoutDialog.dataset.back));
+    }
+
+    if (checkoutDialog) {
+        const method = checkoutDialog.querySelector("[name='PaymentMethod']");
+        const summary = checkoutDialog.querySelector("[data-transfer-summary]");
+        const submit = checkoutDialog.querySelector("[data-checkout-submit]");
+        if (method && summary && submit) {
+            const updatePayment = () => {
+                const transfer = method.value === "transfer";
+                summary.hidden = !transfer;
+                submit.textContent = transfer && summary.dataset.qr === "yes" ? "Xác nhận và xem mã QR" : "Xác nhận đặt hàng";
+            };
+            method.addEventListener("change", updatePayment);
+            updatePayment();
+        }
+    }
+
+    const paymentStatuses = Array.from(document.querySelectorAll("[data-payment-status]"));
+    if (paymentStatuses.length) {
+        const checkPayments = async () => {
+            if (!document.hidden) {
+                try {
+                    const changed = await Promise.all(paymentStatuses.map(async panel => {
+                        const response = await fetch(panel.dataset.paymentStatus, { cache: "no-store" });
+                        return response.ok && !(await response.json()).awaiting;
+                    }));
+                    if (changed.some(Boolean)) {
+                        window.location.reload();
+                        return;
+                    }
+                } catch {
+                    // The page retries after temporary network failures.
+                }
+            }
+            setTimeout(checkPayments, 5000);
+        };
+        setTimeout(checkPayments, 5000);
     }
 
     document.querySelectorAll("[data-menu-gallery]").forEach((gallery) => {
@@ -211,6 +264,140 @@
         schedule();
     });
 
+
+    function updateBadge(count) {
+        for (const link of document.querySelectorAll("[data-cart-link]")) {
+            link.setAttribute("aria-label", "Giỏ hàng, " + count + " phần");
+            const badge = link.querySelector(".badge");
+            badge.hidden = !Number(count);
+            badge.textContent = count > 99 ? "99+" : count;
+        }
+    }
+
+    function notify(message, error = false) {
+        const toast = document.createElement("div");
+        toast.className = "toast toast-show " + (error ? "toast-error" : "toast-success");
+        toast.setAttribute("role", error ? "alert" : "status");
+        toast.textContent = message;
+        document.getElementById("toast-container").replaceChildren(toast);
+        setTimeout(() => toast.remove(), error ? 6000 : 3000);
+    }
+
+    async function sendCart(form, submitter) {
+        const response = await fetch(form.action, {
+            method: "POST", body: new FormData(form, submitter),
+            headers: { "X-Cart-Update": "1" }, redirect: "error",
+            signal: AbortSignal.timeout(15000)
+        });
+        if (!response.ok) throw new Error("Cart update failed");
+        return response;
+    }
+
+    const cart = document.querySelector(".view-cart");
+    if (cart && !checkoutDialog) {
+        const checkout = () => cart.querySelector("[data-cart-checkout]");
+        cart.addEventListener("input", event => {
+            const input = event.target;
+            if (!input.matches(".quantity-input")) return;
+            const feedback = input.form.querySelector(".cart-quantity-feedback");
+            feedback.hidden = input.validity.valid;
+            feedback.textContent = "Nhập số nguyên từ 1 đến " + input.max + ".";
+            input.setAttribute("aria-invalid", String(!input.validity.valid));
+            checkout().disabled = checkout().dataset.blocked === "yes" || !!cart.querySelector("input:invalid");
+        });
+        cart.addEventListener("change", event => {
+            const input = event.target;
+            if (input.matches(".quantity-input") && input.validity.valid && input.value !== input.defaultValue)
+                input.form.requestSubmit();
+        });
+        cart.addEventListener("submit", async event => {
+            const form = event.target;
+            if (form.method !== "post") return;
+            event.preventDefault();
+            if (cart.inert) return;
+            const row = form.closest(".cart-item-row");
+            const index = Array.from(cart.querySelectorAll(".cart-item-row")).indexOf(row);
+            const controls = "button, .quantity-input";
+            const target = Array.from(row.querySelectorAll(controls)).indexOf(document.activeElement);
+            cart.setAttribute("aria-busy", "true");
+            const request = sendCart(form, event.submitter);
+            cart.inert = true;
+            try {
+                const fragment = document.createElement("template");
+                fragment.innerHTML = await (await request).text();
+                const next = fragment.content.querySelector(".view-cart");
+                if (!next) throw new Error("Cart unavailable");
+                cart.replaceChildren(...next.childNodes);
+                cart.dataset.count = next.dataset.count;
+                updateBadge(next.dataset.count);
+                if (next.dataset.error) notify(next.dataset.error, true);
+                cart.inert = false;
+                const rows = cart.querySelectorAll(".cart-item-row");
+                const updated = rows[Math.min(index, rows.length - 1)];
+                const focus = updated?.querySelectorAll(controls)[target];
+                (focus && !focus.disabled ? focus : updated?.querySelector("input.quantity-input") || cart.querySelector("a"))?.focus({preventScroll:true});
+            } catch {
+                notify("Chưa xác minh được giỏ hàng. Hãy tải lại trước khi đặt.", true);
+                if (checkout()) checkout().disabled = true;
+                const retry = document.createElement("a");
+                retry.href = location.href;
+                retry.className = "btn-secondary";
+                retry.textContent = "Tải lại giỏ hàng";
+                cart.querySelector(".cart-layout").replaceWith(retry);
+            } finally {
+                cart.inert = false;
+                cart.removeAttribute("aria-busy");
+            }
+        });
+    }
+
+    document.addEventListener("submit", async event => {
+        const form = event.target;
+        if (event.defaultPrevented || !form.matches("#item-modal form, .menu-detail-form:has([data-order-size]), .checkout-dialog-form")) return;
+        if (form.hasAttribute("aria-busy")) {
+            event.preventDefault();
+            return;
+        }
+        form.setAttribute("aria-busy", "true");
+        if (form.matches(".checkout-dialog-form") || event.submitter?.value === "true" || form.elements.buyNow?.value === "true") return;
+        event.preventDefault();
+        const message = form.querySelector(".cart-message");
+        if (message) message.hidden = true;
+        try {
+            const result = await (await sendCart(form, event.submitter)).json();
+            updateBadge(result.count);
+            if (result.error) {
+                if (message && modal?.open) {
+                    message.hidden = false;
+                    message.textContent = result.error;
+                } else notify(result.error, true);
+            } else {
+                modal?.close();
+                notify(result.success);
+            }
+        } catch {
+            modal?.close();
+            notify("Chưa xác minh được kết quả. Hãy kiểm tra giỏ trước khi thêm lại.", true);
+        } finally {
+            form.removeAttribute("aria-busy");
+        }
+    });
+    window.addEventListener("pageshow", () => {
+        document.querySelectorAll("form[aria-busy]").forEach(form => form.removeAttribute("aria-busy"));
+    });
+
+    const size = document.querySelector("[data-order-size]");
+    if (size) {
+        const updateTotal = () => {
+            const quantity = size.form.elements.quantity;
+            const price = Number(size.selectedOptions[0]?.dataset.price);
+            size.form.querySelector("[data-order-size-price]").textContent = quantity.validity.valid
+                ? "Tạm tính " + formatCurrency(price * quantity.valueAsNumber) : "Nhập số lượng từ 1 đến 99";
+        };
+        size.form.addEventListener("input", updateTotal);
+        updateTotal();
+    }
+
     // ---------- Hộp thoại chọn size / số lượng / ghi chú ----------
     const modal = document.getElementById("item-modal");
     if (!modal) return;
@@ -219,19 +406,12 @@
     const field = (name) => form.querySelector(`[name="${name}"]`);
     const byId = (id) => document.getElementById(id);
 
-    let quantity = 1;
-    let basePrice = 0;
-
-    function setQuantity(value) {
-        quantity = Math.max(1, Math.min(99, value));
-        byId("modal-qty-value").textContent = quantity;
-        field("quantity").value = quantity;
-    }
+    const quantityInput = field("quantity");
 
     function updatePrice() {
         const checked = form.querySelector('input[name="size"]:checked');
         const price = checked ? Number(checked.dataset.price) : null;
-        byId("modal-price").textContent = price === null ? "Vui lòng chọn size" : formatCurrency(price);
+        byId("modal-price").textContent = quantityInput.validity.valid ? "Tạm tính " + formatCurrency(price * quantityInput.valueAsNumber) : "Nhập số lượng từ 1 đến 99";
     }
 
     function openModal(button) {
@@ -242,7 +422,6 @@
         field("itemId").value = button.dataset.id;
         field("buyNow").value = isBuyNow ? "true" : "false";
         field("note").value = "";
-        basePrice = Number(button.dataset.price);
 
         byId("modal-title").textContent = isBuyNow ? "Mua ngay" : "Thêm vào giỏ hàng";
         byId("modal-confirm").textContent = isBuyNow ? "Tiếp tục" : "Thêm vào giỏ";
@@ -269,6 +448,7 @@
                 input.value = size.label;
                 input.dataset.price = size.price;
                 input.required = true;
+                input.checked = index === Math.max(0, sizes.findIndex(option => option.label === "M"));
                 input.addEventListener("change", updatePrice);
 
                 const text = document.createElement("span");
@@ -281,21 +461,27 @@
             sizeGroup.classList.add("hidden");
         }
 
-        setQuantity(1);
+        quantityInput.value = 1;
         updatePrice();
-        modal.classList.remove("hidden");
+        form.querySelector(".cart-message").hidden = true;
+        modal.showModal();
     }
 
     function closeModal() {
-        modal.classList.add("hidden");
+        modal.close();
     }
 
     document.querySelectorAll("[data-open-item]").forEach((btn) => {
         btn.addEventListener("click", () => openModal(btn));
     });
 
+    quantityInput.addEventListener("input", updatePrice);
     modal.querySelectorAll("[data-qty]").forEach((btn) => {
-        btn.addEventListener("click", () => setQuantity(quantity + Number(btn.dataset.qty)));
+        btn.addEventListener("click", () => {
+            const next = (quantityInput.valueAsNumber || 1) + Number(btn.dataset.qty);
+            quantityInput.value = Math.max(1, Math.min(99, Math.trunc(next)));
+            updatePrice();
+        });
     });
 
     modal.querySelectorAll("[data-close-modal]").forEach((btn) => {
@@ -306,9 +492,7 @@
         if (e.target === modal) closeModal();
     });
 
-    document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") closeModal();
-    });
+
 })();
 
 document.addEventListener("change", function (event) {

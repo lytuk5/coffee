@@ -6,6 +6,7 @@ namespace CafeDuaHau.Data;
 public class CafeDbContext(DbContextOptions<CafeDbContext> options) : DbContext(options)
 {
     public DbSet<Order> Orders => Set<Order>();
+    public DbSet<PaymentSettings> PaymentSettings => Set<PaymentSettings>();
     public DbSet<LoyaltySettings> LoyaltySettings => Set<LoyaltySettings>();
 
     public DbSet<Category> Categories => Set<Category>();
@@ -21,6 +22,16 @@ public class CafeDbContext(DbContextOptions<CafeDbContext> options) : DbContext(
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<PaymentSettings>(settings =>
+        {
+            settings.Property(item => item.Id).ValueGeneratedNever();
+            settings.Property(item => item.BankName).HasMaxLength(80);
+            settings.Property(item => item.BankCode).HasMaxLength(20);
+            settings.Property(item => item.AccountNumber).HasMaxLength(19);
+            settings.Property(item => item.AccountName).HasMaxLength(80);
+            settings.HasData(new PaymentSettings());
+        });
+
         modelBuilder.Entity<LoyaltySettings>(settings =>
         {
             settings.Property(rule => rule.Id).ValueGeneratedNever();
@@ -103,6 +114,12 @@ public class CafeDbContext(DbContextOptions<CafeDbContext> options) : DbContext(
         {
             order.Property(o => o.Id).HasMaxLength(32);
             order.Property(o => o.CustomerKey).HasMaxLength(64);
+            order.Property(o => o.BankTransferBankCode).HasMaxLength(20);
+            order.HasIndex(o => o.BankTransferTransactionId).IsUnique()
+                .HasFilter("[BankTransferTransactionId] IS NOT NULL");
+            order.HasIndex(o => o.AssistedCustomerId);
+            order.HasOne<CustomerAccount>().WithMany().HasForeignKey(o => o.AssistedCustomerId)
+                .OnDelete(DeleteBehavior.Restrict);
             order.HasIndex(o => new { o.CustomerAccountId, o.CreatedAt });
             order.HasIndex(o => new { o.DeliveredAtUtc, o.UpdatedAt })
                 .HasDatabaseName("IX_Orders_Revenue")

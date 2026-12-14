@@ -1,0 +1,85 @@
+@model PaymentSettingsForm
+@inject CafeDuaHau.Services.BankTransfer BankTransfer
+@{
+    ViewData["Title"] = "Cài đặt chuyển khoản";
+}
+
+<section class="view payment-settings">
+    <div class="view-header"><h2>Cài đặt chuyển khoản</h2></div>
+    @if (BankTransfer.Demo)
+    {
+        <p class="admin-notice"><strong>Chế độ demo</strong> Đơn thử luôn dùng tài khoản ảo. Hãy mở bản chính để cài tài khoản nhận tiền thật.</p>
+    }
+    <form method="post" asp-action="Index" enctype="multipart/form-data" class="bank-layout">
+        <section class="settings-panel bank-fields">
+        <header>
+            <h3>Tài khoản nhận tiền</h3>
+            <p>Thông tin này dùng để tạo mã QR cho các đơn mới.</p>
+        </header>
+        <div asp-validation-summary="ModelOnly" class="admin-validation"></div>
+        <div class="settings-field">
+            <label asp-for="BankName"></label>
+            <input asp-for="BankName" maxlength="80" placeholder="Ví dụ: Vietcombank" />
+            <span asp-validation-for="BankName"></span>
+        </div>
+        <div class="settings-field">
+            <div class="field-heading">
+                <label asp-for="BankCode">Mã ngân hàng</label>
+                <a href="https://vietqr.app/banks.json" target="_blank" rel="noopener noreferrer">Tra mã ↗</a>
+            </div>
+            <input asp-for="BankCode" maxlength="20" placeholder="Mã dùng cho QR" />
+            <span asp-validation-for="BankCode"></span>
+        </div>
+        <div class="settings-field bank-wide">
+            <label asp-for="AccountNumber"></label>
+            <input asp-for="AccountNumber" inputmode="numeric" maxlength="19" placeholder="Nhập số tài khoản" />
+            <span asp-validation-for="AccountNumber"></span>
+        </div>
+        <div class="settings-field bank-wide">
+            <label asp-for="AccountName"></label>
+            <input asp-for="AccountName" maxlength="80" placeholder="Tên theo đăng ký ngân hàng" />
+            <span asp-validation-for="AccountName"></span>
+        </div>
+        </section>
+        <aside class="bank-side">
+        <section class="settings-panel">
+            <h3><label asp-for="ReferenceImage">Ảnh tài khoản hoặc QR</label></h3>
+            <p>Chỉ admin xem được ảnh này. Khách nhận mã QR riêng cho từng đơn.</p>
+            <img class="payment-reference-image" hidden="@(!Model.HasImage)"
+                 src="@(Model.HasImage ? Url.Action("ReferenceImage") : null)" alt="Ảnh tham chiếu tài khoản" />
+            <input asp-for="ReferenceImage" accept="image/png,image/jpeg,image/webp" />
+            <small>PNG, JPG hoặc WebP · Tối đa 2 MB</small>
+            <span asp-validation-for="ReferenceImage"></span>
+        </section>
+        <section class="settings-panel">
+            <h3>Xác nhận tự động</h3>
+            <p>Liên kết ngân hàng với SePay để cập nhật đơn khi nhận tiền.</p>
+            <a href="https://my.sepay.vn/" target="_blank" rel="noopener noreferrer">Liên kết với SePay ↗</a>
+            <details>
+                <summary>Cấu hình webhook</summary>
+                <p>Trên SePay, chọn sự kiện có tiền vào và nhập địa chỉ HTTPS của website kèm <code>/webhooks/sepay</code>. Lưu khóa API trong cấu hình máy chủ.</p>
+            </details>
+        </section>
+        </aside>
+        <button class="btn-primary bank-save" type="submit">Lưu tài khoản</button>
+    </form>
+</section>
+
+@section Scripts {
+    <script>
+        const fileInput = document.getElementById("ReferenceImage");
+        const preview = document.querySelector(".payment-reference-image");
+        const savedImage = preview.getAttribute("src");
+        let previewUrl;
+        fileInput.addEventListener("change", () => {
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+            const file = fileInput.files[0];
+            const valid = !file || (file.size <= 2097152 && ["image/png", "image/jpeg", "image/webp"].includes(file.type));
+            fileInput.setCustomValidity(valid ? "" : "Chọn ảnh PNG, JPG hoặc WebP tối đa 2 MB.");
+            previewUrl = valid && file ? URL.createObjectURL(file) : null;
+            preview.hidden = !previewUrl && !savedImage;
+            if (!preview.hidden) preview.src = previewUrl || savedImage;
+            if (!valid) fileInput.reportValidity();
+        });
+    </script>
+}

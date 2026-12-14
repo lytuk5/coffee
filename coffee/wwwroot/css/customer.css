@@ -366,6 +366,23 @@
         background-color: var(--color-border);
     }
 
+.cart-item-qty-control { flex-wrap: wrap; }
+.cart-quantity-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cart-quantity-feedback { color: var(--color-danger); }
+.cart-quantity-feedback.is-saving { color: var(--color-text-muted); }
+.cart-checkout-form { margin-top: 12px; }
+.quantity-input {
+    width: 3.5rem;
+    min-height: 36px;
+    padding: 4px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: white;
+    color: inherit;
+    font: inherit;
+    text-align: center;
+}
+
 .qty-value {
     min-width: 20px;
     text-align: center;
@@ -725,4 +742,53 @@
     background-color: rgba(229, 57, 53, 0.08);
     padding: 10px 12px;
     border-radius: var(--radius-sm);
+}
+.transfer-checkout-summary {
+    padding: .75rem 1rem;
+    border-radius: .65rem;
+    background: #edf7f2;
+}
+
+.transfer-checkout-summary small {
+    display: block;
+    margin-top: .25rem;
+}
+
+.transfer-payment {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+}
+
+.transfer-payment:empty {
+    display: none;
+}
+
+.transfer-qr {
+    box-sizing: content-box;
+    max-width: calc(100% - 1rem);
+    height: auto;
+    padding: .5rem;
+    background: #fff;
+    border: 1px solid #d1e5db;
+    border-radius: .65rem;
+}
+
+.transfer-received {
+    padding: .65rem .85rem;
+    border-radius: .65rem;
+    background: #edf7f2;
+    color: #135a40;
+    font-weight: 700;
+}
+
+.payment-settings {
+    max-width: 45rem;
+}
+
+.payment-reference-image {
+    display: block;
+    max-width: min(100%, 240px);
+    margin-bottom: 1rem;
 }

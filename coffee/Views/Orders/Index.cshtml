@@ -1,4 +1,5 @@
 @model List<Order>
+@inject Microsoft.Extensions.Hosting.IHostEnvironment HostEnvironment
 @{
     ViewData["Title"] = "Đơn của tôi";
     var reviewableItems = (HashSet<string>)ViewData["ReviewableItems"]!;
@@ -23,53 +24,103 @@
             {
                 var isPending = order.Status == OrderStatus.Pending;
 
-                <div class="order-card">
+                <div class="order-card" id="order-@order.Id">
                     <div class="order-card-header">
                         <span class="order-id">Đơn #@order.Id.Substring(order.Id.Length - 6).ToUpper()</span>
                         <span class="order-status-badge status-@order.Status.ToString().ToLowerInvariant()">@order.Status.Label()</span>
                     </div>
 
+                    @if (order.AwaitsTransfer)
+                    {
+                        <section class="transfer-payment" data-payment-status="@Url.Action("PaymentStatus", new { id = order.Id })">
+                            @if (order.BankTransferDemo)
+                            {
+                                <img class="transfer-qr" src="@Url.Action("DemoQr", new { id = order.Id })"
+                                     width="208" height="208" alt="Mã QR mô phỏng" />
+                                <div>
+                                    <h3>Chuyển khoản thử</h3>
+                                    <p>Tài khoản ảo. Không chuyển tiền thật.</p>
+                                    @if (HostEnvironment.IsDevelopment())
+                                    {
+                                        <form method="post" asp-action="ConfirmDemoPayment" asp-route-id="@order.Id"
+                                              asp-route-page="@(ViewData["OrderPage"])">
+                                            <button type="submit" class="btn-secondary">Mô phỏng đã nhận tiền</button>
+                                        </form>
+                                    }
+                                </div>
+                            }
+                            else if (order.BankTransferBankCode is { } bank && order.BankTransferAccountNumber is { } account && order.TotalAmount > 0)
+                            {
+                                var amount = order.TotalAmount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                                var qrUrl = $"https://vietqr.app/img?bank={Uri.EscapeDataString(bank)}&acc={Uri.EscapeDataString(account)}&amount={amount}&des={Uri.EscapeDataString(order.BankTransferReference)}";
+                                <img class="transfer-qr" src="@qrUrl" width="208" height="208" loading="lazy"
+                                     alt="Mã VietQR chuyển khoản" referrerpolicy="no-referrer" />
+                                <div>
+                                    <h3>Quét mã để chuyển khoản</h3>
+                                    <p>Mở mục quét QR trong ứng dụng ngân hàng và kiểm tra thông tin trước khi xác nhận.</p>
+                                    <p>Trang sẽ tự cập nhật khi xác nhận đã nhận tiền.</p>
+                                </div>
+                            }
+                            else
+                            {
+                                <div><h3>Chuyển khoản ngân hàng</h3>
+                                <p>Kiểm tra thông tin bên dưới. Nhập đúng số tiền và nội dung chuyển khoản để quán đối chiếu.</p></div>
+                            }
+                        </section>
+                    }
+                    else if (order.TransferConfirmedAtUtc.HasValue && order.Status != OrderStatus.Cancelled)
+                    {
+                        <p class="transfer-received" role="status">@(order.BankTransferDemo ? "Mô phỏng: Đã nhận tiền" : "Đã nhận tiền chuyển khoản")</p>
+                    }
+
                     <partial name="_OrderDetails" model="order" />
 
-                    <div class="order-followup">
-                        <form method="post" asp-action="Reorder" asp-route-id="@order.Id">
-                            <button type="submit" class="btn-secondary">Đặt lại</button>
-                        </form>
-                        @if (order.Status == OrderStatus.Delivered)
-                        {
-                            var reviewItems = order.Items.Where(item => reviewableItems.Contains(item.ItemId))
-                                .DistinctBy(item => item.ItemId).ToList();
-                            @if (reviewItems.Count > 0)
+                    @if (order.CanReorder)
+                    {
+                        <div class="order-followup">
+                            <form method="post" asp-action="Reorder" asp-route-id="@order.Id">
+                                <button type="submit" class="btn-secondary">Đặt lại</button>
+                            </form>
+                            @if (order.Status == OrderStatus.Delivered)
                             {
-                                <details class="order-review">
-                                    <summary class="btn-secondary">Đánh giá món</summary>
-                                    @foreach (var item in reviewItems)
-                                    {
-                                        var ratingId = $"review-{order.Id}-{item.ItemId}";
-                                        ownReviews.TryGetValue(item.ItemId, out var review);
-                                        <form method="post" asp-controller="Menu" asp-action="@(review == null ? "Review" : "EditReview")" asp-route-id="@item.ItemId"
-                                              asp-route-fromOrders="true" asp-route-page="@(ViewData["OrderPage"])" class="order-review-form">
-                                            <fieldset>
-                                                <legend>@item.Name</legend>
-                                                <partial name="_StarRating" model="@(review?.Rating ?? 0)" />
-                                                <label for="@ratingId">Nhận xét</label>
-                                                <textarea id="@ratingId" name="Comment" rows="3" maxlength="1000" required>@review?.Comment</textarea>
-                                                <button type="submit" class="btn-primary">@(review == null ? "Gửi đánh giá" : "Lưu chỉnh sửa")</button>
-                                            </fieldset>
-                                        </form>
-                                        @if (review != null)
+                                var reviewItems = order.Items.Where(item => reviewableItems.Contains(item.ItemId))
+                                    .DistinctBy(item => item.ItemId).ToList();
+                                @if (reviewItems.Count > 0)
+                                {
+                                    <details class="order-review">
+                                        <summary class="btn-secondary">Đánh giá món</summary>
+                                        @foreach (var item in reviewItems)
                                         {
-                                            <form method="post" asp-controller="Menu" asp-action="DeleteReview" asp-route-id="@item.ItemId" asp-route-fromOrders="true" asp-route-page="@(ViewData["OrderPage"])">
-                                                <button type="submit" class="btn-secondary" data-confirm="Bạn có chắc muốn xóa đánh giá này?">Xóa đánh giá</button>
+                                            var ratingId = $"review-{order.Id}-{item.ItemId}";
+                                            ownReviews.TryGetValue(item.ItemId, out var review);
+                                            <form method="post" asp-controller="Menu" asp-action="@(review == null ? "Review" : "EditReview")" asp-route-id="@item.ItemId"
+                                                  asp-route-fromOrders="true" asp-route-page="@(ViewData["OrderPage"])" class="order-review-form">
+                                                <fieldset>
+                                                    <legend>@item.Name</legend>
+                                                    <partial name="_StarRating" model="@(review?.Rating ?? 0)" />
+                                                    <label for="@ratingId">Nhận xét</label>
+                                                    <textarea id="@ratingId" name="Comment" rows="3" maxlength="1000" required>@review?.Comment</textarea>
+                                                    <button type="submit" class="btn-primary">@(review == null ? "Gửi đánh giá" : "Lưu chỉnh sửa")</button>
+                                                </fieldset>
                                             </form>
+                                            @if (review != null)
+                                            {
+                                                <form method="post" asp-controller="Menu" asp-action="DeleteReview" asp-route-id="@item.ItemId" asp-route-fromOrders="true" asp-route-page="@(ViewData["OrderPage"])">
+                                                    <button type="submit" class="btn-secondary" data-confirm="Bạn có chắc muốn xóa đánh giá này?">Xóa đánh giá</button>
+                                                </form>
+                                            }
                                         }
-                                    }
-                                </details>
+                                    </details>
+                                }
                             }
-                        }
-                    </div>
+                        </div>
+                    }
 
-                    @if (isPending)
+                    @if (isPending && order.TransferConfirmedAtUtc.HasValue)
+                    {
+                        <p>Đơn đã nhận tiền. Vui lòng liên hệ chủ quán nếu cần hủy.</p>
+                    }
+                    else if (isPending)
                     {
                         <form method="post" asp-action="Cancel" class="cancel-order-form">
                             <input type="hidden" name="id" value="@order.Id" />

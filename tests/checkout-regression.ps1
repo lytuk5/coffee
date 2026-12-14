@@ -1,9 +1,12 @@
 param(
     [Parameter(Mandatory)] [ValidatePattern('^CafeDuaHauTest_[A-Za-z0-9_]+$')] [string] $Database,
-    [int] $Port = 5579
+    [int] $Port = 5579,
+    [switch] $Guest,
+    [switch] $Webhook
 )
 
 $ErrorActionPreference = 'Stop'
+Import-Module Microsoft.PowerShell.Utility
 $base = "http://127.0.0.1:$Port"
 $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
 function Get-Page($path) { Invoke-WebRequest "$base$path" -WebSession $client -UseBasicParsing }
@@ -16,16 +19,33 @@ function Submit($path, $html, $data) {
     $data.__RequestVerificationToken = Read-Field $html '__RequestVerificationToken'
     Invoke-WebRequest "$base$path" -Method POST -WebSession $client -UseBasicParsing -Body $data
 }
-$register = Get-Page '/Account/Register'
-$pwd = 'Smoke-test-only-797a'
-$null = Submit '/Account/Register' $register.Content @{
-    UserName = 'smoke-' + [Guid]::NewGuid().ToString('N').Substring(0,10)
-    PhoneNumber = '0912345678'
-    Password = $pwd
-    ConfirmPassword = $pwd
+if (!$Guest) {
+    $register = Get-Page '/Account/Register'
+    $pwd = 'Smoke-test-only-797a'
+    $username = 'smoke-' + [Guid]::NewGuid().ToString('N').Substring(0,10)
+    $registered = Submit '/Account/Register' $register.Content @{
+        UserName = $username
+        PhoneNumber = '0912345678'
+        Password = $pwd
+        ConfirmPassword = $pwd
+    }
+    if ($registered.Content -notmatch "/Account/Logout") { throw "Registration failed" }
+    $signedOut = Submit "/Account/Logout" $registered.Content @{}
+    if ($signedOut.Content -match "/Account/Logout") { throw "Logout failed" }
+    $login = Get-Page "/Account/Login"
+    $rejected = Submit "/Account/Login" $login.Content @{ UserName = $username; Password = "incorrect" }
+    if ($rejected.Content -match "/Account/Logout") { throw "Incorrect password accepted" }
+    $signedIn = Submit "/Account/Login" $rejected.Content @{ UserName = $username; Password = $pwd }
+    if ($signedIn.Content -notmatch "/Account/Logout") { throw "Customer login failed" }
+    $profile = Get-Page '/Account/Profile'
+    if ($signedIn.Content -notmatch 'data-profile-url' -or $profile.Content -notmatch 'data-profile-info' -or
+        $profile.Content -notmatch [regex]::Escape($username) -or $profile.Content -notmatch 'points-value">0 ') {
+        throw 'New customer profile or initial points missing'
+    }
+    Write-Output "PASS registration, logout, wrong password rejection, login and initial points."
 }
 function Invoke-TestSql($query) {
-    $result = sqlcmd -S '(localdb)\MSSQLLocalDB' -d $Database -E -b -h -1 -W -Q "SET NOCOUNT ON; $query"
+    $result = sqlcmd -S '(localdb)\MSSQLLocalDB' -d $Database -E -I -b -h -1 -W -Q "SET NOCOUNT ON; $query"
     if ($LASTEXITCODE -ne 0) { throw "LocalDB query failed: $result" }
     ([string]($result -join '')).Trim()
 }
@@ -33,7 +53,7 @@ $item = Invoke-TestSql 'SELECT TOP (1) item.Id FROM MenuItems item WHERE item.Is
 if ($item -notmatch '^[\w-]+$') { throw 'No seeded item with sizes' }
 $size = Invoke-TestSql "SELECT TOP (1) Label FROM MenuSizes WHERE MenuItemId=N'$item' ORDER BY Label;"
 if ($size -notmatch '^[A-Z]+$') { throw 'Unexpected seed size' }
-$null = Invoke-TestSql "UPDATE MenuItems SET StockQuantity=5, IsSoldOut=0, DiscountPercent=0, Price=123456 WHERE Id=N'$item'; UPDATE MenuSizes SET Price=123456 WHERE MenuItemId=N'$item';"
+$null = Invoke-TestSql "UPDATE MenuItems SET StockQuantity=5, IsSoldOut=0, DiscountPercent=10, Price=123456 WHERE Id=N'$item'; UPDATE MenuSizes SET Price=123456 WHERE MenuItemId=N'$item';"
 $detail = Get-Page "/Menu/Details/$item"
 foreach ($invalid in 0, -1, 100, 'bad') {
     $null = Submit '/Cart/Add' $detail.Content @{ itemId = $item; size = $size; quantity = $invalid; note = 'invalid quantity' }
@@ -41,6 +61,10 @@ foreach ($invalid in 0, -1, 100, 'bad') {
 if ((Get-Page '/Cart').Content -match 'invalid quantity') { throw 'Invalid quantity changed the cart' }
 
 $checkout = Submit '/Cart/Add' $detail.Content @{ itemId = $item; size = $size; quantity = 1; note = 'regression item'; buyNow = 'true' }
+if ($checkout.Content -notmatch '<option value="transfer"' -or $checkout.Content -notmatch 'id="transfer-help"') {
+    throw 'Checkout did not offer configured bank transfer with payment instructions'
+}
+if ($checkout.Content -match 'name="PointsUserName"') { throw 'Non-admin checkout offered assisted points' }
 function Submit-Checkout($page) {
     Submit '/Cart/Checkout' $page.Content @{
         CheckoutToken = Read-Field $page.Content 'CheckoutToken'
@@ -61,24 +85,55 @@ if ((Invoke-TestSql $checkStock) -ne '5') { throw 'Stale checkout touched stock'
 
 $order = Submit-Checkout $requote
 $orderHtml = [Net.WebUtility]::HtmlDecode($order.Content)
-if ($orderHtml -notmatch 'Regression Receiver' -or $orderHtml -notmatch 'Nội dung chuyển khoản') { throw 'Missing order or transfer instructions' }
+if ($orderHtml -notmatch 'Regression Receiver' -or $orderHtml -notmatch 'Nội dung chuyển khoản' -or
+    $orderHtml -notmatch 'Số tiền cần chuyển</dt><dd>211\.110') { throw 'Missing order or transfer instructions with payable amount' }
 if ((Invoke-TestSql $checkStock) -ne '4') { throw 'Checkout failed to deduct stock' }
 $id = Read-Field $order.Content 'id'
 if ($id -notmatch '^[a-f0-9]{32}$') { throw 'Unexpected order identifier' }
+if ($Guest) {
+    $ownerCheck = "SELECT CASE WHEN CustomerAccountId IS NULL AND LEN(CustomerKey)=64 AND LoyaltyDiscountPercent=0 AND LoyaltyDiscountAmount=0 AND LoyaltyOrdersUsed=0 AND TotalAmount=211110 THEN 1 ELSE 0 END FROM Orders WHERE Id='$id';"
+    if ((Invoke-TestSql $ownerCheck) -ne '1') { throw 'Guest order did not get only the item discount' }
+    $retry = Submit-Checkout $requote
+    if ($retry.Content -notmatch $id -or (Invoke-TestSql $checkStock) -ne '4') { throw 'Guest checkout retry was not idempotent' }
+
+    $ownerSession = $client
+    try {
+        $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+        $otherHistory = Get-Page '/Orders'
+        if ($otherHistory.Content -match $id) { throw 'Guest order was visible in a different session' }
+        $null = Submit '/Orders/Cancel' (Get-Page '/Cart').Content @{ id = $id; page = 1 }
+        if ((Invoke-TestSql $checkStock) -ne '4') { throw 'Another browser cancelled a guest order' }
+    } finally {
+        $client = $ownerSession
+    }
+}
+$recipient = Invoke-TestSql "SELECT BankTransferRecipient FROM Orders WHERE Id='$id';"
+if (!$recipient -or !$orderHtml.Contains($recipient)) { throw 'Order did not save or display its transfer recipient' }
 $utcCheck = "SELECT CASE WHEN ABS(DATEDIFF(second, CreatedAtUtc, SYSUTCDATETIME())) < 120 THEN 1 ELSE 0 END FROM Orders WHERE Id='$id';"
 if ((Invoke-TestSql $utcCheck) -ne '1') { throw 'Order creation time was not stored as UTC' }
 
-$reorderPath = [regex]::Match($orderHtml, 'action="([^"]*/Orders/Reorder[^"]*)"').Groups[1].Value
-if (!$reorderPath) { throw 'Missing reorder form' }
-$null = Invoke-TestSql ($changePrice.Replace('234567', '345678'))
-$cart = Submit $reorderPath $order.Content @{}
-if ([Net.WebUtility]::HtmlDecode($cart.Content) -notmatch '345\.678') { throw 'Reorder did not use the current price' }
+if ($orderHtml -match '/Orders/Reorder') { throw 'Pending order displayed the reorder button' }
+$token = Read-Field $order.Content '__RequestVerificationToken'
+$blocked = Invoke-WebRequest "$base/Orders/Reorder/$id" -Method POST -WebSession $client -UseBasicParsing -SkipHttpErrorCheck -Body @{ __RequestVerificationToken = $token }
+if ([Net.WebUtility]::HtmlDecode($blocked.Content) -notmatch 'Chỉ có thể đặt lại đơn đã hủy hoặc đã giao hàng') { throw 'Pending order could be reordered' }
 
-$history = Get-Page '/Orders'
-$null = Submit '/Orders/Cancel' $history.Content @{ id = $id; page = 1 }
+$history = Submit '/Orders/Cancel' $order.Content @{ id = $id; page = 1 }
 if ((Invoke-TestSql $checkStock) -ne '5') { throw 'Cancellation failed to restore stock' }
 
+$historyHtml = [Net.WebUtility]::HtmlDecode($history.Content)
+$reorderPath = [regex]::Match($historyHtml, 'action="([^"]*/Orders/Reorder[^"]*)"').Groups[1].Value
+if (!$reorderPath) { throw 'Cancelled order did not display the reorder button' }
+$null = Invoke-TestSql ($changePrice.Replace('234567', '345678'))
+$cart = Submit $reorderPath $history.Content @{}
+if ([Net.WebUtility]::HtmlDecode($cart.Content) -notmatch '311\.110') { throw 'Reorder did not use the current price' }
+
+$null = Invoke-TestSql ($changePrice.Replace('234567', '345679'))
 $checkoutWithSize = Get-Page '/Cart/Checkout'
+$checkoutHtml = [Net.WebUtility]::HtmlDecode($checkoutWithSize.Content)
+$dialog = [regex]::Match($checkoutHtml, '(?s)<dialog id="checkout-dialog".*?</dialog>').Value
+if ($dialog -notmatch 'Giá món đã thay đổi. Vui lòng kiểm tra tổng tiền trước khi đặt hàng\.') {
+    throw 'Changed price was not reported inside the checkout dialog'
+}
 $variant = "MenuItemId=N'$item' AND Label=N'$size'"
 $originalSize = Invoke-TestSql "SELECT Id FROM MenuSizes WHERE $variant;"
 if ($originalSize -notmatch '^\d+$') { throw 'Seed item must have the selected variant' }
@@ -89,6 +144,72 @@ try {
     if ((Invoke-TestSql $checkStock) -ne '5') { throw 'Removed size checkout touched stock' }
 } finally {
     $null = Invoke-TestSql "IF NOT EXISTS (SELECT 1 FROM MenuSizes WHERE $variant) INSERT INTO MenuSizes (MenuItemId, Label, Price) VALUES (N'$item', N'$size', 345678);"
+}
+
+if ($Webhook) {
+    if (!$env:BankTransfer__WebhookApiKey -or !$env:BankTransfer__AccountNumber) {
+        throw 'Set the demo webhook key and account number in this terminal'
+    }
+    $correctHeaders = @{ Authorization = "Apikey $env:BankTransfer__WebhookApiKey" }
+
+    function Send-Transfer($transfer, $headers = $correctHeaders) {
+        $body = $transfer | ConvertTo-Json -Compress
+        Invoke-WebRequest "$base/webhooks/sepay" -Method POST -Headers $headers -ContentType 'application/json' -Body $body -SkipHttpErrorCheck
+    }
+
+    $placed = Submit-Checkout (Get-Page '/Cart/Checkout')
+    $pendingId = Read-Field $placed.Content 'id'
+    if ($pendingId -notmatch '^[0-9a-f]{32}$') { throw 'Missing pending transfer order' }
+    $total = [int](Invoke-TestSql "SELECT TotalAmount FROM Orders WHERE Id='$pendingId'")
+    $payment = @{
+        id = [Random]::Shared.NextInt64(1, [long]::MaxValue)
+        content = "DH-$pendingId"
+        transferAmount = $total
+        transferType = 'in'
+        accountNumber = $env:BankTransfer__AccountNumber
+    }
+    if ((Send-Transfer $payment @{}).StatusCode -ne 401) { throw 'Unauthenticated webhook was not rejected' }
+    $wrongAmount = $payment.Clone()
+    $wrongAmount.transferAmount--
+    $null = Send-Transfer $wrongAmount
+    $wrongAccount = $payment.Clone()
+    $wrongAccount.accountNumber += '1'
+    $null = Send-Transfer $wrongAccount
+    $confirmation = "SELECT IIF(TransferConfirmedAtUtc IS NULL, 'pending', 'confirmed') FROM Orders WHERE Id='$pendingId'"
+    if ((Invoke-TestSql $confirmation) -ne 'pending') { throw 'Wrong amount or account confirmed the order' }
+
+    $response = Send-Transfer $payment
+    if ($response.StatusCode -ne 200 -or !(ConvertFrom-Json $response.Content).success) {
+        throw 'Valid bank transfer notification was rejected'
+    }
+    $record = "SELECT CONCAT(BankTransferTransactionId, '|', TransferConfirmedAtUtc) FROM Orders WHERE Id='$pendingId'"
+    $saved = Invoke-TestSql $record
+    if (!$saved.StartsWith("$($payment.id)|") -or (Invoke-TestSql $confirmation) -ne 'confirmed') {
+        throw 'Valid bank transfer did not confirm the order'
+    }
+    $null = Send-Transfer $payment
+    if ((Invoke-TestSql $record) -ne $saved) { throw 'Duplicate webhook modified the confirmed payment' }
+    if ([Net.WebUtility]::HtmlDecode((Get-Page '/Orders').Content) -notmatch 'Đã xác nhận nhận tiền') {
+        throw 'Customer payment status did not show confirmation'
+    }
+
+    $detail = Get-Page "/Menu/Details/$item"
+    $checkout = Submit '/Cart/Add' $detail.Content @{ itemId = $item; size = $size; quantity = 1; buyNow = 'true' }
+    $placed = Submit-Checkout $checkout
+    $cancelledId = Read-Field $placed.Content 'id'
+    if ($cancelledId -notmatch '^[0-9a-f]{32}$' -or $cancelledId -eq $pendingId) { throw 'Missing second transfer order' }
+    $null = Submit '/Orders/Cancel' $placed.Content @{ id = $cancelledId; page = 1 }
+    $stockBeforeLatePayment = Invoke-TestSql $checkStock
+    $payment.content = "DH-$cancelledId"
+    $null = Send-Transfer $payment
+    $late = "SELECT CONCAT(Status, '|', COALESCE(CONVERT(varchar(20), BankTransferTransactionId), 'none')) FROM Orders WHERE Id='$cancelledId'"
+    if ((Invoke-TestSql $late) -ne '1|none') { throw 'The same transaction ID was accepted for another order' }
+    $payment.id = [Random]::Shared.NextInt64(1, [long]::MaxValue)
+    $null = Send-Transfer $payment
+    if ((Invoke-TestSql $late) -ne "1|$($payment.id)" -or (Invoke-TestSql $checkStock) -ne $stockBeforeLatePayment) {
+        throw 'Late transfer was not recorded without reopening the cancelled order'
+    }
+    'PASS automatic transfer authentication, account and amount matching, duplicate callbacks, customer status, and late transfers.'
 }
 
 'PASS invalid quantities, stale quote, removed size, transfer instructions, UTC, reorder at current price and stock restoration.'

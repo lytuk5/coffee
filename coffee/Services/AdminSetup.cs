@@ -23,11 +23,11 @@ public static class AdminSetup
             return 1;
         }
 
-        var password = ReadPassword("Mật khẩu admin (ít nhất 12 ký tự): ");
+        var password = ReadPassword("Mật khẩu admin (12–256 ký tự): ");
         var confirmation = ReadPassword("Nhập lại mật khẩu: ");
-        if (password.Length < 12 || string.IsNullOrWhiteSpace(password) || password != confirmation)
+        if (password.Length is < 12 or > 256 || string.IsNullOrWhiteSpace(password) || password != confirmation)
         {
-            Console.WriteLine("Mật khẩu chưa đủ dài hoặc hai lần nhập không khớp.");
+            Console.WriteLine("Mật khẩu phải dài 12–256 ký tự hoặc hai lần nhập không khớp.");
             return 1;
         }
 

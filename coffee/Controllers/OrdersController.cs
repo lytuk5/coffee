@@ -2,39 +2,71 @@ using CafeDuaHau.Data;
 using CafeDuaHau.Models;
 using CafeDuaHau.Services;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using QRCoder;
 
 namespace CafeDuaHau.Controllers;
 
-[Authorize(Roles = "Customer")]
-public class OrdersController(OrderRepository orders, CafeDbContext database, CartService cart) : Controller
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public class OrdersController(OrderRepository orders, CafeDbContext database, CartService cart, IHostEnvironment environment) : Controller
 {
     public IActionResult Index(int page = 1)
     {
-        var customerId = CustomerIdentity.GetId(User);
-        var result = orders.GetByCustomer(customerId, page);
+        var owner = OrderOwner.From(HttpContext);
+        var result = orders.GetByOwner(owner, page);
         var history = result.Orders;
         ViewData["OrderPage"] = result.Page;
         ViewData["OrderPageCount"] = result.PageCount;
-        var deliveredIds = history.Where(order => order.Status == OrderStatus.Delivered)
-            .SelectMany(order => order.Items).Select(item => item.ItemId).Distinct().ToList();
-        ViewData["ReviewableItems"] = database.MenuItems.AsNoTracking()
+        var deliveredIds = owner.AccountId.HasValue
+            ? history.Where(order => order.Status == OrderStatus.Delivered)
+                .SelectMany(order => order.Items).Select(item => item.ItemId).Distinct().ToList()
+            : new List<string>();
+        ViewData["ReviewableItems"] = deliveredIds.Count == 0 ? new HashSet<string>() : database.MenuItems.AsNoTracking()
             .Where(item => deliveredIds.Contains(item.Id)).Select(item => item.Id).ToHashSet();
-        ViewData["OwnReviews"] = database.MenuReviews.AsNoTracking()
-            .Where(review => review.CustomerAccountId == customerId && deliveredIds.Contains(review.MenuItemId))
+        ViewData["OwnReviews"] = deliveredIds.Count == 0 ? new Dictionary<string, MenuReview>() : database.MenuReviews.AsNoTracking()
+            .Where(review => review.CustomerAccountId == owner.AccountId && deliveredIds.Contains(review.MenuItemId))
             .ToDictionary(review => review.MenuItemId);
         return View(history);
+    }
+
+    [HttpGet]
+    public IActionResult PaymentStatus(string id)
+    {
+        var order = orders.Find(id, OrderOwner.From(HttpContext));
+        return order?.PaymentMethod == "transfer" ? Json(new { awaiting = order.AwaitsTransfer }) : NotFound();
+    }
+
+    [HttpGet]
+    public IActionResult DemoQr(string id)
+    {
+        var order = orders.Find(id, OrderOwner.From(HttpContext));
+        if (order is not { BankTransferDemo: true, AwaitsTransfer: true })
+            return NotFound();
+
+        var content = $"DUA HAU COFFEE DEMO | TK {order.BankTransferAccountNumber} | {order.TotalAmount} VND | {order.BankTransferReference}";
+        return File(PngByteQRCodeHelper.GetQRCode(content, QRCodeGenerator.ECCLevel.M, 6), "image/png");
+    }
+
+    [HttpPost]
+    public IActionResult ConfirmDemoPayment(string id, int page = 1)
+    {
+        if (!environment.IsDevelopment() || !orders.ConfirmDemoTransfer(id, OrderOwner.From(HttpContext)))
+            return NotFound();
+
+        return RedirectToAction(nameof(Index), null, new { page }, $"order-{id}");
     }
 
     [HttpPost]
     public IActionResult Reorder(string id)
     {
-        var customerId = CustomerIdentity.GetId(User);
-        var order = database.Orders.AsNoTracking()
-            .SingleOrDefault(order => order.Id == id && order.CustomerAccountId == customerId);
+        var order = orders.Find(id, OrderOwner.From(HttpContext));
         if (order == null)
             return NotFound();
+        if (!order.CanReorder)
+        {
+            TempData["Error"] = "Chỉ có thể đặt lại đơn đã hủy hoặc đã giao hàng.";
+            return RedirectToAction(nameof(Index));
+        }
 
         var ids = order.Items.Select(line => line.ItemId).Distinct().ToList();
         var menu = database.MenuItems.AsNoTracking().Where(item => ids.Contains(item.Id))
@@ -105,7 +137,7 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
     [HttpPost]
     public IActionResult Cancel(string id, int page = 1)
     {
-        var result = orders.Cancel(id, CustomerIdentity.GetId(User));
+        var result = orders.Cancel(id, OrderOwner.From(HttpContext));
         if (result == OrderStatusUpdateResult.Updated)
             TempData["Success"] = "Đã hủy đơn hàng thành công.";
         else

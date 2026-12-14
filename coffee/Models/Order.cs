@@ -33,10 +33,12 @@ public class Order
 {
     public string Id { get; set; } = "";
 
-    /// <summary>Mã trình duyệt đối với các đơn được đặt trước khi có tài khoản khách.</summary>
+    /// <summary>Mã trình duyệt đối với đơn đặt không đăng nhập.</summary>
     public string CustomerKey { get; set; } = "";
 
     public Guid? CustomerAccountId { get; set; }
+    // A purchase made by staff earns points without transferring ownership.
+    public Guid? AssistedCustomerId { get; set; }
 
     public string CustomerName { get; set; } = "";
     public string CustomerPhone { get; set; } = "";
@@ -48,7 +50,16 @@ public class Order
     public long LoyaltyOrdersUsed { get; set; }
     public string Note { get; set; } = "";
     public string PaymentMethod { get; set; } = "cash";
+    public string? BankTransferRecipient { get; set; }
+    public string? BankTransferAccountNumber { get; set; }
+    public string? BankTransferBankCode { get; set; }
+    public bool BankTransferDemo { get; set; }
+    public string BankTransferReference => BankTransferBankCode is null ? $"DH-{Id}" : $"DH{Id}";
+    public long? BankTransferTransactionId { get; set; }
+    public DateTime? TransferConfirmedAtUtc { get; set; }
+    public bool AwaitsTransfer => Status == OrderStatus.Pending && PaymentMethod == "transfer" && !TransferConfirmedAtUtc.HasValue;
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
+    public bool CanReorder => Status is OrderStatus.Cancelled or OrderStatus.Delivered;
     public DateTime CreatedAt { get; set; }
     public DateTime? CreatedAtUtc { get; set; }
     public DateTime UpdatedAt { get; set; }

@@ -16,6 +16,17 @@ namespace CafeDuaHau.Controllers;
 
 public partial class AccountController(CafeDbContext database, CartService cart) : Controller
 {
+    [Authorize, HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult Profile([FromServices] OrderRepository orders)
+    {
+        if (User.IsInRole("Admin")) return PartialView("_Profile");
+        if (!User.IsInRole("Customer")) return Forbid();
+        var id = CustomerIdentity.GetId(User);
+        ViewData["Phone"] = database.CustomerAccounts.Where(c => c.Id == id).Select(c => c.PhoneNumber).Single();
+        ViewData["Points"] = orders.GetPoints(id);
+        return PartialView("_Profile", database.LoyaltySettings.AsNoTracking().Single());
+    }
+
     [HttpGet]
     public IActionResult Login(string? returnUrl)
     {
@@ -41,7 +52,7 @@ public partial class AccountController(CafeDbContext database, CartService cart)
             var admin = await database.AdminAccounts.AsNoTracking().SingleOrDefaultAsync();
             if (admin is not null && PasswordMatches(admin, admin.PasswordHash, form.Password))
             {
-                await SignIn(admin.UserName, "admin", "Admin");
+                await SignIn(admin.UserName, "admin", "Admin", admin.LoginVersion);
                 return SignedInDestination(null, isAdmin: true);
             }
         }
@@ -117,6 +128,49 @@ public partial class AccountController(CafeDbContext database, CartService cart)
         return RedirectToAction("Index", "Menu");
     }
 
+    [Authorize(Roles = "Admin")]
+    [HttpGet]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult ChangeAdminPassword() => View(new ChangeAdminPasswordForm());
+
+    [Authorize(Roles = "Admin")]
+    [HttpPost]
+    [EnableRateLimiting("account-login")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ChangeAdminPassword(ChangeAdminPasswordForm form, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid)
+            return View(form);
+
+        var userName = User.Identity?.Name;
+        var admin = await database.AdminAccounts.AsNoTracking()
+            .SingleOrDefaultAsync(account => account.UserName == userName, cancellationToken);
+        if (admin == null || !PasswordMatches(admin, admin.PasswordHash, form.CurrentPassword))
+        {
+            ModelState.AddModelError(nameof(form.CurrentPassword), "Mật khẩu hiện tại không đúng.");
+            return View(form);
+        }
+        if (form.CurrentPassword == form.NewPassword)
+        {
+            ModelState.AddModelError(nameof(form.NewPassword), "Mật khẩu mới phải khác mật khẩu hiện tại.");
+            return View(form);
+        }
+
+        var hash = new PasswordHasher<AdminAccount>().HashPassword(admin, form.NewPassword);
+        var updated = await database.AdminAccounts
+            .Where(account => account.Id == admin.Id && account.LoginVersion == admin.LoginVersion)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(account => account.PasswordHash, hash)
+                .SetProperty(account => account.LoginVersion, account => account.LoginVersion + 1), cancellationToken);
+
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        if (updated == 1)
+            TempData["Success"] = "Đã đổi mật khẩu. Vui lòng đăng nhập lại bằng mật khẩu mới.";
+        else
+            TempData["Error"] = "Phiên đăng nhập đã thay đổi. Vui lòng đăng nhập lại.";
+        return RedirectToAction(nameof(Login));
+    }
+
     [HttpGet]
     public IActionResult Denied()
     {
@@ -137,10 +191,12 @@ public partial class AccountController(CafeDbContext database, CartService cart)
     private Task SignIn(string userName, string accountId, string role, long loginVersion = 0)
     {
         var scheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        var versionClaim = role == "Admin" ? AdminAccount.LoginVersionClaim : CustomerIdentity.LoginVersionClaim;
         var identity = new ClaimsIdentity(
-            [new Claim(ClaimTypes.Name, userName), new Claim(ClaimTypes.NameIdentifier, accountId),
+            [new Claim("avatar_color", Random.Shared.Next(6).ToString()),
+             new Claim(ClaimTypes.Name, userName), new Claim(ClaimTypes.NameIdentifier, accountId),
              new Claim(ClaimTypes.Role, role),
-             new Claim(CustomerIdentity.LoginVersionClaim, loginVersion.ToString(System.Globalization.CultureInfo.InvariantCulture))], scheme);
+             new Claim(versionClaim, loginVersion.ToString(System.Globalization.CultureInfo.InvariantCulture))], scheme);
         return HttpContext.SignInAsync(scheme, new ClaimsPrincipal(identity));
     }
 

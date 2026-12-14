@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 using CafeDuaHau.Hubs;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using CafeDuaHau.Data;
+using CafeDuaHau.Models;
 using Microsoft.EntityFrameworkCore;
 using CafeDuaHau.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -11,18 +13,42 @@ using System.Globalization;
 
 var setupAdmin = args is ["--setup-admin"];
 var builder = WebApplication.CreateBuilder(setupAdmin ? [] : args);
+var demo = builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("BankTransfer:Demo");
+var cookiePrefix = demo ? ".DuaHau.Demo" : ".DuaHau";
+var sessionCookieName = cookiePrefix + ".Session";
+if (demo)
+{
+    builder.Services.AddDataProtection().SetApplicationName("CafeDuaHau.WebDemo");
+    builder.Services.AddAntiforgery(options => options.Cookie.Name = cookiePrefix + ".Antiforgery");
+    builder.Services.Configure<CookieTempDataProviderOptions>(options => options.Cookie.Name = cookiePrefix + ".TempData");
+}
+
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
         options.LoginPath = "/Account/Login";
         options.AccessDeniedPath = "/Account/Denied";
-        options.Cookie.Name = ".DuaHau.Account";
+        options.Cookie.Name = cookiePrefix + ".Account";
         options.Events.OnValidatePrincipal = async context =>
         {
-            if (context.Principal is not { } principal || !principal.IsInRole("Customer"))
+            if (context.Principal is not { } principal)
                 return;
 
             var database = context.HttpContext.RequestServices.GetRequiredService<CafeDbContext>();
+            if (principal.IsInRole("Admin"))
+            {
+                var userName = principal.Identity?.Name;
+                var adminVersion = await database.AdminAccounts.Where(admin => admin.UserName == userName)
+                    .Select(admin => (long?)admin.LoginVersion).SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+                if (adminVersion?.ToString(CultureInfo.InvariantCulture) !=
+                    (principal.FindFirstValue(AdminAccount.LoginVersionClaim) ?? "0"))
+                    context.RejectPrincipal();
+                return;
+            }
+
+            if (!principal.IsInRole("Customer"))
+                return;
+
             var version = Guid.TryParseExact(principal.FindFirstValue(ClaimTypes.NameIdentifier), "N", out var id)
                 ? await database.CustomerAccounts.Where(customer => customer.Id == id)
                     .Select(customer => (long?)customer.LoginVersion)
@@ -78,7 +104,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddSession(options =>
 {
-    options.Cookie.Name = ".DuaHau.Session";
+    options.Cookie.Name = sessionCookieName;
     options.Cookie.HttpOnly = true;
     options.Cookie.IsEssential = true;
     options.IdleTimeout = TimeSpan.FromHours(8);
@@ -143,7 +169,7 @@ var cartLocks = Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1, 1)).To
 app.Use(async (context, next) =>
 {
     if (context.GetRouteValue("controller") is not ("Cart" or "Orders" or "Account") ||
-        !context.Request.Cookies.TryGetValue(".DuaHau.Session", out var sessionCookie))
+        !context.Request.Cookies.TryGetValue(sessionCookieName, out var sessionCookie))
     {
         await next(context);
         return;

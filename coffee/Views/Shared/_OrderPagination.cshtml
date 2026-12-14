@@ -2,7 +2,7 @@
     var currentPage = (int)ViewData["OrderPage"]!;
     var pageCount = (int)ViewData["OrderPageCount"]!;
     var filters = Context.Request.Query
-        .Where(entry => entry.Key is "q" or "revenueDate" or "revenuePeriod" or "showRevenue")
+        .Where(entry => entry.Key is "q" or "revenueDate" or "revenuePeriod" or "showRevenue" or "waitingTransfer")
         .ToDictionary(entry => entry.Key, entry => entry.Value.ToString());
 }
 @if (pageCount > 1)

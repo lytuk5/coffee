@@ -1,0 +1,63 @@
+@model LoyaltySettings
+@{
+    var initial = User.Identity?.Name?.FirstOrDefault(char.IsLetter) ?? ' ';
+    var admin = User.IsInRole("Admin");
+    var points = (long?)ViewData["Points"] ?? 0;
+}
+<div class="profile-info" data-profile-info>
+    <div class="profile-identity">
+        <span class="account-orb tone-@(User.FindFirst("avatar_color")?.Value)" aria-hidden="true">@(char.IsLetter(initial) ? char.ToUpperInvariant(initial) : 'K')</span>
+        <h2>@User.Identity?.Name</h2>
+        <span class="profile-role">@(admin ? "Quản trị viên" : "Khách hàng")</span>
+    </div>
+    @if (!admin)
+    {
+        <div class="profile-stats">
+            <div>Điểm thân thiết<strong class="points-value">@points điểm</strong></div>
+            <div>Mốc ưu đãi<strong>@Model.RequiredOrders điểm</strong></div>
+        </div>
+        <progress aria-label="Tiến độ tích điểm" max="@Model.RequiredOrders" value="@Math.Min(points, Model.RequiredOrders)"></progress>
+        <p class="reward-hint">
+            @if (Model.DiscountPercent == 0)
+            {
+                <text>Ưu đãi đang tạm dừng. Bạn vẫn tích được điểm.</text>
+            }
+            else if (points >= Model.RequiredOrders)
+            {
+                <text>Đơn tiếp theo tự động giảm @(Model.DiscountPercent)%.</text>
+            }
+            else
+            {
+                <text>Thêm @(Model.RequiredOrders - points) điểm để được giảm @(Model.DiscountPercent)%.</text>
+            }
+        </p>
+    }
+    <h3>Tài khoản của tôi</h3>
+    <div class="profile-list">
+        @if (!admin)
+        {
+            <div class="profile-row"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 6 0 0 1 16 0v2"/></svg>Số điện thoại<span>@(ViewData["Phone"] ?? "Chưa cập nhật")</span></div>
+        }
+        <a class="profile-row" asp-controller="Orders" asp-action="Index"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2V3Z M9 8h6M9 12h6"/></svg>Đơn tôi đã đặt</a>
+        @if (admin)
+        {
+            <a class="profile-row" asp-controller="Account" asp-action="ChangeAdminPassword"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z M8.5 11.5l2.5 2.5 4.5-5"/></svg>Đổi mật khẩu</a>
+        }
+        else
+        {
+            <details>
+                <summary class="profile-row"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l2.8 5.8 6.4.9-4.6 4.5 1.1 6.4L12 17.5l-5.7 3.1 1.1-6.4-4.6-4.5 6.4-.9Z"/></svg>Cách tích và dùng điểm</summary>
+                <p>Mỗi đơn giao thành công cộng 1 điểm. Khi đủ điểm, đơn tiếp theo tự động dùng hết điểm và không tích thêm. Hủy đơn sẽ hoàn lại điểm đã dùng.</p>
+            </details>
+        }
+    </div>
+    @if (admin)
+    {
+        <h3>Quản lý quán</h3>
+        <div class="profile-list">
+            <a class="profile-row" asp-controller="AdminOrders" asp-action="Index"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16v14H4z M8 9V6a4 4 0 0 1 8 0v3 M9 14h6"/></svg>Đơn hàng của quán</a>
+            <a class="profile-row" asp-controller="Admin" asp-action="Index" asp-fragment="loyalty-dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l2.8 5.8 6.4.9-4.6 4.5 1.1 6.4L12 17.5l-5.7 3.1 1.1-6.4-4.6-4.5 6.4-.9Z"/></svg>Cài đặt điểm thân thiết</a>
+        </div>
+    }
+    <button type="submit" form="account-logout" class="profile-row profile-exit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6 M9 12h12m-5-5 5 5-5 5"/></svg>Đăng xuất</button>
+</div>

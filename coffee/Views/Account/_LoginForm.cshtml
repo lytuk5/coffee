@@ -1,5 +1,11 @@
 @model LoginForm
+@inject IConfiguration Configuration
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Hosting
 <div data-account-content data-title="Đăng nhập">
+    @if (Hosting.IsDevelopment() && Configuration.GetValue<bool>("BankTransfer:Demo"))
+    {
+        <p>Bản Demo dùng tài khoản riêng. Nếu chưa có tài khoản khách, hãy chọn Đăng ký. Khi đăng nhập, dùng tên đăng nhập thay vì số điện thoại.</p>
+    }
     @if (TempData["PasswordResetSuccess"] is string message)
     {
         <p role="status">@message</p>
@@ -15,7 +21,9 @@
             <button type="button" data-password-toggle aria-controls="login-password" aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button>
         </div>
         <button class="btn-primary">Đăng nhập</button>
-        <p><a data-account-view asp-controller="Account" asp-action="Register" asp-route-returnUrl="@Model.ReturnUrl">Đăng ký</a></p>
-        <p><a data-account-view asp-controller="Account" asp-action="ForgotPassword" asp-route-userName="@Model.UserName" asp-route-returnUrl="@Model.ReturnUrl">Quên mật khẩu?</a></p>
+        <div class="login-links">
+            <p><a data-account-view asp-controller="Account" asp-action="Register" asp-route-returnUrl="@Model.ReturnUrl">Đăng ký</a></p>
+            <p><a data-account-view asp-controller="Account" asp-action="ForgotPassword" asp-route-userName="@Model.UserName" asp-route-returnUrl="@Model.ReturnUrl">Quên mật khẩu?</a></p>
+        </div>
     </form>
 </div>

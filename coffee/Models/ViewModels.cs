@@ -38,6 +38,8 @@ public class CheckoutViewModel
     [Display(Name = "Phương thức thanh toán")]
     public string PaymentMethod { get; set; } = "cash";
 
+    [StringLength(64, ErrorMessage = "Tên đăng nhập tối đa 64 ký tự.")]
+    public string? PointsUserName { get; set; }
     public int QuotedLoyaltyPercent { get; set; }
     public Guid CheckoutToken { get; set; }
 
@@ -45,6 +47,9 @@ public class CheckoutViewModel
     [BindNever] public List<CartItem> Items { get; set; } = new();
     [BindNever] public int Total { get; set; }
     [BindNever] public int LoyaltyDiscountAmount { get; set; }
+    [BindNever] public bool TransferAvailable { get; set; }
+    [BindNever] public bool HasQr { get; set; }
+    [BindNever] public bool TransferDemo { get; set; }
 }
 
 public record StockRow(string Id, string Name, int? StockQuantity, bool IsSoldOut);

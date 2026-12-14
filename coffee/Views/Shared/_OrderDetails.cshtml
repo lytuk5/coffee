@@ -1,28 +1,42 @@
 @model Order
-@inject CafeDuaHau.Services.BankTransfer BankTransfer
+@{
+    var managing = ViewContext.RouteData.Values["controller"]?.ToString() == "AdminOrders";
+}
 
+<div class="order-info">
 <dl class="order-contact">
     <div><dt>Người nhận</dt><dd>@Model.CustomerName</dd></div>
     <div><dt>Số điện thoại</dt><dd>@Model.CustomerPhone</dd></div>
     <div><dt>Địa chỉ giao hàng</dt><dd>@Model.DeliveryAddress</dd></div>
-    <div><dt>Thanh toán</dt><dd>@(Model.PaymentMethod == "transfer" ? "Chuyển khoản" : "Tiền mặt khi nhận hàng")</dd></div>
-    @if (Model.PaymentMethod == "transfer" && Model.Status == OrderStatus.Pending)
+    @if (!string.IsNullOrEmpty(Model.Note))
     {
-        @if (BankTransfer.IsAvailable)
+        <div><dt>Ghi chú giao hàng</dt><dd>@Model.Note</dd></div>
+    }
+</dl>
+<dl class="order-contact order-payment">
+    <div><dt>Thanh toán</dt><dd>@(Model.TotalAmount == 0 ? "Không cần thanh toán" : Model.BankTransferDemo ? "Chuyển khoản mô phỏng" : Model.PaymentMethod == "transfer" ? "Chuyển khoản" : "Tiền mặt")</dd></div>
+    @if (Model.TransferConfirmedAtUtc.HasValue)
+    {
+        <div><dt>Trạng thái</dt><dd>@(Model.Status == OrderStatus.Cancelled
+            ? "Đã ghi nhận tiền cho đơn đã hủy. Vui lòng liên hệ cửa hàng."
+            : "Đã xác nhận nhận tiền")</dd></div>
+    }
+    @if (Model.AwaitsTransfer)
+    {
+        <div><dt>Trạng thái</dt><dd class="payment-pending">Chờ xác nhận tiền về</dd></div>
+        @if (Model.BankTransferRecipient is not null)
         {
-            <div><dt>Tài khoản nhận</dt><dd>@BankTransfer.BankName · @BankTransfer.AccountNumber · @BankTransfer.AccountName</dd></div>
-            <div><dt>Nội dung chuyển khoản</dt><dd>DH-@Model.Id</dd></div>
+            <div><dt>Tài khoản nhận</dt><dd>@Model.BankTransferRecipient</dd></div>
+            <div><dt>Số tiền cần chuyển</dt><dd>@Money.Format(Model.TotalAmount)</dd></div>
+            <div><dt>Nội dung chuyển khoản</dt><dd>@Model.BankTransferReference</dd></div>
         }
         else
         {
             <div><dt>Hướng dẫn thanh toán</dt><dd>Vui lòng liên hệ chủ quán để xác nhận thông tin chuyển khoản.</dd></div>
         }
     }
-    @if (!string.IsNullOrEmpty(Model.Note))
-    {
-        <div><dt>Ghi chú giao hàng</dt><dd>@Model.Note</dd></div>
-    }
 </dl>
+</div>
 
 <table class="order-item-table">
     <thead>
@@ -51,7 +65,18 @@
 {
     <p>Ưu đãi khách hàng thân thiết (@(Model.LoyaltyDiscountPercent)%): −@Money.Format(Model.LoyaltyDiscountAmount)</p>
 }
+@if (Model.LoyaltyOrdersUsed > 0)
+{
+    <p class="points-note">@(Model.Status == OrderStatus.Cancelled ? "Đã hoàn" : "Đã dùng") @Model.LoyaltyOrdersUsed điểm thân thiết</p>
+}
+else if (Model.CustomerAccountId.HasValue && Model.Status != OrderStatus.Cancelled)
+{
+    <p class="points-note">@(Model.Status == OrderStatus.Delivered ? "Đã cộng 1 điểm thân thiết" : "Nhận 1 điểm khi giao thành công")</p>
+}
 <div class="order-card-footer">
     <span class="order-total">@Money.Format(Model.TotalAmount)</span>
-    <span class="order-time">@((Model.CreatedAtUtc?.AddHours(7) ?? Model.CreatedAt).ToString("HH:mm dd/MM/yyyy"))</span>
+    @if (!managing)
+    {
+        <span class="order-time">@((Model.CreatedAtUtc?.AddHours(7) ?? Model.CreatedAt).ToString("HH:mm dd/MM/yyyy"))</span>
+    }
 </div>

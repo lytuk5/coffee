@@ -32,9 +32,19 @@ Bạn cũng có thể chạy từ thư mục chứa solution.
 dotnet run --project .\coffee\do_an_1.csproj --launch-profile "Dua Hau Coffee"
 ```
 
+Để thử thanh toán chuyển khoản bằng tài khoản giả trong Visual Studio, chọn profile **Dua Hau Coffee Demo** rồi nhấn F5. Website mở tại http://localhost:5503 và dùng cơ sở dữ liệu riêng CafeDuaHauTest_WebDemo.
+
 ### Tạo tài khoản chủ quán lần đầu
 
-Chạy lệnh sau từ thư mục chứa solution và nhập mật khẩu bạn chọn khi được nhắc.
+Dừng website trước khi chạy lệnh từ thư mục chứa solution. Chọn đúng bản và nhập mật khẩu dài 12–256 ký tự. Mỗi bản có dữ liệu tài khoản riêng.
+
+**Bản Demo (cổng 5503)**
+
+```powershell
+dotnet run --project .\coffee\do_an_1.csproj --launch-profile "Dua Hau Coffee Demo" -- --setup-admin
+```
+
+**Bản chính (cổng 5500)**
 
 ```powershell
 dotnet run --project .\coffee\do_an_1.csproj --no-launch-profile -- --setup-admin
@@ -78,7 +88,29 @@ Khi đưa dự án lên GitHub, giữ tệp SQL và migrations trong mã nguồn
 
 ### Bật thanh toán chuyển khoản
 
-Đặt đủ ba biến môi trường `BankTransfer__BankName`, `BankTransfer__AccountNumber` và `BankTransfer__AccountName` trước khi khởi động. Khách thấy tài khoản nhận tiền và nội dung chuyển khoản trong chi tiết đơn đang chờ. Chủ quán đối chiếu giao dịch thủ công.
+Khi chạy phát triển với cơ sở dữ liệu chưa có cấu hình nhận tiền, khách có thể chọn **Chuyển khoản (QR)** bằng tài khoản mô phỏng. Profile **Dua Hau Coffee Demo** luôn dùng tài khoản mô phỏng và cơ sở dữ liệu riêng. Sau khi đặt đơn, nút **Mô phỏng đã nhận tiền** cho phép thử cập nhật trạng thái. Mã QR demo chỉ chứa thông tin thử. Hãy dùng cơ sở dữ liệu demo cho các lượt thử.
+
+Để nhận tiền thật, đăng nhập admin và mở **Chuyển khoản**. Nhập tên ngân hàng, mã ngân hàng tạo QR theo danh sách SePay, số tài khoản và tên chủ tài khoản. Ảnh tải lên dùng để tham chiếu trong trang admin. Mỗi đơn mới có mã QR riêng với thông tin nhận tiền, số tiền sau ưu đãi và mã chuyển khoản. Đơn đã đặt giữ tài khoản đã lưu. Website dùng dịch vụ ảnh QR của SePay cho tài khoản thật.
+
+Khi admin chưa lưu tài khoản, website cũng có thể đọc các biến môi trường `BankTransfer__BankName`, `BankTransfer__AccountNumber`, `BankTransfer__AccountName` và `BankTransfer__BankCode` (mã ngân hàng để tạo QR). Chủ quán dùng bộ lọc đơn chờ chuyển khoản để đối chiếu giao dịch và xác nhận đã nhận tiền. Đơn chưa xác nhận từ 30 phút trở lên được đánh dấu để chủ quán xem xét hủy và trả tồn kho. Việc hủy và hoàn tiền do chủ quán xử lý.
+
+#### Tự xác nhận chuyển khoản với SePay
+
+1. Kết nối tài khoản nhận của quán với SePay. Tạo webhook sự kiện **Có tiền vào**, định dạng **JSON**, xác thực **API Key**, trỏ tới địa chỉ HTTPS của website tại đường dẫn `/webhooks/sepay`. Bật gửi lại khi máy chủ trả lỗi. Xem [hướng dẫn webhook SePay](https://docs.sepay.vn/tich-hop-webhooks.html).
+2. Đặt `BankTransfer__WebhookApiKey` bằng khóa đã cấu hình cho webhook. Giữ khóa trong cấu hình riêng của máy chủ. Kiểm tra tài khoản đã lưu trong trang **Chuyển khoản** đúng với tài khoản đã liên kết rồi khởi động lại ứng dụng.
+3. Khi SePay báo có tiền, website đối chiếu tài khoản nhận đã lưu trong đơn, tổng tiền và nội dung `DH` kèm mã đơn đầy đủ. QR dùng nội dung không dấu gạch để khớp với mã ngân hàng nhận được. Đơn cũ dùng dạng `DH-` vẫn đối soát được. Trang **Đơn của tôi** tự cập nhật khi có xác nhận. Chủ quán thấy mã giao dịch SePay trên trang quản trị và vẫn thực hiện bước xác nhận đã giao.
+
+Đổi tài khoản nhận bằng cách cập nhật cấu hình và kết nối tài khoản mới trong SePay. Thay đổi áp dụng cho đơn mới. Duy trì kết nối tài khoản cũ cho các đơn còn chờ đối soát nếu vẫn muốn nhận thông báo về chúng. Đơn cũ tạo trước khi bổ sung trường tài khoản nhận vẫn có thể được đối soát thủ công.
+
+Nếu số tiền hoặc thông tin chuyển khoản không khớp, đơn vẫn chờ đối soát. Khoản đến sau khi hủy vẫn được ghi nhận để chủ quán kiểm tra và xử lý hoàn tiền nếu cần. Đơn giữ trạng thái đã hủy.
+
+### Điểm thân thiết và đặt hộ
+
+- Khách đăng nhập và bấm hình tròn cạnh **Đăng xuất** để xem điểm. Số điểm được tính từ lịch sử đơn, kể cả đơn đã giao trước khi cập nhật.
+- Trong **Quản lý thực đơn → Ưu đãi**, quản trị viên đặt ngưỡng điểm và phần trăm giảm. Đặt 0% để tạm tắt giảm giá, điểm vẫn được tích.
+- Đơn giao thành công cộng 1 điểm. Khi đủ điểm, đơn có giá trị tiếp theo của khách tự động dùng hết điểm. Đơn này không tích thêm điểm. Nếu hủy, hệ thống hoàn số điểm đã dùng.
+- Khi đặt hộ, quản trị viên nhập tên đăng nhập của khách ở bước thanh toán. Đơn thuộc người đặt, khách chỉ nhận điểm khi giao thành công. Để trống nếu không tích điểm. Xem lại trong **Đơn hàng**, có thể tìm bằng tên đăng nhập.
+- Ứng dụng tự áp dụng migration `20261214120000_AssistedPoints` khi khởi động. Trường `Orders.AssistedCustomerId` lưu tài khoản nhận điểm cho đơn đặt hộ.
 
 ### Chạy kiểm thử hồi quy đặt hàng
 
@@ -92,4 +124,6 @@ $env:BankTransfer__AccountName = 'Test Account'
 dotnet run --project ./coffee/do_an_1.csproj --no-launch-profile --urls http://127.0.0.1:5579
 ```
 
-Mở terminal khác và chạy `./tests/checkout-regression.ps1 -Database CafeDuaHauTest_Checkout`. Kịch bản tạo tài khoản, đặt đơn và sửa dữ liệu món mẫu trong cơ sở dữ liệu thử.
+Mở terminal khác và chạy `./tests/checkout-regression.ps1 -Database CafeDuaHauTest_Checkout`. Thêm `-Guest` để kiểm thử đặt hàng không đăng nhập và kiểm tra trình duyệt khác không thể xem hoặc hủy đơn. Kịch bản tạo tài khoản, đặt đơn và sửa dữ liệu món mẫu trong cơ sở dữ liệu thử.
+
+Để mô phỏng tự xác nhận chuyển khoản, dùng bộ dữ liệu giả ở trên. Trước khi chạy ứng dụng, đặt thêm `BankTransfer__WebhookApiKey` bằng một khóa ngẫu nhiên dành riêng cho phiên thử. Trong terminal kiểm thử, đặt `BankTransfer__WebhookApiKey` và `BankTransfer__AccountNumber` cùng giá trị như ở terminal chạy ứng dụng. Chạy lệnh kiểm thử với tham số `-Webhook` (có thể kết hợp -Guest). Kịch bản gửi giao dịch JSON thử vào localhost và kiểm tra kết quả trong LocalDB.

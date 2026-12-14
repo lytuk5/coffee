@@ -7,18 +7,19 @@
 }
 
 <section class="coffee-hero" aria-labelledby="coffee-hero-title">
-    <div class="coffee-hero-photo coffee-hero-left"></div>
     <div class="coffee-hero-copy">
         <h1 id="coffee-hero-title">@Model.BannerTitle</h1>
         <p>@Model.BannerIntro</p>
-        <a class="btn-primary" href="#thuc-don">Đặt ngay</a>
-        @if (User.IsInRole("Admin"))
-        {
-            <button type="button" class="btn-secondary" aria-haspopup="dialog"
-                    onclick="document.getElementById('banner-dialog').showModal()">Sửa banner</button>
-        }
+        <div class="coffee-hero-actions">
+            <a class="btn-primary" href="#thuc-don">Xem thực đơn</a>
+            @if (User.IsInRole("Admin"))
+            {
+                <button type="button" class="btn-secondary" aria-haspopup="dialog"
+                        onclick="document.getElementById('banner-dialog').showModal()">Sửa banner</button>
+            }
+        </div>
     </div>
-    <div class="coffee-hero-photo coffee-hero-right"></div>
+    <div class="coffee-hero-photo" aria-hidden="true"></div>
 </section>
 
 @if (User.IsInRole("Admin"))
@@ -48,31 +49,41 @@
 <section id="thuc-don" class="view view-menu coffee-menu">
     <div class="view-header">
         <h2>Thực đơn</h2>
-    </div>
-
-    <form method="get" asp-controller="Menu" asp-action="Index" class="menu-toolbar">
-        <input type="hidden" name="category" value="@Model.ActiveCategory" />
-        <input type="text" name="q" value="@Model.Keyword" class="menu-search-input"
-               placeholder="Tìm kiếm món ăn, thức uống..." aria-label="Tìm món" />
-        <button type="submit" aria-label="Tìm kiếm" class="coffee-search-button">⌕</button>
-    </form>
-
-    <div class="category-tabs">
-        <a class="category-tab @(Model.ActiveCategory == "all" ? "active" : "")"
-           asp-action="Index" asp-route-category="all" asp-route-q="@keywordRoute">Tất cả</a>
-        @foreach (var cat in Model.Categories)
+        @if (Model.ActiveCategory != "all" || !string.IsNullOrEmpty(Model.Keyword))
         {
-            <a class="category-tab @(Model.ActiveCategory == cat.Id ? "active" : "")"
-               asp-action="Index" asp-route-category="@cat.Id" asp-route-q="@keywordRoute">@cat.Name</a>
+            <a class="reset-menu" asp-action="Index" asp-fragment="thuc-don">Xóa bộ lọc ×</a>
         }
     </div>
+
+    <form method="get" asp-controller="Menu" asp-action="Index" asp-fragment="thuc-don" class="menu-toolbar">
+        <div class="coffee-menu-category">
+            <label for="menu-category">Phân loại món</label>
+            <select id="menu-category" name="category" class="coffee-category-select"
+                    onchange="this.form.requestSubmit()">
+                <option value="all" selected="@(Model.ActiveCategory == "all")">Tất cả món</option>
+                @foreach (var category in Model.Categories)
+                {
+                    <option value="@category.Id" selected="@(Model.ActiveCategory == category.Id)">@category.Name</option>
+                }
+            </select>
+        </div>
+        <div class="coffee-menu-search">
+            <label for="menu-search">Tìm món</label>
+            <div class="coffee-menu-search-controls">
+                <input id="menu-search" type="search" name="q" value="@Model.Keyword" class="menu-search-input"
+                       placeholder="Tên món, ví dụ cà phê…" />
+                <button type="submit" class="btn-primary">Tìm</button>
+            </div>
+        </div>
+    </form>
 
     <div class="menu-grid">
         @if (Model.Items.Count == 0)
         {
             <div class="empty-state" style="grid-column: 1 / -1;">
                 <div class="empty-state-icon">🔍</div>
-                <p>Không tìm thấy món ăn phù hợp.</p>
+                <p>Không tìm thấy món phù hợp.</p>
+                <a class="btn-secondary" asp-action="Index" asp-fragment="thuc-don">Xem tất cả món</a>
             </div>
         }
 
@@ -98,24 +109,26 @@
                         var soldText = sold < 1000 ? sold.ToString() :
                             (sold / 100 / 10m).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "k";
                     }
-                    <small class="menu-sold-count">Đã bán @soldText</small>
+                    @if (sold > 0) {
+                        <small class="menu-sold-count">Đã bán @soldText</small>
+                    }
                     <p class="menu-item-desc"><a asp-action="Details" asp-route-id="@item.Id">@item.Description</a></p>
                     <div class="menu-item-footer">
                         <partial name="_Price" model="@((item.BasePrice, item.SalePrice(item.BasePrice), ""))" />
                         <div class="menu-item-actions">
-                            <button type="button" class="btn-icon-action" title="Thêm vào giỏ hàng"
+                            <button type="button" class="btn-primary menu-card-action" aria-label="Thêm @item.Name vào giỏ"
                                     data-open-item data-mode="cart"
                                     data-id="@item.Id" data-name="@item.Name" data-image="@cardImage"
                                     data-price="@item.SalePrice(item.Price)" data-sizes="@sizesJson"
                                     disabled="@(!item.IsAvailable)">
-                                <span aria-hidden="true">+</span>
+                                Thêm vào giỏ
                             </button>
-                            <button type="button" class="btn-icon-action" title="Mua ngay"
+                            <button type="button" class="btn-secondary menu-card-action" aria-label="Mua ngay @item.Name"
                                     data-open-item data-mode="buyNow"
                                     data-id="@item.Id" data-name="@item.Name" data-image="@cardImage"
                                     data-price="@item.SalePrice(item.Price)" data-sizes="@sizesJson"
                                     disabled="@(!item.IsAvailable)">
-                                <span aria-hidden="true">🚚</span>
+                                Mua ngay
                             </button>
                         </div>
                     </div>
@@ -142,12 +155,11 @@
 </section>
 
 @* Hộp thoại chọn size / số lượng / ghi chú — dùng chung cho mọi món (điều khiển bởi site.js) *@
-<div id="item-modal" class="modal-overlay hidden">
+<dialog id="item-modal" aria-labelledby="modal-title">
     <form method="post" asp-controller="Cart" asp-action="Add" class="modal-box">
         <input type="hidden" name="itemId" />
         <input type="hidden" name="buyNow" value="false" />
         <input type="hidden" name="returnUrl" value="@returnUrl" />
-        <input type="hidden" name="quantity" value="1" />
 
         <h3 id="modal-title">Thêm vào giỏ hàng</h3>
 
@@ -156,7 +168,7 @@
                  style="width:64px; height:64px; border-radius:var(--radius-sm); object-fit:cover;" />
             <div>
                 <div id="modal-name" style="font-weight:600; font-size:14px;"></div>
-                <div id="modal-price" style="color:var(--color-primary-dark); font-weight:700; font-size:15px; margin-top:4px;"></div>
+                <div id="modal-price" role="status" style="color:var(--color-primary-dark); font-weight:700; font-size:15px; margin-top:4px;"></div>
             </div>
         </div>
 
@@ -166,18 +178,20 @@
         </div>
 
         <div class="modal-qty-row">
-            <span style="font-size:13px; font-weight:500;">Số lượng:</span>
-            <button type="button" class="qty-btn" data-qty="-1">-</button>
-            <span class="qty-value" id="modal-qty-value">1</span>
-            <button type="button" class="qty-btn" data-qty="1">+</button>
+            <label for="modal-qty-value">Số lượng:</label>
+            <button type="button" class="qty-btn" aria-label="Giảm số lượng" data-qty="-1">-</button>
+            <input type="number" id="modal-qty-value" name="quantity" class="quantity-input" value="1"
+                   min="1" max="99" step="1" inputmode="numeric" required />
+            <button type="button" class="qty-btn" aria-label="Tăng số lượng" data-qty="1">+</button>
         </div>
 
-        <textarea name="note" class="modal-note-textarea" maxlength="200"
+        <textarea name="note" aria-label="Ghi chú món" class="modal-note-textarea" maxlength="200"
                   placeholder="Ghi chú thêm (VD: ít đá, không đường...)"></textarea>
 
+        <p class="cart-message" role="alert" hidden></p>
         <div class="modal-actions">
             <button type="button" class="btn-secondary" data-close-modal>Hủy</button>
             <button type="submit" class="btn-primary" id="modal-confirm">Thêm vào giỏ</button>
         </div>
     </form>
-</div>
+</dialog>

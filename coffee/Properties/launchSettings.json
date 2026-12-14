@@ -8,6 +8,16 @@
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
     },
+    "Dua Hau Coffee Demo": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "applicationUrl": "http://localhost:5503",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ConnectionStrings__CafeDatabase": "Server=(localdb)\\MSSQLLocalDB;Database=CafeDuaHauTest_WebDemo;Integrated Security=True;TrustServerCertificate=True",
+        "BankTransfer__Demo": "true"
+      }
+    },
     "Dua Hau Coffee (HTTPS)": {
       "commandName": "Project",
       "launchBrowser": true,

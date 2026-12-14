@@ -62,22 +62,22 @@
                     <input type="hidden" name="returnUrl" value="@Context.Request.Path" />
                     <label for="size">Chọn size</label>
                     <select id="size" name="size" required data-order-size>
-                        <option value="">Chọn size</option>
+                        <option value="" disabled>Chọn size</option>
                         @if (item.HasSizes)
                         {
                             @foreach (var size in item.Sizes.OrderBy(size => size.Label == "M" ? 0 : size.Label == "L" ? 1 : 2))
                             {
-                                <option value="@size.Label" data-price="@Money.Format(item.SalePrice(size.Price))">@size.Label — @Money.Format(item.SalePrice(size.Price))</option>
+                                <option value="@size.Label" data-price="@item.SalePrice(size.Price)">@size.Label — @Money.Format(item.SalePrice(size.Price))</option>
                             }
                         }
                         else
                         {
-                            <option value="M" data-price="@Money.Format(item.SalePrice(item.Price))">M — @Money.Format(item.SalePrice(item.Price))</option>
+                            <option value="M" data-price="@item.SalePrice(item.Price)">M — @Money.Format(item.SalePrice(item.Price))</option>
                         }
                     </select>
                     <p data-order-size-price role="status">Vui lòng chọn size</p>
                     <label for="quantity">Số lượng</label>
-                    <input id="quantity" type="number" name="quantity" value="1" min="1" max="99" required />
+                    <input id="quantity" type="number" name="quantity" inputmode="numeric" value="1" min="1" max="99" required />
                     <label for="note">Ghi chú</label>
                     <textarea id="note" name="note" maxlength="200"></textarea>
                     <div class="admin-actions">

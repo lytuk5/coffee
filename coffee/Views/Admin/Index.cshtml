@@ -21,12 +21,12 @@
         <div class="admin-actions">
             <a asp-action="Edit" class="btn-primary" data-add-menu>+ Thêm món</a>
             <button type="button" class="btn-secondary" aria-haspopup="dialog"
-                    onclick="document.getElementById('stock-dialog').showModal()">Quản lý tồn kho</button>
+                    onclick="document.getElementById('stock-dialog').showModal()">Tồn kho</button>
             <button type="button" class="btn-secondary" aria-haspopup="dialog"
-                    onclick="document.getElementById('loyalty-dialog').showModal()">Ưu đãi khách hàng thân thiết</button>
+                    onclick="document.getElementById('loyalty-dialog').showModal()">Ưu đãi</button>
         </div>
         <form method="get" asp-action="Index" class="coffee-admin-filters">
-            <input name="q" value="@ViewData["Keyword"]" placeholder="Tìm kiếm món ăn..." aria-label="Tìm món" />
+            <input type="search" name="q" value="@ViewData["Keyword"]" placeholder="Tìm kiếm món ăn..." aria-label="Tìm món" />
             <select name="category" aria-label="Danh mục" data-category-filter>
                 <option value="">Tất cả danh mục</option>
                 @foreach (var category in (List<Category>)ViewData["Categories"]!)
@@ -45,7 +45,7 @@
             <tbody>
             @if (Model.Count == 0)
             {
-                <tr><td colspan="5">Không tìm thấy món phù hợp.</td></tr>
+                <tr><td colspan="5">Không tìm thấy món phù hợp. <a class="btn-secondary" asp-action="Index">Xóa bộ lọc</a></td></tr>
             }
             @foreach (var item in Model)
             {
@@ -65,7 +65,7 @@
                     </td>
                     <td>
                         <details class="admin-menu-actions" open>
-                            <summary>Thao tác</summary>
+                            <summary aria-label="Thao tác với @item.Name">Thao tác</summary>
                             <div class="admin-actions">
                                 <a asp-action="Edit" asp-route-id="@item.Id" class="btn-secondary">Sửa</a>
                                 <a asp-controller="Menu" asp-action="Details" asp-route-id="@item.Id" asp-fragment="reviews" class="btn-secondary">Đánh giá</a>
@@ -75,7 +75,7 @@
                                 </form>
                                 <form method="post" asp-action="Delete" asp-route-id="@item.Id"
                                       onsubmit="return confirm('Xóa vĩnh viễn món, ảnh và các đánh giá? Chọn Ngừng bán nếu muốn giữ dữ liệu.')">
-                                    <button class="btn-secondary">Xóa vĩnh viễn</button>
+                                    <button class="btn-secondary delete-item">Xóa vĩnh viễn</button>
                                 </form>
                             </div>
                         </details>
@@ -195,7 +195,7 @@
     }
     <form method="post" asp-action="SetLoyalty" class="admin-form">
         <p>Đơn đã giao được tính vào mốc. Ưu đãi áp dụng cho tổng tiền của đơn kế tiếp, sau đó số đơn được tính lại từ đầu.</p>
-        <label for="loyalty-orders">Số đơn đã giao cần đạt</label>
+        <label for="loyalty-orders">Số điểm cần đạt (1 đơn đã giao = 1 điểm)</label>
         <input id="loyalty-orders" name="requiredOrders" type="number" min="1" step="1"
                value="@loyalty.RequiredOrders" required />
         <label for="loyalty-percent">Mức giảm (%) · nhập 0 để tắt</label>
@@ -232,11 +232,15 @@
 </dialog>
 @section Scripts {
     <script>
-        if (['#stock-dialog', '#loyalty-dialog'].includes(window.location.hash)) {
+        function openAdminDialog() {
+            if (!['#stock-dialog', '#loyalty-dialog'].includes(window.location.hash)) return;
+            document.getElementById('profile-dialog')?.close();
             const dialog = document.getElementById(window.location.hash.slice(1));
             history.replaceState(null, '', window.location.pathname + window.location.search);
             dialog.showModal();
         }
+        window.addEventListener('hashchange', openAdminDialog);
+        openAdminDialog();
     </script>
     <script src="~/js/admin-menu.js" asp-append-version="true"></script>
 }
