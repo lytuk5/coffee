@@ -8,21 +8,14 @@ using Microsoft.AspNetCore.Mvc;
 namespace CafeDuaHau.Controllers;
 
 [Authorize(Roles = "Admin")]
-public class AdminOrdersController(OrderRepository orders, CafeDbContext database) : Controller
+public partial class AdminOrdersController(OrderRepository orders, CafeDbContext database) : Controller
 {
     public IActionResult Index(string? q, DateOnly? revenueDate, string? revenuePeriod, int page = 1, bool waitingTransfer = false)
     {
         var date = revenueDate ?? DateOnly.FromDateTime(OrderRepository.VietnamToday);
         var monthly = revenuePeriod == "month";
-        var start = new DateTime(date.Year, date.Month, monthly ? 1 : date.Day);
-        var end = (monthly ? date.Year == 9999 && date.Month == 12 : date == DateOnly.MaxValue)
-            ? DateTime.MaxValue
-            : monthly ? start.AddMonths(1) : start.AddDays(1);
         ViewData["RevenueDate"] = date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         ViewData["RevenuePeriod"] = monthly ? "month" : "day";
-        ViewData["RevenueLabel"] = start.ToString(monthly ? "MM/yyyy" : "dd/MM/yyyy",
-            System.Globalization.CultureInfo.InvariantCulture);
-        ViewData["RevenueTotal"] = orders.GetRevenue(start, end);
         ViewData["Query"] = q?.Trim();
         ViewData["WaitingTransfer"] = waitingTransfer;
         var result = orders.GetAll(q, page, waitingTransfer);

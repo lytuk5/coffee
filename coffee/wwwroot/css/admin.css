@@ -86,8 +86,8 @@
 .settings-panel .input-validation-error { border-color: var(--color-danger); }
 .settings-field { min-width: 0; }
 .settings-field label { display: block; font-size: 14px; font-weight: 600; }
-.settings-field > :is(input, .password-field) { margin-top: 7px; }
-.settings-field input, .settings-panel.admin-form .settings-field input {
+.settings-field > :is(input, select, .password-field) { margin-top: 7px; }
+.settings-field :is(input, select), .settings-panel.admin-form .settings-field input {
     width: 100%;
     min-height: 46px;
     border-radius: 9px;
@@ -98,7 +98,7 @@
 
 .settings-panel.admin-form .password-field input { padding-right: 65px; }
 .settings-panel .settings-field input.input-validation-error { border-color: var(--color-danger); }
-.settings-panel .settings-field input:focus {
+.settings-panel .settings-field :is(input, select):focus {
     outline: none;
     border-color: var(--color-primary);
     box-shadow: 0 0 0 3px #0873561c;
@@ -141,7 +141,7 @@
 }
 
 .bank-fields > :is(header, .bank-wide, .admin-validation) { grid-column: 1 / -1; }
-.field-heading, .order-tools, .order-filters {
+.order-tools, .order-filters {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -149,45 +149,22 @@
     justify-content: space-between;
 }
 
-.bank-side { display: grid; gap: 18px; grid-row: span 2; min-width: 0; }
+.bank-side { display: grid; gap: 18px; align-self: start; min-width: 0; }
 .bank-side :is(details, a) { display: block; margin-top: 12px; }
 .bank-side details { border-top: 1px solid var(--color-border); padding-top: 12px; }
-.bank-side input[type="file"] {
-    color: var(--color-text-muted);
-    border: 1px dashed #94b6a7;
-    background: var(--color-bg);
-    border-radius: 10px;
-    padding: 13px;
-    width: 100%;
-    margin-top: 14px;
-    text-overflow: ellipsis;
-    font-size: 13px;
-}
-
-.bank-side input::file-selector-button {
-    color: var(--color-primary-dark);
-    background: var(--color-selected-bg);
-    border: 0;
-    border-radius: 6px;
-    font: inherit;
-    font-weight: 600;
-    padding: 7px 10px;
-    margin-right: 10px;
-    cursor: pointer;
-}
-
-.bank-side .payment-reference-image {
-    margin: 14px auto 0;
-    max-height: 180px;
-    object-fit: contain;
-}
-
+.bank-upload { padding:16px; display:grid; gap:10px; min-width:0; background:#f4faf7; border:1px dashed #9bbbad; border-radius:12px }
+.bank-upload label { font-size:15px; font-weight:600 }
+.bank-upload input { width:100%; min-width:0 }
+.bank-upload input::file-selector-button { padding:10px 14px; background:#dcefe5; color:#075742; border:none; border-radius:8px; cursor:pointer; margin-right:10px }
+.bank-upload img { max-width:100%; max-height:200px; margin:auto; object-fit:contain }
+.bank-upload small { line-height:1.55; color:#315948 }
+.bank-fields select { background:white; color:inherit; cursor:pointer; }
 .bank-save { justify-self: start; min-width: 180px; }
 .admin-orders { max-width: 1120px; }
 .orders-heading { position: relative; margin-bottom: 18px; }
 .admin-orders .view-header { position: absolute; top: 0; left: 0; }
-.admin-orders .order-revenue { margin: 0; }
-.admin-orders .order-revenue summary { margin-left: auto; }
+.admin-orders .order-revenue { display:flex; width:fit-content; margin-left:auto; }
+
 .order-tools { gap: 14px; margin-bottom: 18px; }
 .order-filters {
     padding: 4px;
@@ -252,6 +229,6 @@
     .admin-orders .order-item-table th:nth-child(2) { width: 15%; }
     .admin-orders .order-admin-actions button { flex: 1 1 auto; }
     .admin-orders .view-header { position: static; margin-bottom: 12px; }
-    .admin-orders .order-revenue summary { margin-left: 0; }
-    .settings-field input, .settings-panel.admin-form .settings-field input { font-size: 16px; }
+    .admin-orders .order-revenue { margin-left:0; }
+    .settings-field :is(input, select), .settings-panel.admin-form .settings-field input { font-size: 16px; }
 }

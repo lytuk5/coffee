@@ -11,65 +11,78 @@ namespace CafeDuaHau.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class PaymentSettingsController(CafeDbContext database) : Controller
 {
-    private const int MaxImageSize = 2 * 1024 * 1024;
-
     [HttpGet]
-    public IActionResult Index()
+    public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
-        var model = database.PaymentSettings.AsNoTracking().Where(settings => settings.Id == 1)
-            .Select(settings => new PaymentSettingsForm
-            {
-                BankName = settings.BankName, BankCode = settings.BankCode,
-                AccountNumber = settings.AccountNumber, AccountName = settings.AccountName,
-                HasImage = settings.ReferenceImage != null
-            }).Single();
-        return View(model);
+        var saved = await database.PaymentSettings.AsNoTracking().Where(s => s.Id == 1)
+            .Select(s => new { s.BankName, s.BankCode, s.AccountNumber, s.AccountName, HasImage = s.ReferenceImage != null })
+            .SingleAsync(cancellationToken);
+        ViewData["HasImage"] = saved.HasImage;
+        var bank = QrBanks.All.FirstOrDefault(b => b.Code.Equals(saved.BankCode, StringComparison.OrdinalIgnoreCase)
+            || b.Bin == saved.BankCode || b.Name.Equals(saved.BankCode, StringComparison.OrdinalIgnoreCase));
+        if (bank == null && !string.IsNullOrWhiteSpace(saved.BankCode))
+            ViewData["PreviousBank"] = saved.BankName;
+
+        return View(new PaymentSettingsForm
+        {
+            BankName = bank?.Name ?? "",
+            AccountNumber = saved.AccountNumber,
+            AccountName = saved.AccountName
+        });
     }
 
-    [HttpPost]
-    [RequestSizeLimit(MaxImageSize + 65536)]
+    [HttpGet]
+    public async Task<IActionResult> ReferenceImage(CancellationToken token)
+    {
+        var bytes = await database.PaymentSettings.Where(s => s.Id == 1).Select(s => s.ReferenceImage).SingleAsync(token);
+        if (bytes is not { Length: > 0 }) return NotFound();
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return File(bytes, bytes[0] == 0xff ? "image/jpeg" : bytes[0] == 0x89 ? "image/png" : "image/webp");
+    }
+
+    [HttpPost, RequestSizeLimit(BankQrReader.MaxBytes + 65536)]
+    public async Task<IActionResult> Scan(IFormFile? referenceImage, CancellationToken token)
+    {
+        var scan = referenceImage == null ? null : await BankQrReader.ReadAsync(referenceImage, token);
+        if (scan == null) return BadRequest();
+        return Json(new { account = scan.Account });
+    }
+
+    [HttpPost, RequestSizeLimit(BankQrReader.MaxBytes + 65536)]
     public async Task<IActionResult> Index(PaymentSettingsForm model, CancellationToken cancellationToken)
     {
-        var settings = await database.PaymentSettings.SingleAsync(item => item.Id == 1, cancellationToken);
-        model.HasImage = settings.ReferenceImage is not null;
+        var bank = QrBanks.All.FirstOrDefault(b => b.Name == model.BankName);
+        if (bank == null && !string.IsNullOrWhiteSpace(model.BankName))
+            ModelState.AddModelError(nameof(model.BankName), "Vui lòng chọn ngân hàng trong danh sách.");
         if (model.AccountNumber == "00000000")
             ModelState.AddModelError(nameof(model.AccountNumber), "Đây là số tài khoản mô phỏng. Hãy nhập tài khoản nhận tiền thật.");
-        if (!ModelState.IsValid)
-            return View(model);
-
-        if (model.ReferenceImage is { } image)
+        var settings = await database.PaymentSettings.SingleAsync(s => s.Id == 1, cancellationToken);
+        ViewData["HasImage"] = settings.ReferenceImage != null;
+        if (model.ReferenceImage is { } file)
         {
-            using var content = new MemoryStream();
-            if (image.Length is > 0 and <= MaxImageSize)
-                await image.CopyToAsync(content, cancellationToken);
-            var original = content.ToArray();
-            if (original.Length == 0 || !MenuPhotoThumbnail.TryCreate(original, out var thumbnail))
-            {
-                ModelState.AddModelError(nameof(model.ReferenceImage), "Chọn ảnh PNG, JPEG hoặc WebP dưới 2 MB.");
-                return View(model);
-            }
-            settings.ReferenceImage = thumbnail.Length == 0 ? original : thumbnail;
+            var scan = await BankQrReader.ReadAsync(file, cancellationToken);
+            if (scan == null)
+                ModelState.AddModelError(nameof(model.ReferenceImage), "Chọn ảnh PNG, JPG hoặc WebP hợp lệ, tối đa 2 MB.");
+            else if (scan.Account is { } account && (account.BankName != model.BankName || account.AccountNumber != model.AccountNumber))
+                ModelState.AddModelError(nameof(model.ReferenceImage), "Thông tin không khớp với mã QR. Hãy chọn lại ảnh và kiểm tra tài khoản.");
+            else
+                settings.ReferenceImage = scan.Image;
+        }
+        else if (settings.ReferenceImage != null && (settings.BankName != model.BankName || settings.AccountNumber != model.AccountNumber))
+            ModelState.AddModelError(nameof(model.ReferenceImage), "Hãy tải ảnh mới để đổi tài khoản nhận tiền.");
+
+        if (!ModelState.IsValid || bank == null)
+        {
+            if (model.ReferenceImage != null) ModelState.AddModelError("", "Ảnh chưa được lưu. Vui lòng chọn lại ảnh sau khi sửa thông tin.");
+            return View(model);
         }
 
-        settings.BankName = model.BankName.Trim();
-        settings.BankCode = model.BankCode.Trim();
+        settings.BankName = bank.Name;
+        settings.BankCode = bank.Code;
         settings.AccountNumber = model.AccountNumber.Trim();
         settings.AccountName = model.AccountName.Trim();
         await database.SaveChangesAsync(cancellationToken);
-        TempData["Success"] = "Đã lưu tài khoản nhận chuyển khoản cho các đơn mới.";
+        TempData["Success"] = "Đã lưu tài khoản nhận tiền cho các đơn mới.";
         return RedirectToAction(nameof(Index));
-    }
-
-    [HttpGet]
-    public IActionResult ReferenceImage()
-    {
-        var image = database.PaymentSettings.Where(settings => settings.Id == 1)
-            .Select(settings => settings.ReferenceImage).Single();
-        if (image == null)
-            return NotFound();
-
-        Response.Headers.XContentTypeOptions = "nosniff";
-        var type = image[0] == 0xff ? "image/jpeg" : image[0] == 0x89 ? "image/png" : "image/webp";
-        return File(image, type);
     }
 }

@@ -1,0 +1,112 @@
+@model RevenueReport
+@using System.Globalization
+@using CafeDuaHau.Services
+@{
+    ViewData["Title"] = "Báo cáo doanh thu";
+    var vi = CultureInfo.GetCultureInfo("vi-VN");
+    string Num(long value) => value.ToString("N0",vi);
+    string Rate(long value,long total) => (total==0 ? 0 : value*100m/total).ToString("0.#",vi)+"%";
+    string Growth(long value,long prev) => prev==0 ? value>0 ? "Kỳ trước chưa phát sinh" : "Không thay đổi" :
+        ((value-prev)*100m/prev).ToString("+0.#;-0.#;0",vi)+"% so với kỳ trước";
+    var total=Model.Total;
+    var units=Model.Units;
+    var count=Model.Sales.Count;
+    var avg=(long)Math.Round((decimal)total/Model.Days);
+    var start=Model.Start.ToString("yyyy-MM-dd");
+    var end=Model.End.ToString("yyyy-MM-dd");
+    var peak=Model.Sales.GroupBy(s=>s.At.Hour).OrderByDescending(g=>g.Count()).FirstOrDefault();
+    var cards=new[]{
+        ("Tổng doanh thu",Money.Format(total),total,Model.PreviousTotal,"Sau khi trừ ưu đãi","M3 6h18v14H3z M3 6l14-3v3 M21 11h-6v5h6"),
+        ("Đơn đã giao",Num(count), (long)count,(long)Model.PreviousCount,count>0 ? $"Trung bình {Money.Format(total/count)}/đơn" : "Chưa có đơn hoàn tất","M4 7h16v14H4z M8 10V6a4 4 0 0 1 8 0v4"),
+        ("Sản phẩm đã bán",Num(units)+" phần",units,Model.PreviousUnits,Model.Products.FirstOrDefault()?.Name ?? "Chưa có món bán ra","M3 7h14v6a7 7 0 0 1-14 0z M17 8h2a3 3 0 0 1 0 6h-2 M7 2v2m5-2v2"),
+        ("Doanh thu trung bình / ngày",Money.Format(avg),total,Model.PreviousTotal,peak==null ? $"Trong {Model.Days} ngày" : $"Giao nhiều nhất lúc {peak.Key:00}h–{peak.Key+1:00}h","M12 2a10 10 0 1 0 .01 0 M12 6v6l4 2")
+    };
+}
+<link rel="stylesheet" href="~/css/revenue.css" asp-append-version="true" />
+<section class="rev">
+    <a class="rev-back" asp-action="Index">← Quản lý đơn hàng</a>
+    <header class="rev-head">
+        <div><h1>Doanh thu &amp; báo cáo bán hàng</h1>
+            <p>Đơn đã giao từ @Model.Start.ToString("dd/MM/yyyy") đến @Model.End.ToString("dd/MM/yyyy") · Giờ Việt Nam</p></div>
+        <div class="rev-actions">
+            <details>
+                <summary><svg viewBox="0 0 24 24"><path d="M3 5h18v16H3z M3 10h18M8 3v4m8-4v4"/></svg>@Model.Start.ToString("dd/MM") – @Model.End.ToString("dd/MM/yyyy") ▾</summary>
+                <form method="get" class="rev-pop">
+                    <label>Từ ngày<input type="date" required name="from" value="@start" max="@OrderRepository.VietnamToday.ToString("yyyy-MM-dd")"/></label>
+                    <label>Đến ngày<input type="date" required name="to" value="@end" max="@OrderRepository.VietnamToday.ToString("yyyy-MM-dd")"/></label>
+                    <div class="rev-quick">
+                        <button type="button" data-days="1">Hôm nay</button>
+                        <button type="button" data-days="14">14 ngày</button>
+                        <button type="button" data-days="0">Tháng này</button>
+                    </div>
+                    <button class="rev-go">Áp dụng</button>
+                </form>
+            </details>
+            <details class="rev-export">
+                <summary><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5 M4 15v5h16v-5"/></svg>Xuất báo cáo ▾</summary>
+                <div class="rev-pop">
+                    <a asp-action="Revenue" asp-route-from="@start" asp-route-to="@end" asp-route-export="excel">Tải Excel (.xlsx)</a>
+                    <button type="button" id="rev-print">In / Lưu PDF</button>
+                </div>
+            </details>
+        </div>
+    </header>
+    <div class="rev-metrics">
+        @foreach(var (label,value,n,previous,hint,path) in cards)
+        {
+            <article><div>@label<svg viewBox="0 0 24 24"><path d="@path"/></svg></div>
+            <strong>@value</strong>
+            <small class="@(n>previous ? "up" : n<previous ? "down" : "")">@Growth(n,previous)</small>
+            <p>@hint</p></article>
+        }
+    </div>
+    <div class="rev-upper">
+        <article class="rev-trend">
+            <div class="rev-title"><h2>Xu hướng doanh thu</h2>
+                <div class="rev-tabs">
+                    @foreach(var key in new[]{"Ngày","Tuần","Tháng","Quý"})
+                    { <button type="button" aria-pressed="@(key=="Ngày" ? "true":"false")">@key</button> }
+                </div>
+            </div>
+            <div class="rev-legend"><span>Tiền mặt</span><span>Chuyển khoản</span><span>Tổng thu</span></div>
+            <div class="rev-scroll"><div id="rev-chart" data-series="@System.Text.Json.JsonSerializer.Serialize(Model.Trend)"></div></div>
+        </article>
+        <article><h2>5 món bán chạy nhất</h2>
+            @if (!Model.Products.Any()){<p class="rev-none">Chưa có món được giao trong kỳ này.</p>}
+            @foreach(var item in Model.Products.Take(5))
+            {
+                <div class="rev-product">
+                    <img alt="" src="@(Model.Images.GetValueOrDefault(item.Id) ?? "/images/menu/placeholder.svg")" onerror="this.onerror=null;this.src='/images/menu/placeholder.svg'"/>
+                    <div><b>@item.Name</b><p>@Num(item.Units) phần · @Money.Format(item.Amount)</p></div>
+                    <strong title="Tỷ trọng số phần đã bán">@Rate(item.Units,units)</strong>
+                </div>
+            }
+        </article>
+    </div>
+    <div class="rev-lower">
+        <article><h2>Doanh thu theo thanh toán</h2>
+            <div class="rev-mix">
+                <div class="rev-ring" style="--share:@((total==0?0:Model.Cash*100m/total).ToString(CultureInfo.InvariantCulture))%;@(total==0?"background:#eee9e4":"")"><b>@Num(count)<small>đơn</small></b></div>
+                <div class="rev-split">
+                    @foreach(var (name,value) in new[]{("Tiền mặt",Model.Cash),("Chuyển khoản",Model.Transfer)})
+                    {<div><span>@name</span><b>@Rate(value,total)</b><p>@Money.Format(value)</p></div>}
+                </div>
+            </div>
+        </article>
+        <article><h2>Giao dịch gần nhất</h2>
+            <div class="rev-scroll">
+            <table><thead><tr><th>Mã đơn</th><th>Thời gian giao</th><th>Sản phẩm</th><th>Thanh toán</th><th>Tổng tiền</th><th>Trạng thái</th></tr></thead>
+            <tbody>
+            @foreach(var sale in Model.Sales.Take(5)){
+                <tr><td><a asp-action="Index" asp-route-q="@sale.Id">#@sale.Id[^6..].ToUpperInvariant()</a></td>
+                <td>@sale.At.ToString("dd/MM HH:mm")</td><td title="@sale.Items">@sale.Items</td><td>@sale.Method</td>
+                <td>@Money.Format(sale.Amount)</td><td><small class="up">Đã giao</small></td></tr>
+            }
+            </tbody></table>
+            </div>
+            @if(count==0){<p class="rev-none">Không có giao dịch trong khoảng ngày đã chọn.</p>}
+        </article>
+    </div>
+    <p class="rev-foot">Kỳ so sánh từ @Model.Start.AddDays(-Model.Days).ToString("dd/MM/yyyy") đến @Model.Start.AddDays(-1).ToString("dd/MM/yyyy"). Tỷ lệ bên cạnh mỗi món tính theo số phần đã bán.</p>
+</section>
+@section Scripts { <script src="~/js/revenue.js" asp-append-version="true"></script> }

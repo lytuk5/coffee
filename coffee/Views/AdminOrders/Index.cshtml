@@ -11,26 +11,7 @@
 <section class="view view-tracking admin-orders">
     <div class="orders-heading">
     <div class="view-header"><h2>Đơn hàng</h2></div>
-    <details class="order-revenue" open="@(Context.Request.Query.ContainsKey("showRevenue"))">
-        <summary class="btn-secondary">Xem doanh thu</summary>
-        <div class="order-card">
-        <form method="get" asp-action="Index" class="admin-actions">
-            <input type="hidden" name="q" value="@query" />
-            <input type="hidden" name="showRevenue" value="true" />
-            <input type="hidden" name="waitingTransfer" value="@(waitingTransfer ? "true" : "false")" />
-            <label for="revenue-date">Chọn ngày</label>
-            <input id="revenue-date" type="date" name="revenueDate" value="@revenueDate" required />
-            <button type="submit" name="revenuePeriod" value="day"
-                    class="@(revenuePeriod == "day" ? "btn-primary" : "btn-secondary")">Xem theo ngày</button>
-            <button type="submit" name="revenuePeriod" value="month"
-                    class="@(revenuePeriod == "month" ? "btn-primary" : "btn-secondary")">Xem theo tháng</button>
-        </form>
-        <p>Doanh thu @(revenuePeriod == "month" ? "tháng" : "ngày") @ViewData["RevenueLabel"]
-            <strong class="order-total">@Money.Format((long)ViewData["RevenueTotal"]!)</strong>
-        </p>
-        <p>Tính theo thời điểm xác nhận đã giao, dựa trên số tiền sau giảm giá.</p>
-        </div>
-    </details>
+    <a class="btn-secondary order-revenue" asp-action="Revenue">Xem doanh thu</a>
     </div>
     @{ var recipients = (Dictionary<Guid, string>)ViewData["Recipients"]!; }
     <div class="order-tools">
