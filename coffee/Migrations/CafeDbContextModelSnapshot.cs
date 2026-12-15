@@ -431,6 +431,7 @@ namespace do_an_1.Migrations
 
                     b.Property<string>("BankTransferBankCode").HasMaxLength(20).HasColumnType("nvarchar(20)");
 
+                    b.Property<bool>("ManualTransfer").HasColumnType("bit");
                     b.Property<bool>("BankTransferDemo").HasColumnType("bit");
 
                     b.Property<long?>("BankTransferTransactionId").HasColumnType("bigint");

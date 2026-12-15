@@ -205,16 +205,18 @@
 
     const paymentStatuses = Array.from(document.querySelectorAll("[data-payment-status]"));
     if (paymentStatuses.length) {
+        const url = new URL(document.querySelector('[data-status-url]').dataset.statusUrl, location.href);
+        const started = performance.now();
+        for (const panel of paymentStatuses) url.searchParams.append('ids', panel.dataset.paymentStatus);
         const checkPayments = async () => {
             if (!document.hidden) {
                 try {
-                    const changed = await Promise.all(paymentStatuses.map(async panel => {
-                        const response = await fetch(panel.dataset.paymentStatus, { cache: "no-store" });
-                        if (!response.ok) return false;
-                        const state = await response.json();
-                        return !state.awaiting || (state.expired && panel.matches(".transfer-payment"));
-                    }));
-                    if (changed.some(Boolean)) {
+                    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+                    if (!response.ok) throw new Error('Payment status unavailable');
+                    const waiting = new Set(await response.json());
+                    const elapsed = (performance.now() - started) / 1000;
+                    if (paymentStatuses.some(panel => !waiting.has(panel.dataset.paymentStatus) ||
+                        (panel.matches(".transfer-payment") && elapsed >= Number(panel.dataset.seconds)))) {
                         window.location.reload();
                         return;
                     }

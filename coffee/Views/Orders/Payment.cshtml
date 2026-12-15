@@ -1,4 +1,5 @@
 @model Order
+@inject CafeDuaHau.Services.BankTransfer BankTransfer
 @{
     ViewData["Title"] = "Thanh toán chuyển khoản";
     var page = (int)ViewData["OrderPage"]!;
@@ -7,8 +8,8 @@
     var bank = parts.ElementAtOrDefault(0);
     var account = Model.BankTransferAccountNumber ?? parts.ElementAtOrDefault(1);
     var holder = parts.ElementAtOrDefault(2);
-    var hasQr = Model.BankTransferDemo || CafeDuaHau.Services.BankQrReader.PaymentPayload(Model) != null;
-    var qr = Url.Action(Model.BankTransferDemo ? "DemoQr" : "TransferQr", new { id = Model.Id });
+    var hasQr = CafeDuaHau.Services.BankQrReader.PaymentPayload(Model) != null;
+    var qr = Url.Action("TransferQr", new { id = Model.Id });
     var remaining = Math.Max(0, (int)Math.Ceiling((Model.DeadlineUtc - DateTime.UtcNow).TotalSeconds));
     var code = Model.Id[^6..].ToUpperInvariant();
 }
@@ -21,9 +22,13 @@
         <span>Vui lòng chuyển khoản trong vòng</span>
         <time role="timer">@TimeSpan.FromSeconds(remaining).ToString(@"mm\:ss")</time>
     </div>
-    @if (Model.BankTransferDemo)
+    @if (Model.ManualTransfer)
     {
-        <p class="pay-demo">ⓘ Chế độ thử nghiệm · Tài khoản ảo, vui lòng không chuyển tiền thật.</p>
+        <p class="pay-demo" role="alert">Mã QR chuyển tiền thật. Vui lòng kiểm tra tên người nhận trong ứng dụng ngân hàng. Quán sẽ xác nhận sau khi kiểm tra sao kê.</p>
+    }
+    else if (BankTransfer.Demo)
+    {
+        <p class="pay-demo">Bản Demo · Mã QR này dùng tài khoản thật. Nếu chỉ kiểm tra mã, hãy dừng trước khi xác nhận trong ứng dụng ngân hàng.</p>
     }
     <div class="pay-columns">
         @if (hasQr)
@@ -34,7 +39,7 @@
                 <a class="pay-btn" href="@qr" download="QR-@(code).png">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Tải mã QR về máy
                 </a>
-                <p>@(Model.BankTransferDemo ? "Mã QR chỉ dùng để thử giao diện." : "Mở ứng dụng ngân hàng để quét mã.")</p>
+                <p>Mở ứng dụng ngân hàng để quét mã.</p>
             </section>
         }
         <section class="pay-panel pay-info">
@@ -61,7 +66,7 @@
             <p>ⓘ Giữ nguyên số tiền và nội dung chuyển khoản để hệ thống đối chiếu đúng đơn.</p>
         </section>
     </div>
-    <footer><span role="status" class="pay-check">@(Model.BankTransferDemo ? "Đang chờ thanh toán thử" : "Đang tự động kiểm tra thanh toán")</span>
+    <footer><span role="status" class="pay-check">@(Model.ManualTransfer ? "Chờ quán xác nhận" : "Đang chờ thông báo từ SePay")</span>
         <span>Nếu đã chuyển tiền, vui lòng không chuyển lần nữa.</span>
     </footer>
 </section>

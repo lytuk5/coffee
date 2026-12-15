@@ -97,9 +97,12 @@ if ($Guest) {
     $retry = Submit-Checkout $requote
     if ($retry.Content -notmatch $id -or (Invoke-TestSql $checkStock) -ne '4') { throw 'Guest checkout retry was not idempotent' }
 
+    $batchPath = "/Orders/PaymentStatuses?ids=$id&ids=$([guid]::NewGuid().ToString('N'))"
+    if ((Get-Page $batchPath).Content -ne ('["' + $id + '"]')) { throw 'Incorrect waiting order list' }
     $ownerSession = $client
     try {
         $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+        if ((Get-Page $batchPath).Content -ne '[]') { throw 'Guest payment status exposed to another session' }
         $otherHistory = Get-Page '/Orders'
         if ($otherHistory.Content -match $id) { throw 'Guest order was visible in a different session' }
         $null = Submit '/Orders/Cancel' (Get-Page '/Cart').Content @{ id = $id; page = 1 }
@@ -153,6 +156,22 @@ try {
     $null = Invoke-TestSql "IF NOT EXISTS (SELECT 1 FROM MenuSizes WHERE $variant) INSERT INTO MenuSizes (MenuItemId, Label, Price) VALUES (N'$item', N'$size', 345678);"
 }
 
+if (!$Webhook -and !$Guest -and !$env:BankTransfer__WebhookApiKey) {
+    $placed = Submit-Checkout (Get-Page '/Cart/Checkout')
+    $manualId = Read-Field $placed.Content 'id'
+    if ($manualId -notmatch '^[0-9a-f]{32}$' -or $placed.Content -notmatch '/Orders/TransferQr') { throw 'Missing real QR' }
+    $null = Invoke-TestSql "UPDATE Orders SET CreatedAtUtc=DATEADD(minute,-21,SYSUTCDATETIME()) WHERE Id='$manualId' AND ManualTransfer=1"
+    $null = Invoke-TestSql "INSERT INTO AdminAccounts(UserName,PasswordHash) SELECT 'admin',PasswordHash FROM CustomerAccounts WHERE UserName='$username' AND NOT EXISTS (SELECT 1 FROM AdminAccounts)"
+    $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+    $null = Submit '/Account/Login' (Get-Page '/Account/Login').Content @{ UserName='admin'; Password=$pwd }
+    $adminHtml = (Get-Page '/AdminOrders').Content
+    if ($adminHtml -notmatch 'ConfirmManualTransfer') { throw 'Missing manual action' }
+    foreach ($attempt in 1..2) {
+        $null = Submit '/AdminOrders/ConfirmManualTransfer' $adminHtml @{ id=$manualId }
+    }
+    if ((Invoke-TestSql "SELECT COUNT(*) FROM Orders WHERE Id='$manualId' AND ManualTransfer=1 AND Status=0 AND TransferConfirmedAtUtc IS NOT NULL AND BankTransferTransactionId IS NULL") -ne '1') { throw 'Manual confirmation failed' }
+    'PASS bank QR and manual admin confirmation after QR expiry'
+}
 if ($Webhook) {
     if (!$env:BankTransfer__WebhookApiKey -or !$env:BankTransfer__AccountNumber) {
         throw 'Set the demo webhook key and account number in this terminal'
@@ -160,6 +179,10 @@ if ($Webhook) {
     $correctHeaders = @{ Authorization = "Apikey $env:BankTransfer__WebhookApiKey" }
 
     function Send-Transfer($transfer, $headers = $correctHeaders) {
+        if (!$transfer.transactionDate) {
+            $transfer = $transfer.Clone()
+            $transfer.transactionDate = [DateTime]::UtcNow.AddHours(7).ToString('yyyy-MM-dd HH:mm:ss')
+        }
         $body = $transfer | ConvertTo-Json -Compress
         Invoke-WebRequest "$base/webhooks/sepay" -Method POST -Headers $headers -ContentType 'application/json' -Body $body -SkipHttpErrorCheck
     }
@@ -173,19 +196,31 @@ if ($Webhook) {
         content = "DH-$pendingId"
         transferAmount = $total
         transferType = 'in'
+        gateway = $env:BankTransfer__BankCode
         accountNumber = $env:BankTransfer__AccountNumber
     }
     if ((Send-Transfer $payment @{}).StatusCode -ne 401) { throw 'Unauthenticated webhook was not rejected' }
     $wrongAmount = $payment.Clone()
+    $wrongAmount.id = [Random]::Shared.NextInt64(1,[long]::MaxValue)
     $wrongAmount.transferAmount--
     $null = Send-Transfer $wrongAmount
     $wrongAccount = $payment.Clone()
+    $wrongAccount.id = [Random]::Shared.NextInt64(1,[long]::MaxValue)
     $wrongAccount.accountNumber += '1'
     $null = Send-Transfer $wrongAccount
+    $wrongBank = $payment.Clone()
+    $wrongBank.id = [Random]::Shared.NextInt64(1,[long]::MaxValue)
+    $wrongBank.gateway = 'Unknown'
+    $null = Send-Transfer $wrongBank
+    $wrongBank.gateway = $payment.gateway
+    $null = Send-Transfer $wrongBank
     $confirmation = "SELECT IIF(TransferConfirmedAtUtc IS NULL, 'pending', 'confirmed') FROM Orders WHERE Id='$pendingId'"
     if ((Invoke-TestSql $confirmation) -ne 'pending') { throw 'Wrong amount or account confirmed the order' }
 
+    $null = Invoke-TestSql "UPDATE Orders SET CreatedAtUtc=DATEADD(minute,-16,SYSUTCDATETIME()) WHERE Id='$pendingId'"
+    $payment.transactionDate = [DateTime]::UtcNow.AddHours(7).AddMinutes(-2).ToString('yyyy-MM-dd HH:mm:ss')
     $response = Send-Transfer $payment
+    $payment.Remove('transactionDate')
     if ($response.StatusCode -ne 200 -or !(ConvertFrom-Json $response.Content).success) {
         throw 'Valid bank transfer notification was rejected'
     }

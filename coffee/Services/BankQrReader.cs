@@ -8,7 +8,7 @@ public static class BankQrReader
 {
     public const int MaxBytes = 2 * 1024 * 1024;
     public sealed record Recipient(string BankName, string AccountNumber);
-    public sealed record Scan(byte[] Image, Recipient? Account);
+    public sealed record Scan(byte[] Image, Recipient? Account, string? AliasBank);
 
     public static async Task<Scan?> ReadAsync(IFormFile file, CancellationToken token)
     {
@@ -29,7 +29,10 @@ public static class BankQrReader
         };
         var codes = reader.DecodeMultiple(new RGBLuminanceSource(bitmap.Bytes, info.Width, info.Height,
             RGBLuminanceSource.BitmapFormat.BGRA32));
-        return new Scan(bytes, codes is { Length: 1 } ? Parse(codes[0].Text) : null);
+        var parsed = codes is { Length: 1 } ? ParseRecipient(codes[0].Text) : null;
+        if (parsed != null && !parsed.AccountNumber.All(char.IsAsciiDigit))
+            return new Scan(bytes, null, parsed.BankName);
+        return new Scan(bytes, parsed, null);
     }
 
     // VietQR NAPAS account transfer. Discard the source amount and transfer message.
@@ -61,7 +64,7 @@ public static class BankQrReader
         return crc.ToString("X4");
     }
 
-    public static Recipient? Parse(string text)
+    private static Recipient? ParseRecipient(string text)
     {
         if (text.Length < 12 || text[^8..^4] != "6304") return null;
         if (!text.EndsWith(Checksum(text[..^4]), StringComparison.OrdinalIgnoreCase)) return null;
@@ -73,7 +76,7 @@ public static class BankQrReader
         var account = Fields(merchant.GetValueOrDefault("01", ""));
         var bank = QrBanks.All.SingleOrDefault(b => b.Bin == account.GetValueOrDefault("00"));
         var number = account.GetValueOrDefault("01", "");
-        return bank != null && number.Length is >= 3 and <= 19 && number.All(char.IsAsciiDigit)
+        return bank != null && number.Length is >= 3 and <= 19 && number.All(char.IsAsciiLetterOrDigit)
             ? new Recipient(bank.Name, number) : null;
     }
 

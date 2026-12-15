@@ -146,3 +146,30 @@ body { background:linear-gradient(180deg,#fff3e9 0,#fcfaf6 245px,#f7f9f7 580px) 
     .od-footer { justify-content:center; }
     .od-footer nav a { min-width:30px; padding-inline:6px; }
 }
+
+.menu-board .od-table td { padding-block:5px; }
+.menu-board .od-table .od-dish b { max-width:165px; }
+.menu-board .menu-group { max-width:115px; overflow-wrap:anywhere; }
+.menu-board .od-actions .od-button { padding-inline:6px; }
+.menu-board .od-actions a:first-child { border-color:#8bb6a7; }
+.menu-board .od-footer nav span { padding:4px 9px; background:white; border:1px solid var(--line); border-radius:6px; opacity:.55; }
+.menu-board .menu-toggle { display:inline-flex; align-items:center; gap:7px; color:inherit; font-size:12px; vertical-align:middle; }
+.menu-toggle i { display:block; width:33px; border-radius:16px; padding:2px; background:#9ba6af; }
+.menu-toggle i::before { content:""; display:block; width:14px; height:14px; border-radius:50%; background:white; transition:transform .15s; }
+.menu-toggle[aria-checked=true] i { background:var(--green); }
+.menu-toggle[aria-checked=true] i::before { transform:translateX(15px); }
+@media(min-width:1011px) {
+    .menu-board .od-filter select[name=category] { flex-basis:28%; }
+    .menu-board .od-actions { width:1%; }
+    .menu-board .menu-prices { max-width:180px; }
+}
+@media(max-width:1010px) {
+    .menu-board .od-table tr { grid-template-columns:minmax(0,1fr) auto; gap:5px; }
+    .menu-board .od-table .od-dish { grid-area:1/1; }
+    .menu-board .od-table .od-dish b { white-space:normal; overflow-wrap:anywhere; }
+    .menu-board .menu-group { grid-area:2/1; max-width:none; color:var(--muted); }
+    .menu-board .menu-prices { grid-area:3/1/4/3; }
+    .menu-board .menu-promo { grid-area:2/2; text-align:right; }
+    .menu-board .od-actions>div { justify-content:flex-start; flex-wrap:wrap; }
+    .menu-board .od-actions .od-button { min-height:34px; }
+}.od-dish .dish-icon { display:grid; place-items:center; width:30px; height:30px; flex:none; border-radius:6px; background:#f8f1e7; font-size:18px; }

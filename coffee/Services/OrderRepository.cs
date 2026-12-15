@@ -28,6 +28,9 @@ public partial class OrderRepository(CafeDbContext database)
             : database.Orders.Where(order => false);
     }
 
+    public List<string> WaitingIds(OrderOwner owner, string[] ids) =>
+        AwaitingTransfer(ForOwner(owner)).Where(o => ids.Contains(o.Id)).Select(o => o.Id).ToList();
+
     public long GetRevenue(DateTime start, DateTime end)
     {
         var utcStart = start > DateTime.MinValue.AddHours(7) ? start.AddHours(-7) : DateTime.MinValue;
@@ -185,27 +188,26 @@ public partial class OrderRepository(CafeDbContext database)
         orders.Where(o => o.Status == OrderStatus.Pending && o.PaymentMethod == "transfer" &&
             o.TransferConfirmedAtUtc == null);
 
+    public bool ConfirmManualTransfer(string id, string actor)
+    {
+        using var tx = database.Database.BeginTransaction();
+        var updated = AwaitingTransfer(database.Orders)
+            .Where(o => o.Id == id && o.ManualTransfer && !o.BankTransferDemo && o.TotalAmount > 0)
+            .ExecuteUpdate(update => update.SetProperty(o => o.TransferConfirmedAtUtc, DateTime.UtcNow));
+        if (updated != 1) return false;
+        Log(id, actor, "Đã đối chiếu giao dịch trên tài khoản ngân hàng và xác nhận nhận đủ tiền");
+        tx.Commit();
+        return true;
+    }
+
     private IQueryable<Order> Expired() => AwaitingTransfer(database.Orders)
-        .Where(o => (o.CreatedAtUtc ?? o.CreatedAt.AddHours(-7)) <= DateTime.UtcNow.AddMinutes(-Order.PaymentMinutes));
+        .Where(o => !o.ManualTransfer)
+        .Where(o => (o.CreatedAtUtc ?? o.CreatedAt.AddHours(-7)) <= DateTime.UtcNow.AddMinutes(-Order.PaymentMinutes - 5));
 
     public List<string> ExpiredIds() => Expired().Select(o => o.Id).ToList();
 
     public OrderStatusUpdateResult Expire(string id) =>
         Change(Expired(), id, OrderStatus.Cancelled, "Hệ thống", "Đã hủy do quá hạn chuyển khoản");
-
-    public bool ConfirmTransfer(string id) => Confirm(database.Orders, id, "Quản trị viên");
-
-    private bool Confirm(IQueryable<Order> orders, string id, string actor)
-    {
-        using var transaction = database.Database.BeginTransaction();
-        var updated = AwaitingTransfer(orders).Where(o => o.Id == id &&
-                (o.CreatedAtUtc ?? o.CreatedAt.AddHours(-7)) > DateTime.UtcNow.AddMinutes(-Order.PaymentMinutes))
-            .ExecuteUpdate(update => update.SetProperty(o => o.TransferConfirmedAtUtc, o => DateTime.UtcNow));
-        if (updated == 0) return false;
-        Log(id, actor, "Xác nhận đã nhận tiền");
-        transaction.Commit();
-        return true;
-    }
 
     public OrderStatusUpdateResult SetStatus(string id, OrderStatus status, bool transferConfirmed)
     {

@@ -26,15 +26,13 @@ public partial class AdminOrdersController(OrderRepository orders, CafeDbContext
     }
 
     [HttpPost]
-    public IActionResult ConfirmTransfer(string id, string? q, OrderStatus? stage, string? payment,
-        int page = 1, bool waitingTransfer = false)
+    public IActionResult ConfirmManualTransfer(string id, string? q, OrderStatus? stage, string? payment, int page = 1)
     {
-        if (ModelState.IsValid && orders.ConfirmTransfer(id))
-            TempData["Success"] = "Đã xác nhận nhận tiền chuyển khoản.";
+        if (ModelState.IsValid && orders.ConfirmManualTransfer(id, User.Identity?.Name ?? "Admin"))
+            TempData["Success"] = "Đã xác nhận nhận đủ tiền chuyển khoản.";
         else
-            TempData["Error"] = "Đơn này không còn chờ xác nhận chuyển khoản.";
-
-        return RedirectToAction(nameof(Index), new { q, stage, payment, page, waitingTransfer });
+            TempData["Error"] = "Đơn không còn chờ xác nhận thủ công. Hãy kiểm tra trạng thái đơn.";
+        return RedirectToAction(nameof(Index), new { q, stage, payment, page });
     }
 
     [HttpPost]

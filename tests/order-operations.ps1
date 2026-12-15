@@ -52,7 +52,7 @@ $null = Send-Transfer $wrongAmount
 Assert-Value (Invoke-TestSql "SELECT COUNT(*) FROM TransferReviews WHERE OrderId='$expired' AND ResolvedUtc IS NULL") 1 'Amount mismatch'
 $client = $admin
 Set-TestStatus $expired Preparing 0
-$null = Invoke-TestSql "UPDATE Orders SET CreatedAtUtc=DATEADD(minute,-16,SYSUTCDATETIME()) WHERE Id='$expired'"
+$null = Invoke-TestSql "UPDATE Orders SET CreatedAtUtc=DATEADD(minute,-21,SYSUTCDATETIME()) WHERE Id='$expired'"
 foreach ($second in 1..25) {
     if ((Invoke-TestSql "SELECT Status FROM Orders WHERE Id='$expired'") -eq '1') { break }
     Start-Sleep -Seconds 1

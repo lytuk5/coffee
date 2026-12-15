@@ -8,14 +8,18 @@
         <input type="hidden" name="page" value="@Model.Dashboard.Page" />
         <input type="hidden" name="transferConfirmed" value="@(order.TransferConfirmedAtUtc.HasValue ? "true" : "false")" />
         <input type="hidden" name="q" value="@Model.Dashboard.Query" />
-        @if (order.AwaitsTransfer && order.DeadlineUtc <= DateTime.UtcNow)
+        @if (order.AwaitsTransfer && order.ManualTransfer)
+        {
+            <button type="submit" class="od-button od-next" asp-action="ConfirmManualTransfer" asp-route-id="@order.Id"
+                    data-confirm="Bạn đã kiểm tra sao kê, đúng nội dung @order.BankTransferReference và nhận đủ @Money.Format(order.TotalAmount)?">Xác nhận đã nhận tiền</button>
+        }
+        else if (order.AwaitsTransfer && order.DeadlineUtc <= DateTime.UtcNow)
         {
             <span>Hết hạn thanh toán</span>
         }
         else if (order.AwaitsTransfer)
         {
-            <button class="od-button od-next" type="submit" asp-action="ConfirmTransfer" asp-route-id="@order.Id"
-                    data-confirm="Bạn đã đối chiếu và nhận đủ tiền chuyển khoản?">Nhận tiền</button>
+            <span>@(order.BankTransferDemo ? "Đơn thử nghiệm" : "Chờ đối soát SePay")</span>
         }
         else if (order.Status == OrderStatus.Pending)
         {

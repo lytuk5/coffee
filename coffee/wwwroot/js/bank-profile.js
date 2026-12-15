@@ -34,12 +34,15 @@
                 method: 'POST', body: new FormData(form), signal: controller.signal
             });
             if (!response.ok) throw new Error();
-            const { account } = await response.json();
+            const { account, aliasBank } = await response.json();
             if (controller.signal.aborted) return;
             if (account) {
                 bank.value = account.bankName;
                 number.value = account.accountNumber;
                 message.textContent = 'Đã đọc mã QR. Kiểm tra lại ngân hàng, số tài khoản và nhập tên chủ tài khoản trước khi lưu.';
+            } else if (aliasBank) {
+                bank.value = aliasBank;
+                message.textContent = 'Mã QR chứa mã nhận tiền có chữ. Hãy nhập số tài khoản ngân hàng bằng số, kể cả số 0 ở đầu. Mã QR của đơn sẽ dùng số bạn nhập.';
             } else {
                 message.textContent = 'Không đọc được mã QR chuyển khoản. Chọn ảnh rõ hơn hoặc nhập thông tin bên dưới để tạo QR từ tài khoản.';
             }

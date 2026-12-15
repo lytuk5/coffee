@@ -12,13 +12,20 @@ public sealed class BankTransfer
     public bool Demo { get; init; }
     public string WebhookApiKey { get; init; } = "";
 
-    public bool IsAvailable => !string.IsNullOrWhiteSpace(BankName) &&
+    public bool HasWebhook => !string.IsNullOrWhiteSpace(WebhookApiKey);
+
+    public bool CanDisplayPayment(IHostEnvironment environment) =>
+        !Demo || environment.IsDevelopment();
+
+    public bool IsAvailable => QrBanks.Matches(BankCode, BankCode) &&
+        AccountNumber.Length is >= 3 and <= 19 && AccountNumber.All(char.IsAsciiDigit) &&
+        !string.IsNullOrWhiteSpace(BankName) &&
         !string.IsNullOrWhiteSpace(AccountNumber) && !string.IsNullOrWhiteSpace(AccountName);
 
     public BankTransfer ForCheckout(CafeDbContext database, IHostEnvironment environment)
     {
-        if (Demo)
-            return environment.IsDevelopment() ? DemoRecipient : new BankTransfer();
+        if (!CanDisplayPayment(environment)) return new BankTransfer();
+
 
         var saved = database.PaymentSettings.AsNoTracking()
             .Where(settings => settings.Id == 1 && settings.BankCode != "")
@@ -29,14 +36,9 @@ public sealed class BankTransfer
                 AccountNumber = settings.AccountNumber,
                 AccountName = settings.AccountName
             }).SingleOrDefault();
-        return saved ?? (IsAvailable || !environment.IsDevelopment() ? this : DemoRecipient);
+        return saved ?? new BankTransfer
+        {
+            BankName = BankName, BankCode = BankCode, AccountNumber = AccountNumber, AccountName = AccountName
+        };
     }
-
-    private static readonly BankTransfer DemoRecipient = new()
-    {
-        BankName = "Ngân hàng mô phỏng",
-        AccountNumber = "00000000",
-        AccountName = "DUA HAU COFFEE DEMO",
-        Demo = true
-    };
 }

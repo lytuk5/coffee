@@ -8,7 +8,7 @@ using QRCoder;
 namespace CafeDuaHau.Controllers;
 
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public class OrdersController(OrderRepository orders, CafeDbContext database, CartService cart, IWebHostEnvironment environment) : Controller
+public class OrdersController(OrderRepository orders, CafeDbContext database, CartService cart, BankTransfer bankTransfer, IWebHostEnvironment environment) : Controller
 {
     public IActionResult Index(int page = 1)
     {
@@ -38,11 +38,19 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
     {
         var order = orders.Find(id, OrderOwner.From(HttpContext));
         if (order == null || order.PaymentMethod != "transfer") return NotFound();
-        if (!order.AwaitsTransfer || order.DeadlineUtc <= DateTime.UtcNow)
+        if (!bankTransfer.CanDisplayPayment(environment) || order.BankTransferDemo || !order.AwaitsTransfer || order.DeadlineUtc <= DateTime.UtcNow)
             return RedirectToAction(nameof(Index), null, new { page }, $"order-{id}");
         ViewData["PaymentOrder"] = order;
         ViewData["OrderPage"] = Math.Max(1, page);
         return View(order);
+    }
+
+    [HttpGet]
+    public IActionResult PaymentStatuses([FromQuery] string[] ids)
+    {
+        if (ids.Length is < 1 or > OrderRepository.HistoryPageSize ||
+            ids.Any(id => !Guid.TryParseExact(id, "N", out _))) return BadRequest();
+        return Json(orders.WaitingIds(OrderOwner.From(HttpContext), ids));
     }
 
     [HttpGet]
@@ -56,20 +64,9 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
     public IActionResult TransferQr(string id)
     {
         var order = orders.Find(id, OrderOwner.From(HttpContext));
-        if (order is not { BankTransferDemo: false, AwaitsTransfer: true } || order.DeadlineUtc <= DateTime.UtcNow
+        if (!bankTransfer.CanDisplayPayment(environment) || order is not { BankTransferDemo: false, AwaitsTransfer: true } || order.DeadlineUtc <= DateTime.UtcNow
             || BankQrReader.PaymentPayload(order) is not string payload) return NotFound();
         return File(PngByteQRCodeHelper.GetQRCode(payload, QRCodeGenerator.ECCLevel.M, 6), "image/png");
-    }
-
-    [HttpGet]
-    public IActionResult DemoQr(string id)
-    {
-        var order = orders.Find(id, OrderOwner.From(HttpContext));
-        if (order is not { BankTransferDemo: true, AwaitsTransfer: true } || order.DeadlineUtc <= DateTime.UtcNow)
-            return NotFound();
-
-        var content = $"DUA HAU COFFEE DEMO | TK {order.BankTransferAccountNumber} | {order.TotalAmount} VND | {order.BankTransferReference}";
-        return File(PngByteQRCodeHelper.GetQRCode(content, QRCodeGenerator.ECCLevel.M, 6), "image/png");
     }
 
     [HttpPost]

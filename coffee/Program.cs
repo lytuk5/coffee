@@ -43,7 +43,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         {
             if (context.Principal?.IsInRole("Admin") == true)
                 context.ShouldRenew = context.Request.RouteValues["controller"] != null &&
-                    context.Request.RouteValues["action"]?.ToString() != "PaymentStatus";
+                    context.Request.RouteValues["action"]?.ToString() is not ("PaymentStatus" or "PaymentStatuses");
             return Task.CompletedTask;
         };
         options.Events.OnValidatePrincipal = async context =>

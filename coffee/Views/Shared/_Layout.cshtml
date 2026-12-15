@@ -6,7 +6,7 @@
     var isAdmin = User.IsInRole("Admin");
     var signedIn = User.Identity?.IsAuthenticated == true;
     var cartCount = Cart.Count;
-    var orderDashboard = controller == "AdminOrders" && ViewContext.RouteData.Values["action"]?.ToString() == "Index";
+    var adminDashboard = (controller == "AdminOrders" || controller == "Admin") && ViewContext.RouteData.Values["action"]?.ToString() == "Index";
     var menuIndex = (controller == "Menu" || controller == "Admin") && ViewContext.RouteData.Values["action"]?.ToString() == "Index";
 }
 <!DOCTYPE html>
@@ -31,7 +31,7 @@
         <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" />
     }
     <link rel="stylesheet" href="~/css/experience.css" asp-append-version="true" />
-    @if (orderDashboard)
+    @if (adminDashboard)
     {
         <link rel="stylesheet" href="~/css/order-dashboard.css" asp-append-version="true" />
     }
@@ -85,14 +85,14 @@
                 @if (isAdmin)
                 {
                     <a class="nav-btn @(controller == "Menu" ? "nav-active" : "")"
-                       aria-current="@(controller == "Menu" ? "location" : null)" asp-controller="Menu" asp-action="Index">@if (orderDashboard) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q6 3 2 5v14q4-2 10 1 6-3 10-1V5q-4-2-10 1v14"/></svg> }Xem thực đơn</a>
+                       aria-current="@(controller == "Menu" ? "location" : null)" asp-controller="Menu" asp-action="Index">@if (adminDashboard) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q6 3 2 5v14q4-2 10 1 6-3 10-1V5q-4-2-10 1v14"/></svg> }Xem thực đơn</a>
                     <a class="nav-btn @(controller == "Admin" ? "nav-active" : "")"
-                       aria-current="@(controller == "Admin" ? "location" : null)" asp-controller="Admin" asp-action="Index">@if (orderDashboard) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4zM8 8h8M8 12h8M8 16h5"/></svg> }Quản lý thực đơn</a>
+                       aria-current="@(controller == "Admin" ? "location" : null)" asp-controller="Admin" asp-action="Index">@if (adminDashboard) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4zM8 8h8M8 12h8M8 16h5"/></svg> }Quản lý thực đơn</a>
                     <a class="nav-btn @(controller == "PaymentSettings" ? "nav-active" : "")"
                        aria-current="@(controller == "PaymentSettings" ? "location" : null)"
-                       asp-controller="PaymentSettings" asp-action="Index">@if (orderDashboard) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-4-4m5 14H4l4 4"/></svg> }Chuyển khoản</a>
+                       asp-controller="PaymentSettings" asp-action="Index">@if (adminDashboard) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-4-4m5 14H4l4 4"/></svg> }Chuyển khoản</a>
                     <a class="nav-btn @(controller == "AdminOrders" ? "nav-active" : "")"
-                       aria-current="@(controller == "AdminOrders" ? "location" : null)" asp-controller="AdminOrders" asp-action="Index">@if (orderDashboard) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v16h14V5h-4M9 3h6v4H9zM9 12h6M9 16h5"/></svg> }Đơn hàng</a>
+                       aria-current="@(controller == "AdminOrders" ? "location" : null)" asp-controller="AdminOrders" asp-action="Index">@if (adminDashboard) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v16h14V5h-4M9 3h6v4H9zM9 12h6M9 16h5"/></svg> }Đơn hàng</a>
                 }
                 else
                 {

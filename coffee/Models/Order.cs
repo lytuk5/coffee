@@ -57,6 +57,7 @@ public class Order
     public string? BankTransferRecipient { get; set; }
     public string? BankTransferAccountNumber { get; set; }
     public string? BankTransferBankCode { get; set; }
+    public bool ManualTransfer { get; set; }
     public bool BankTransferDemo { get; set; }
     public string BankTransferReference => BankTransferBankCode is null ? $"DH-{Id}" : $"DH{Id}";
     public long? BankTransferTransactionId { get; set; }

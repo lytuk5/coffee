@@ -32,7 +32,7 @@ Bạn cũng có thể chạy từ thư mục chứa solution.
 dotnet run --project .\coffee\do_an_1.csproj --launch-profile "Dua Hau Coffee"
 ```
 
-Để thử thanh toán chuyển khoản bằng tài khoản giả trong Visual Studio, chọn profile **Dua Hau Coffee Demo** rồi nhấn F5. Website mở tại http://localhost:5503 và dùng cơ sở dữ liệu riêng CafeDuaHauTest_WebDemo.
+Để thử giao diện thanh toán trong Visual Studio với tài khoản thử do bạn cấu hình, chọn profile **Dua Hau Coffee Demo** rồi nhấn F5. Website mở tại http://localhost:5503 và dùng cơ sở dữ liệu riêng CafeDuaHauTest_WebDemo.
 
 ### Tạo tài khoản chủ quán lần đầu
 
@@ -88,11 +88,13 @@ Khi đưa dự án lên GitHub, giữ tệp SQL và migrations trong mã nguồn
 
 ### Bật thanh toán chuyển khoản
 
-Khi chạy phát triển với cơ sở dữ liệu chưa có cấu hình nhận tiền, khách có thể chọn **Chuyển khoản (QR)** bằng tài khoản mô phỏng. Profile **Dua Hau Coffee Demo** luôn dùng tài khoản mô phỏng và cơ sở dữ liệu riêng. Sau khi đặt đơn, khách được chuyển đến trang thanh toán. Khách có thể mở lại trang từ **Đơn của tôi** trong thời hạn 15 phút. Khách không thể tự xác nhận đã nhận tiền. Mã QR demo chỉ chứa thông tin thử. Hãy dùng cơ sở dữ liệu demo cho các lượt thử.
+Profile **Dua Hau Coffee Demo** dùng cơ sở dữ liệu riêng. Mã QR dùng tài khoản đã cấu hình và có thể chuyển tiền thật, kể cả khi chưa liên kết SePay. Khi bản chính trên LocalDB chưa có tài khoản, trang Chuyển khoản gợi ý thông tin từ Demo. Admin cần kiểm tra và lưu bản nháp. Thay đổi sau đó trên Demo không ghi đè bản chính. Khi chưa cấu hình nhận tiền trên bản chính, thanh toán chuyển khoản bị tắt. Sau khi đặt đơn, khách được chuyển đến trang thanh toán. Khách có thể mở lại trang từ **Đơn của tôi** trong thời hạn 15 phút. Khách không thể tự xác nhận đã nhận tiền. Khi thử nghiệm, dùng tài khoản giả và không xác nhận chuyển tiền trong ứng dụng ngân hàng.
 
 Để nhận tiền thật, mở **Chuyển khoản** trên bản chính. Tải một ảnh VietQR chuyển khoản đến tài khoản (PNG, JPG hoặc WebP tối đa 2 MB). Hệ thống đọc ngân hàng và số tài khoản từ mã QR. Kiểm tra lại, nhập tên chủ tài khoản và lưu. Với ảnh chỉ có chữ hoặc không đọc được mã, chọn ngân hàng và nhập thông tin thủ công. Nếu đã lưu ảnh, cần tải ảnh mới khi đổi tài khoản. Máy chủ tra mã ngân hàng theo Services/QrBanks.cs. Mỗi đơn mới dùng số tiền sau ưu đãi và mã đơn riêng để tạo VietQR trực tiếp trên máy chủ của quán. Đổi tài khoản không ảnh hưởng đến các đơn đã tạo.
 
-Khi admin chưa lưu tài khoản, website cũng có thể đọc các biến môi trường `BankTransfer__BankName`, `BankTransfer__AccountNumber`, `BankTransfer__AccountName` và `BankTransfer__BankCode` (mã ngân hàng để tạo QR). Chủ quán dùng bộ lọc đơn chờ chuyển khoản để đối chiếu giao dịch và xác nhận đã nhận tiền. Đơn chuyển khoản chưa xác nhận hết hạn sau 15 phút. Khi ứng dụng chạy, dịch vụ kiểm tra mỗi 15 giây và hủy đơn hết hạn, hoàn kho và trả điểm. Khi nâng cấp, đối chiếu các đơn đang chờ trước khi khởi động vì quy tắc này áp dụng cả cho đơn cũ.
+Khi admin chưa lưu tài khoản, website cũng có thể đọc các biến môi trường `BankTransfer__BankName`, `BankTransfer__AccountNumber`, `BankTransfer__AccountName` và `BankTransfer__BankCode` (mã ngân hàng để tạo QR). QR hết hạn sau 15 phút. Khi chưa có khóa webhook, admin kiểm tra sao kê và chọn **Xác nhận đã nhận tiền** trong **Đơn hàng**. Đơn thủ công giữ kho và điểm đến khi được xử lý. Nếu chưa nhận tiền sau khi đối chiếu, admin hủy đơn để hoàn kho và điểm. Bật SePay sau đó không làm mất tùy chọn xác nhận của đơn thủ công cũ.
+
+Với đơn đối soát tự động qua SePay, hệ thống giữ kho và điểm thêm 5 phút để chờ thông báo đến trễ. Thời điểm giao dịch lấy từ `transactionDate` theo giờ Việt Nam. Giao dịch quá hạn được chuyển sang xử lý hoàn tiền. Khi ứng dụng chạy, dịch vụ kiểm tra mỗi 15 giây và hủy đơn hết hạn, hoàn kho và trả điểm. Khi nâng cấp, đối chiếu các đơn đang chờ trước khi khởi động vì quy tắc này áp dụng cả cho đơn cũ.
 
 Quán lần lượt xác nhận pha chế, giao hàng và giao thành công. Đơn chuyển khoản phải được xác nhận nhận tiền trước khi pha chế. Trong **Đơn hàng**, mở **Nhật ký đơn hàng** để xem thay đổi từ khi nâng cấp. Mở **Đối soát & hoàn tiền** để kiểm tra giao dịch lệch và các đơn đã hủy nhưng đã nhận tiền. Quán hoàn tiền qua ngân hàng rồi nhập mã giao dịch để ghi nhận. Việc ghi chú đối soát không xác nhận thanh toán.
 
@@ -130,7 +132,9 @@ Cần PowerShell 7, `sqlcmd` và SQL Server LocalDB. Từ thư mục repo, khở
 $env:ConnectionStrings__CafeDatabase = 'Server=(localdb)\MSSQLLocalDB;Database=CafeDuaHauTest_Checkout;Integrated Security=True;TrustServerCertificate=True'
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
 $env:BankTransfer__Demo = 'false'
-$env:BankTransfer__BankName = 'Test Bank'
+$env:BankTransfer__BankName = 'Vietcombank'
+$env:BankTransfer__BankCode = 'VCB'
+$env:BankTransfer__WebhookApiKey = [guid]::NewGuid().ToString('N')
 $env:BankTransfer__AccountNumber = '00000000'
 $env:BankTransfer__AccountName = 'Test Account'
 dotnet run --project ./coffee/do_an_1.csproj --no-launch-profile --urls http://127.0.0.1:5579
@@ -138,4 +142,4 @@ dotnet run --project ./coffee/do_an_1.csproj --no-launch-profile --urls http://1
 
 Mở terminal khác và chạy `./tests/checkout-regression.ps1 -Database CafeDuaHauTest_Checkout`. Thêm `-Guest` để kiểm thử đặt hàng không đăng nhập và kiểm tra trình duyệt khác không thể xem hoặc hủy đơn. Kịch bản tạo tài khoản, đặt đơn và sửa dữ liệu món mẫu trong cơ sở dữ liệu thử.
 
-Để mô phỏng tự xác nhận chuyển khoản, dùng bộ dữ liệu giả ở trên. Trước khi chạy ứng dụng, đặt thêm `BankTransfer__WebhookApiKey` bằng một khóa ngẫu nhiên dành riêng cho phiên thử. Trong terminal kiểm thử, đặt `BankTransfer__WebhookApiKey` và `BankTransfer__AccountNumber` cùng giá trị như ở terminal chạy ứng dụng. Chạy lệnh kiểm thử với tham số `-Webhook` (có thể kết hợp -Guest). Kịch bản gửi giao dịch JSON thử vào localhost và kiểm tra kết quả trong LocalDB.
+Để mô phỏng tự xác nhận chuyển khoản, dùng bộ dữ liệu giả ở trên. Trước khi chạy ứng dụng, đặt thêm `BankTransfer__WebhookApiKey` bằng một khóa ngẫu nhiên dành riêng cho phiên thử. Trong terminal kiểm thử, đặt `BankTransfer__WebhookApiKey`, `BankTransfer__BankCode` và `BankTransfer__AccountNumber` cùng giá trị như ở terminal chạy ứng dụng. Chạy lệnh kiểm thử với tham số `-Webhook` (có thể kết hợp -Guest). Kịch bản gửi giao dịch JSON thử vào localhost và kiểm tra kết quả trong LocalDB.

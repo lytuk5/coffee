@@ -18,7 +18,7 @@ public partial class OrderRepository
         SELECT OrderId, OccurredUtc, Actor, Detail, IsRefund FROM OrderEvents WHERE OrderId={id}
         """).OrderByDescending(e => e.OccurredUtc).ToList();
 
-    public void RecordBankTransfer(string? id, string account, int amount, long transactionId)
+    public void RecordBankTransfer(string? id, string account, int amount, long transactionId, string? gateway, DateTime? paidUtc)
     {
         using var tx = database.Database.BeginTransaction();
         var key = $"SePay:{transactionId}";
@@ -27,11 +27,12 @@ public partial class OrderRepository
             EXEC @result = sys.sp_getapplock @Resource={key}, @LockMode='Exclusive', @LockOwner='Transaction';
             IF @result < 0 THROW 50002, 'Cannot lock transfer.', 1;
             """);
-        if (database.Orders.Any(o => o.BankTransferTransactionId == transactionId)) return;
+        if (database.Orders.Any(o => o.BankTransferTransactionId == transactionId) ||
+            database.Database.SqlQuery<long>($"SELECT TransactionId AS [Value] FROM TransferReviews WHERE TransactionId={transactionId}").Any()) return;
 
         // Lock before checking the deadline, including when the expiry worker is running.
         var order = id == null ? null : database.Database.SqlQuery<PaymentRow>($"""
-            SELECT TotalAmount, PaymentMethod, BankTransferAccountNumber, BankTransferDemo,
+            SELECT TotalAmount, PaymentMethod, BankTransferBankCode, BankTransferAccountNumber, BankTransferDemo,
                 BankTransferTransactionId, TransferConfirmedAtUtc, Status,
                 COALESCE(CreatedAtUtc, DATEADD(hour,-7,CreatedAt)) AS PlacedUtc
             FROM Orders WITH (UPDLOCK) WHERE Id={id}
@@ -41,6 +42,9 @@ public partial class OrderRepository
             null => "Không xác định được đơn hàng",
             { PaymentMethod: not "transfer" } or { BankTransferDemo: true } => "Không phải đơn chuyển khoản thật",
             { BankTransferTransactionId: not null } => "Đơn đã có giao dịch khác",
+            _ when paidUtc == null || paidUtc > DateTime.UtcNow.AddMinutes(2) ||
+                paidUtc <= order.PlacedUtc.AddSeconds(-1) => "Thời điểm giao dịch không hợp lệ",
+            _ when !QrBanks.Matches(order.BankTransferBankCode, gateway) => "Sai ngân hàng nhận",
             _ when order.BankTransferAccountNumber != account => "Sai tài khoản nhận",
             _ when order.TotalAmount != amount => "Sai số tiền",
             _ => null
@@ -56,9 +60,9 @@ public partial class OrderRepository
             return;
         }
 
-        var now = DateTime.UtcNow;
+        var paid = paidUtc!.Value;
         if (order!.Status == OrderStatus.Pending && order.TransferConfirmedAtUtc == null &&
-            order.PlacedUtc.AddMinutes(Order.PaymentMinutes) <= now)
+            order.PlacedUtc.AddMinutes(Order.PaymentMinutes) <= paid)
         {
             if (ApplyChange(AwaitingTransfer(database.Orders), id!, OrderStatus.Cancelled, "Hệ thống",
                 "Đã hủy do quá hạn chuyển khoản") != OrderStatusUpdateResult.Updated)
@@ -66,16 +70,12 @@ public partial class OrderRepository
         }
         database.Orders.Where(o => o.Id == id).ExecuteUpdate(update => update
             .SetProperty(o => o.BankTransferTransactionId, transactionId)
-            .SetProperty(o => o.TransferConfirmedAtUtc, o => o.TransferConfirmedAtUtc ?? now));
+            .SetProperty(o => o.TransferConfirmedAtUtc, o => o.TransferConfirmedAtUtc ?? paid));
         Log(id!, "SePay", $"Ghi nhận giao dịch #{transactionId} · {amount:N0} đ");
-        database.Database.ExecuteSqlInterpolated($"""
-            UPDATE TransferReviews SET Resolution=N'Đã khớp giao dịch', ResolvedBy=N'SePay', ResolvedUtc=SYSUTCDATETIME()
-            WHERE TransactionId={transactionId} AND ResolvedUtc IS NULL
-            """);
         tx.Commit();
     }
 
-    private sealed record PaymentRow(int TotalAmount, string PaymentMethod, string? BankTransferAccountNumber,
+    private sealed record PaymentRow(int TotalAmount, string PaymentMethod, string? BankTransferBankCode, string? BankTransferAccountNumber,
         bool BankTransferDemo, long? BankTransferTransactionId, DateTime? TransferConfirmedAtUtc,
         OrderStatus Status, DateTime PlacedUtc);
 

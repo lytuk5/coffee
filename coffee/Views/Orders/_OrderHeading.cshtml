@@ -1,4 +1,6 @@
 @model Order
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Hosting
+@inject CafeDuaHau.Services.BankTransfer Transfer
 @{
     var code = Model.Id[^6..].ToUpperInvariant();
     var expired = Model.DeadlineUtc <= DateTime.UtcNow;
@@ -16,16 +18,20 @@
 </div>
 @if (Model.AwaitsTransfer)
 {
-    <section class="pay-callout @(expired ? "" : "transfer-payment")" data-payment-status="@Url.Action("PaymentStatus", new {id = Model.Id})">
+    <section class="pay-callout @(expired ? "" : "transfer-payment")" data-payment-status="@Model.Id" data-seconds="@Math.Max(0, (int)Math.Ceiling((Model.DeadlineUtc - DateTime.UtcNow).TotalSeconds))">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h3"/></svg>
         @if (expired)
         {
-            <strong>Hết hạn thanh toán. Vui lòng không chuyển tiền.</strong>
+            <strong>@(Model.ManualTransfer ? "Mã QR đã hết hạn. Quán đang chờ đối chiếu sao kê. Vui lòng không chuyển thêm tiền." : "Đã hết hạn chuyển khoản. Hệ thống chờ đối soát thêm tối đa 5 phút. Vui lòng không chuyển tiền.")</strong>
+        }
+        else if (!Transfer.CanDisplayPayment(Hosting) || Model.BankTransferDemo)
+        {
+            <strong>Tạm dừng nhận chuyển khoản. Nếu đã trả tiền, hãy liên hệ cửa hàng.</strong>
         }
         else
         {
-            <div><strong>Đơn hàng chưa được thanh toán.</strong>
-                <p>@(Model.BankTransferDemo ? "Đơn thử nghiệm. Không chuyển tiền thật." : $"Vui lòng chuyển {Money.Format(Model.TotalAmount)} trước {Model.DeadlineUtc.AddHours(7):HH:mm:ss} để quán xử lý đơn.")</p>
+            <div><strong>Đơn hàng đang chờ xác nhận thanh toán.</strong>
+                <p>@(Model.ManualTransfer ? "Quán sẽ kiểm tra sao kê. Nếu đã chuyển tiền, vui lòng không chuyển lại." : $"Vui lòng chuyển {Money.Format(Model.TotalAmount)} trước {Model.DeadlineUtc.AddHours(7):HH:mm:ss} để quán xử lý đơn.")</p>
             </div>
             <a asp-action="Payment" asp-route-id="@Model.Id" asp-route-page="@ViewData["OrderPage"]" class="pay-btn pay-primary">Thanh toán ngay →</a>
         }

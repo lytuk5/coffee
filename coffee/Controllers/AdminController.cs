@@ -17,14 +17,30 @@ public class AdminController(CafeDbContext database) : Controller
     public IActionResult Login() => RedirectToAction("Login", "Account");
 
     [HttpGet]
-    public IActionResult Index(string? q, string? category, int page = 1, string? stockFilter = null, int stockPage = 1)
+    public IActionResult Index(string? q, string? category, int page = 1, string? stockFilter = null, int stockPage = 1, string? state = null)
     {
         const int pageSize = 10;
         var keyword = q?.Trim();
         var items = database.MenuItems.AsNoTracking();
 
+        var counts = items.GroupBy(m => 1).Select(g => new
+        {
+            All = g.Count(), Active = g.Count(m => !m.IsPaused && !m.IsSoldOut),
+            SoldOut = g.Count(m => m.IsSoldOut && !m.IsPaused),
+            Offers = g.Count(m => m.IsHot || m.DiscountPercent != null)
+        }).SingleOrDefault();
+        ViewData["MenuCounts"] = new[] { counts?.All ?? 0, counts?.Active ?? 0, counts?.SoldOut ?? 0, counts?.Offers ?? 0 };
+        ViewData["State"] = state;
+        items = state switch
+        {
+            "active" => items.Where(m => !m.IsPaused && !m.IsSoldOut),
+            "out" => items.Where(m => m.IsSoldOut && !m.IsPaused),
+            "paused" => items.Where(m => m.IsPaused),
+            "promo" => items.Where(m => m.IsHot || m.DiscountPercent != null),
+            _ => items
+        };
         if (!string.IsNullOrEmpty(keyword))
-            items = items.Where(item => item.Name.Contains(keyword));
+            items = items.Where(item => item.Name.Contains(keyword) || item.Id.Contains(keyword));
         if (!string.IsNullOrEmpty(category))
             items = items.Where(item => item.CategoryId == category);
 
@@ -239,7 +255,7 @@ public class AdminController(CafeDbContext database) : Controller
 
     [HttpPost]
     public IActionResult SetStock(string id, int? originalQuantity, int? quantity,
-        string? q, string? category, int page = 1, string? stockFilter = null, int stockPage = 1)
+        string? q, string? category, int page = 1, string? stockFilter = null, int stockPage = 1, string? state = null)
     {
         if (!ModelState.IsValid || quantity is null or < 0)
         {
@@ -258,7 +274,7 @@ public class AdminController(CafeDbContext database) : Controller
                 TempData["StockMessage"] = "Tồn kho vừa thay đổi hoặc món đã bị xóa. Vui lòng kiểm tra lại.";
         }
 
-        return RedirectToAction(nameof(Index), controllerName: null, routeValues: new { q, category, page, stockFilter, stockPage }, fragment: "stock-dialog");
+        return RedirectToAction(nameof(Index), controllerName: null, routeValues: new { q, category, page, stockFilter, stockPage, state }, fragment: "stock-dialog");
     }
 
     [HttpPost]
@@ -281,12 +297,12 @@ public class AdminController(CafeDbContext database) : Controller
     }
 
     [HttpPost]
-    public IActionResult SetPromotion(string id, bool isHot, bool hasDiscount, int? discountPercent)
+    public IActionResult SetPromotion(string id, bool isHot, bool hasDiscount, int? discountPercent, string? q, string? category, string? state, int page = 1)
     {
         if (!ModelState.IsValid || (hasDiscount && discountPercent is null or < 1 or > 100))
         {
             TempData["Error"] = "Nhập mức giảm từ 1 đến 100%.";
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Index), new { q, category, state, page });
         }
 
         var discount = hasDiscount ? discountPercent : null;
@@ -298,11 +314,11 @@ public class AdminController(CafeDbContext database) : Controller
             return NotFound();
 
         TempData["Success"] = "Đã lưu khuyến mãi của món.";
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction(nameof(Index), new { q, category, state, page });
     }
 
     [HttpPost]
-    public IActionResult SetMenuPaused(string id, bool? paused)
+    public IActionResult SetMenuPaused(string id, bool? paused, string? q, string? category, string? state, int page = 1)
     {
         if (!ModelState.IsValid || paused is not bool isPaused)
             return BadRequest();
@@ -313,11 +329,11 @@ public class AdminController(CafeDbContext database) : Controller
             return NotFound();
 
         TempData["Success"] = isPaused ? "Đã ngừng bán món." : "Đã bỏ tạm ngừng bán.";
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction(nameof(Index), new { q, category, state, page });
     }
 
     [HttpPost]
-    public IActionResult Delete(string id)
+    public IActionResult Delete(string id, string? q, string? category, string? state, int page = 1)
     {
         var item = database.MenuItems.SingleOrDefault(item => item.Id == id);
         if (item is null)
@@ -326,7 +342,7 @@ public class AdminController(CafeDbContext database) : Controller
         database.MenuItems.Remove(item);
         database.SaveChanges();
         TempData["Success"] = "Đã xóa món.";
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction(nameof(Index), new { q, category, state, page });
     }
 
     [HttpPost]

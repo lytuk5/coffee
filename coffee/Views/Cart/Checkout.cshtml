@@ -1,4 +1,5 @@
 @model CheckoutViewModel
+@inject CafeDuaHau.Services.BankTransfer BankTransfer
 @{
     ViewData["Title"] = "Thông tin giao hàng";
 }
@@ -65,7 +66,7 @@
             <label asp-for="PaymentMethod"></label>
             <select asp-for="PaymentMethod" aria-describedby="transfer-help">
                 <option value="cash">@(Model.Total == 0 ? "Không cần thanh toán" : "Thanh toán khi nhận hàng (COD)")</option>
-                <option value="transfer" disabled="@(!Model.TransferAvailable)">@(Model.TransferDemo ? "Chuyển khoản thử (QR)" : Model.HasQr ? "Chuyển khoản (QR)" : "Chuyển khoản ngân hàng")</option>
+                <option value="transfer" disabled="@(!Model.TransferAvailable)">@(Model.HasQr ? "Chuyển khoản (QR)" : "Chuyển khoản ngân hàng")</option>
             </select>
             <small id="transfer-help">@(Model.TransferAvailable
                 ? Model.HasQr ? "Chọn chuyển khoản để xem mã QR sau khi đặt đơn." : "Thông tin chuyển khoản sẽ hiện sau khi đặt đơn."
@@ -73,11 +74,15 @@
             @if (Model.TransferAvailable)
             {
                 <div class="transfer-checkout-summary" data-transfer-summary data-qr="@(Model.HasQr ? "yes" : "no")" hidden="@(Model.PaymentMethod != "transfer")">
-                    <p>Đơn tự hủy nếu chưa xác nhận nhận tiền sau @Order.PaymentMinutes phút.</p>
+                    <p>Thời hạn chuyển khoản là @Order.PaymentMinutes phút. @(BankTransfer.HasWebhook ? "Quán chờ đối soát thêm 5 phút trước khi tự hủy đơn." : "")</p>
                     <strong>Số tiền cần chuyển @Money.Format(Model.Total)</strong>
-                    @if (Model.TransferDemo)
+                    @if (!BankTransfer.HasWebhook)
                     {
-                        <small>Chế độ thử dùng tài khoản ảo. Không chuyển tiền thật.</small>
+                        <small>Mã QR chuyển tiền thật. Quán sẽ xác nhận sau khi kiểm tra sao kê.</small>
+                    }
+                    else if (BankTransfer.Demo)
+                    {
+                        <small>Bản Demo đang dùng tài khoản thật. Nếu chỉ thử đặt món, hãy chọn tiền mặt.</small>
                     }
                 </div>
             }

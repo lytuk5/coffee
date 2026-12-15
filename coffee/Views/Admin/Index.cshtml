@@ -9,81 +9,101 @@
     object StockRoute(string filter, int page) => new
     {
         q = ViewData["Keyword"], category = ViewData["Category"], page = ViewData["Page"],
-        stockFilter = filter, stockPage = page
+        state = ViewData["State"], stockFilter = filter, stockPage = page
     };
 }
 
-<section class="view coffee-admin">
-    <div class="view-header">
-        <h2>Quản lý thực đơn</h2>
+@inject IWebHostEnvironment Hosting
+@{
+    var counts = (int[])ViewData["MenuCounts"]!;
+    var categories = (List<Category>)ViewData["Categories"]!;
+    var categoryNames = categories.ToDictionary(c => c.Id, c => c.Name);
+    var state = ViewData["State"] as string;
+}
+<section class="od menu-board">
+    <div class="od-heading">
+        <h1>Quản lý thực đơn</h1>
+        <a asp-action="Edit" class="od-button od-primary" data-add-menu><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>Thêm món mới</a>
+        <button class="od-button" aria-haspopup="dialog" data-show-dialog="stock-dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-6 10 6v12H2zM7 21V10h10v11M7 14h10M7 18h10"/></svg>Quản lý kho</button>
+        <button class="od-button" aria-haspopup="dialog" data-show-dialog="loyalty-dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8 16 8-8"/><circle cx="8" cy="8" r="1"/><circle cx="16" cy="16" r="1"/></svg>Ưu đãi thân thiết</button>
     </div>
-    <div class="coffee-admin-toolbar">
-        <div class="admin-actions">
-            <a asp-action="Edit" class="btn-primary" data-add-menu>+ Thêm món</a>
-            <button type="button" class="btn-secondary" aria-haspopup="dialog"
-                    data-show-dialog="stock-dialog">Tồn kho</button>
-            <button type="button" class="btn-secondary" aria-haspopup="dialog"
-                    data-show-dialog="loyalty-dialog">Ưu đãi</button>
-        </div>
-        <form method="get" asp-action="Index" class="coffee-admin-filters">
-            <input type="search" name="q" value="@ViewData["Keyword"]" placeholder="Tìm kiếm món ăn..." aria-label="Tìm món" />
-            <select name="category" aria-label="Danh mục" data-category-filter>
-                <option value="">Tất cả danh mục</option>
-                @foreach (var category in (List<Category>)ViewData["Categories"]!)
-                {
-                    <option value="@category.Id" selected="@Equals(ViewData["Category"], category.Id)">@category.Name</option>
-                }
-            </select>
-            <button type="submit" class="btn-secondary">Tìm</button>
-        </form>
-    </div>
-    <div class="admin-table-wrap">
-        <table class="admin-table">
-            <thead>
-                <tr><th>Món</th><th>Giá</th><th>Trạng thái</th><th>Khuyến mãi</th><th>Thao tác</th></tr>
-            </thead>
-            <tbody>
-            @if (Model.Count == 0)
+    <nav class="od-stats" aria-label="Tổng quan thực đơn">
+        <a asp-action="Index">Tổng số món<strong>@counts[0] món</strong></a>
+        <a asp-action="Index" asp-route-state="active">Đang kinh doanh<strong>@counts[1] món</strong></a>
+        <a asp-action="Index" asp-route-state="out" class="@(counts[2] > 0 ? "od-alert" : "")">Tạm hết hàng<strong>@counts[2] món</strong></a>
+        <a asp-action="Index" asp-route-state="promo">Đang ưu đãi<strong>@counts[3] món</strong></a>
+    </nav>
+    <form method="get" asp-action="Index" class="od-filter">
+        <label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" name="q" value="@ViewData["Keyword"]" placeholder="Tìm kiếm tên món, mã món…" aria-label="Tìm món" /></label>
+        <select name="category" aria-label="Danh mục">
+            <option value="">Tất cả danh mục</option>
+            @foreach (var category in categories)
             {
-                <tr><td colspan="5">Không tìm thấy món phù hợp. <a class="btn-secondary" asp-action="Index">Xóa bộ lọc</a></td></tr>
+                <option value="@category.Id" selected="@Equals(ViewData["Category"], category.Id)">@category.Name</option>
             }
+        </select>
+        <select name="state" aria-label="Trạng thái">
+            <option value="">Tất cả trạng thái</option>
+            @foreach (var (key, label) in new[] { ("active","Còn hàng"), ("out","Hết hàng"), ("paused","Ngừng bán"), ("promo","Đang ưu đãi") })
+            {
+                <option value="@key" selected="@(state == key)">@label</option>
+            }
+        </select>
+        <button class="od-button">Tìm kiếm</button>
+        @if (!string.IsNullOrEmpty(state) || ViewData["Category"] != null || ViewData["Keyword"] != null)
+        {
+            <a class="od-clear" asp-action="Index">Xóa lọc</a>
+        }
+    </form>
+    <div class="od-frame">
+        <table class="od-table" aria-label="Danh sách món">
+            <thead><tr><th>Ảnh / Tên món</th><th>Danh mục</th><th>Giá bán</th><th>Trạng thái</th><th>Khuyến mãi</th><th>Thao tác</th></tr></thead>
+            <tbody>
             @foreach (var item in Model)
             {
-                <tr class="admin-menu-row">
-                    <td class="admin-menu-name">@item.Name</td>
-                    <td>@(item.HasSizes ? string.Join(" / ", item.Sizes.OrderByDescending(size => size.Label).Select(size => $"{size.Label} {Money.Format(size.Price)}")) : Money.Format(item.Price))</td>
-                    <td>
-                        <span class="@(item.IsAvailable ? "coffee-stock-in" : "coffee-stock-out")">@item.AvailabilityLabel</span>
+                var promo = item.IsHot || item.DiscountPercent.HasValue;
+                <tr>
+                    <td class="od-dish"><div>
+                        @{ var thumbnail = CafeDuaHau.Services.MenuImages.Thumbnail(Hosting, Url, item.ImageUrl); }
+                        @if (thumbnail.EndsWith("/placeholder.svg", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <span class="dish-icon" aria-hidden="true">@(item.CategoryId switch {
+                                "banh" => "🍰", "tra" => "🍵", "sinh-to" => "🥤", _ => "☕" })</span>
+                        }
+                        else
+                        {
+                            <img width="30" height="30" data-menu-fallback alt="" src="@thumbnail" />
+                        }
+                        <b title="@item.Name">@item.Name</b>
+                    </div></td>
+                    <td class="menu-group">@categoryNames.GetValueOrDefault(item.CategoryId, "Khác")</td>
+                    <td class="menu-prices">@(item.HasSizes ? string.Join(" / ", item.Sizes.OrderByDescending(size => size.Label).Select(size => $"{size.Label}: {Money.Format(size.Price)}")) : Money.Format(item.Price))</td>
+                    <td class="od-state"><span class="od-pill @(item.IsAvailable ? "od-Delivered" : item.IsPaused ? "od-Pending" : "od-Cancelled")">@item.AvailabilityLabel</span></td>
+                    <td class="menu-promo">
+                        <button class="menu-toggle" type="button" role="switch" aria-haspopup="dialog"
+                            aria-checked="@(promo ? "true" : "false")" aria-label="Khuyến mãi cho @item.Name"
+                            data-promotion data-id="@item.Id" data-name="@item.Name"
+                            data-hot="@(item.IsHot ? "true" : "false")" data-discount="@item.DiscountPercent">
+                            <i aria-hidden="true"></i>@(promo ? "Bật" : "Tắt")
+                        </button>
                     </td>
-                    <td class="admin-menu-promotion">
-                        <span class="admin-mobile-label">Khuyến mãi</span>
-                        <button class="availability-switch hot-switch" type="button" role="switch" aria-haspopup="dialog"
-                                aria-checked="@(item.IsHot || item.DiscountPercent.HasValue ? "true" : "false")"
-                                aria-label="Khuyến mãi cho @item.Name"
-                                data-promotion data-id="@item.Id" data-name="@item.Name"
-                                data-hot="@(item.IsHot ? "true" : "false")" data-discount="@item.DiscountPercent"></button>
-                    </td>
-                    <td>
-                        <details class="admin-menu-actions" open>
-                            <summary aria-label="Thao tác với @item.Name">Thao tác</summary>
-                            <div class="admin-actions">
-                                <a asp-action="Edit" asp-route-id="@item.Id" class="btn-secondary">Sửa</a>
-                                <a asp-controller="Menu" asp-action="Details" asp-route-id="@item.Id" asp-fragment="reviews" class="btn-secondary">Đánh giá</a>
-                                <form method="post" asp-action="SetMenuPaused" asp-route-id="@item.Id">
-                                    <button class="btn-secondary" name="paused" value="@(item.IsPaused ? "false" : "true")"
-                                            type="submit">@(item.IsPaused ? "Mở bán lại" : "Ngừng bán")</button>
-                                </form>
-                                <form method="post" asp-action="Delete" asp-route-id="@item.Id"
-                                      data-ask-delete>
-                                    <button class="btn-secondary delete-item">Xóa vĩnh viễn</button>
-                                </form>
-                            </div>
-                        </details>
-                    </td>
+                    <td class="od-actions"><div>
+                        <a asp-action="Edit" asp-route-id="@item.Id" class="od-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4"/></svg>Sửa</a>
+                        <a asp-controller="Menu" asp-action="Details" asp-route-id="@item.Id" asp-fragment="reviews" class="od-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg>Đánh giá</a>
+                        <a asp-controller="Menu" asp-action="Details" asp-route-id="@item.Id" class="od-button" title="Xem chi tiết @item.Name" aria-label="Xem chi tiết @item.Name">•••</a>
+                        <form method="post" asp-action="SetMenuPaused" asp-route-q="@ViewData["Keyword"]" asp-route-category="@ViewData["Category"]" asp-route-state="@state" asp-route-page="@ViewData["Page"]" asp-route-id="@item.Id">
+                            <button class="od-button" name="paused" value="@(item.IsPaused ? "false" : "true")">@(item.IsPaused ? "Mở bán lại" : "Ngừng bán")</button>
+                        </form>
+                        <form method="post" asp-action="Delete" asp-route-q="@ViewData["Keyword"]" asp-route-category="@ViewData["Category"]" asp-route-state="@state" asp-route-page="@ViewData["Page"]" asp-route-id="@item.Id" data-ask-delete>
+                            <button class="od-button od-cancel" title="Xóa vĩnh viễn">Xóa</button>
+                        </form>
+                    </div></td>
                 </tr>
             }
             </tbody>
         </table>
+        @if (Model.Count == 0) { <p class="od-empty">Không tìm thấy món phù hợp. <a asp-action="Index">Xóa bộ lọc</a></p> }
     </div>
     @{
         var currentPage = (int)(ViewData["Page"] ?? 1);
@@ -91,7 +111,7 @@
         var pageCount = (int)(ViewData["PageCount"] ?? 1);
         var first = total == 0 ? 0 : (currentPage - 1) * 10 + 1;
     }
-    <div class="coffee-admin-pagination">
+    <div class="od-footer">
         <span>Hiển thị @first–@(total == 0 ? 0 : first + Model.Count - 1) trên @total mục</span>
         @if (pageCount > 1)
         {
@@ -99,26 +119,26 @@
                 @if (currentPage > 1)
                 {
                     <a asp-action="Index" asp-route-page="@(currentPage - 1)"
-                       asp-route-q="@ViewData["Keyword"]" asp-route-category="@ViewData["Category"]">‹ Trang trước</a>
+                       asp-route-q="@ViewData["Keyword"]" asp-route-category="@ViewData["Category"]" asp-route-state="@state">‹ Trước</a>
                 }
                 else
                 {
-                    <span aria-disabled="true">‹ Trang trước</span>
+                    <span aria-disabled="true">‹ Trước</span>
                 }
                 @for (var number = 1; number <= pageCount; number++)
                 {
                     <a asp-action="Index" asp-route-page="@number" asp-route-q="@ViewData["Keyword"]"
-                       asp-route-category="@ViewData["Category"]"
+                       asp-route-category="@ViewData["Category"]" asp-route-state="@state"
                        aria-current="@(number == currentPage ? "page" : null)">@number</a>
                 }
                 @if (currentPage < pageCount)
                 {
                     <a asp-action="Index" asp-route-page="@(currentPage + 1)"
-                       asp-route-q="@ViewData["Keyword"]" asp-route-category="@ViewData["Category"]">Trang sau ›</a>
+                       asp-route-q="@ViewData["Keyword"]" asp-route-category="@ViewData["Category"]" asp-route-state="@state">Sau ›</a>
                 }
                 else
                 {
-                    <span aria-disabled="true">Trang sau ›</span>
+                    <span aria-disabled="true">Sau ›</span>
                 }
             </nav>
         }
@@ -210,7 +230,7 @@
         <h2 id="promotion-title">Khuyến mãi</h2>
         <button type="button" class="login-dialog-close" data-promotion-close aria-label="Đóng">×</button>
     </div>
-    <form method="post" asp-action="SetPromotion" class="admin-form">
+    <form method="post" asp-action="SetPromotion" asp-route-q="@ViewData["Keyword"]" asp-route-category="@ViewData["Category"]" asp-route-state="@state" asp-route-page="@ViewData["Page"]" class="admin-form">
         <input type="hidden" name="id" />
         <label><input type="checkbox" name="isHot" value="true" /> Gắn nhãn HOT</label>
         <label><input type="checkbox" name="hasDiscount" value="true" /> Giảm giá khuyến mãi</label>

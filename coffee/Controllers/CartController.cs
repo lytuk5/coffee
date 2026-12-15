@@ -280,7 +280,7 @@ public class CartController : Controller
                 : null,
             BankTransferAccountNumber = isTransfer ? bankTransfer.AccountNumber.Trim() : null,
             BankTransferBankCode = isTransfer && bankTransfer.BankCode.Length != 0 ? bankTransfer.BankCode : null,
-            BankTransferDemo = isTransfer && bankTransfer.Demo,
+            ManualTransfer = isTransfer && !_bankTransfer.HasWebhook,
             Status = OrderStatus.Pending,
             CreatedAtUtc = utcNow,
             CreatedAt = utcNow.AddHours(7),
@@ -401,8 +401,7 @@ public class CartController : Controller
             model.PaymentMethod = "cash";
             ModelState.Remove(nameof(model.PaymentMethod));
         }
-        model.HasQr = transfer.Demo || !string.IsNullOrWhiteSpace(transfer.BankCode);
-        model.TransferDemo = transfer.Demo;
+        model.HasQr = !string.IsNullOrWhiteSpace(transfer.BankCode);
         return model;
     }
 

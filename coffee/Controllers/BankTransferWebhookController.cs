@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -35,9 +36,16 @@ public partial class BankTransferWebhookController(
             string.IsNullOrWhiteSpace(transfer.AccountNumber))
             return BadRequest();
 
-        var codes = OrderCode().Matches(transfer.Content ?? "");
-        var orderId = codes.Count == 1 ? codes[0].Groups[1].Value.ToLowerInvariant() : null;
-        orders.RecordBankTransfer(orderId, transfer.AccountNumber.Trim(), (int)transfer.TransferAmount, transfer.Id);
+        // SePay records bank time in Vietnam, with second precision.
+        DateTime? paidUtc = null;
+        if (DateTime.TryParseExact(transfer.TransactionDate, "yyyy-MM-dd HH:mm:ss",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var local) && local.Year >= 2000)
+            paidUtc = new DateTimeOffset(local, TimeSpan.FromHours(7)).UtcDateTime;
+
+        var codes = OrderCode().Matches($"{transfer.Content} {transfer.Code}")
+            .Select(m => m.Groups[1].Value.ToLowerInvariant()).Distinct().ToArray();
+        var orderId = codes.Length == 1 ? codes[0] : null;
+        orders.RecordBankTransfer(orderId, transfer.AccountNumber.Trim(), (int)transfer.TransferAmount, transfer.Id, transfer.Gateway, paidUtc);
 
         return Ok(new { success = true });
     }
@@ -45,5 +53,6 @@ public partial class BankTransferWebhookController(
     [GeneratedRegex(@"(?<![a-z0-9])DH-?([a-f0-9]{32})(?![a-z0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OrderCode();
 
-    public sealed record SePayTransfer(long Id, string? TransferType, decimal TransferAmount, string? AccountNumber, string? Content);
+    public sealed record SePayTransfer(long Id, string? TransferType, decimal TransferAmount, string? AccountNumber, string? Content,
+        string? Gateway, string? TransactionDate, string? Code);
 }

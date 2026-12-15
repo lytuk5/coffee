@@ -7,7 +7,15 @@
     <div class="view-header"><h2>Cài đặt chuyển khoản</h2></div>
     @if (BankTransfer.Demo)
     {
-        <p class="admin-notice"><strong>Chế độ demo</strong> Đơn thử luôn dùng tài khoản ảo. Hãy mở bản chính để cài tài khoản nhận tiền thật.</p>
+        <p class="admin-notice"><strong>Chế độ demo</strong> @(BankTransfer.HasWebhook ? "Mã QR của tài khoản đã lưu có thể chuyển tiền thật." : "Đơn mới dùng mã QR thật của tài khoản đã lưu. Hãy kiểm tra sao kê và xác nhận tiền vào trong Đơn hàng.") Bản chính có thể lấy thông tin này làm bản nháp khi chưa có tài khoản.</p>
+    }
+    else if (ViewData["DemoDraft"] is true)
+    {
+        <p class="admin-notice"><strong>Bản nháp từ Demo · Chưa lưu</strong> Kiểm tra ngân hàng, số tài khoản và tên chủ tài khoản rồi nhấn Lưu tài khoản để dùng cho bản chính. Thay đổi sau này trên Demo sẽ không ghi đè tài khoản đã lưu.</p>
+    }
+    else
+    {
+        <p class="admin-notice">Bản chính dùng cài đặt riêng. Hãy kiểm tra tài khoản nhận tiền tại đây trước khi bật SePay.</p>
     }
     @if (ViewData["PreviousBank"] is string previous)
     {
@@ -17,7 +25,7 @@
         <section class="settings-panel bank-fields">
             <header>
                 <h3>Tài khoản nhận tiền</h3>
-                <p>Tải ảnh một lần. Mỗi đơn mới sẽ có mã QR riêng với số tiền và nội dung chuyển khoản tự điền.</p>
+                <p>Mỗi đơn mới dùng ngân hàng và số tài khoản đã lưu bên dưới. Ảnh chỉ hỗ trợ nhập thông tin. Số tiền và nội dung được tạo riêng cho từng đơn.</p>
             </header>
             <div class="bank-wide bank-upload">
                 <label asp-for="ReferenceImage">@(ViewData["HasImage"] is true ? "Đổi ảnh tài khoản hoặc mã QR" : "Ảnh tài khoản hoặc mã QR")</label>
@@ -53,11 +61,20 @@
         <aside class="bank-side">
             <section class="settings-panel">
                 <h3>Xác nhận tự động</h3>
-                <p>Liên kết ngân hàng với SePay để cập nhật đơn khi nhận tiền.</p>
+                <p>@(BankTransfer.HasWebhook ? "Đã cấu hình khóa webhook. Kiểm tra nhật ký gửi trên SePay để xác minh kết nối." : "Xác nhận thủ công. Kiểm tra tài khoản ngân hàng trước khi xác nhận. Với đơn quá hạn chưa nhận tiền, hãy kiểm tra rồi hủy để hoàn kho.")</p>
+                @if (ViewData["LastMatch"] is DateTime last)
+                {
+                    <p>Giao dịch SePay gần nhất khớp tài khoản này lúc @last.AddHours(7).ToString("HH:mm dd/MM/yyyy") (giờ Việt Nam).</p>
+                }
+                else if (BankTransfer.HasWebhook)
+                {
+                    <p>Chưa ghi nhận giao dịch khớp với tài khoản này.</p>
+                }
                 <a href="https://my.sepay.vn/" target="_blank" rel="noopener noreferrer">Liên kết với SePay ↗</a>
                 <details>
                     <summary>Cấu hình webhook</summary>
-                    <p>Trên SePay, chọn sự kiện có tiền vào và nhập địa chỉ HTTPS của website kèm <code>/webhooks/sepay</code>. Lưu khóa API trong cấu hình máy chủ.</p>
+                    <p>Trên SePay, chọn sự kiện có tiền vào và nhập địa chỉ HTTPS của website kèm <code>/webhooks/sepay</code>. Chọn xác thực API Key, dùng cùng khóa với biến môi trường <code>BankTransfer__WebhookApiKey</code> trên máy chủ rồi khởi động lại website. Chọn tài khoản nhận đã lưu ở đây. SePay không truy cập được localhost.</p>
+                    <p>Dùng khóa riêng cho bản demo và bản chính.</p>
                 </details>
             </section>
         </aside>

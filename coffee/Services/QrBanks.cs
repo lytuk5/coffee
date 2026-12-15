@@ -4,6 +4,14 @@ namespace CafeDuaHau.Services;
 // Keep the mapping server-side so a submitted code cannot override the selected bank.
 public static class QrBanks
 {
+    public static bool Matches(string? code, string? gateway)
+    {
+        static string Normalize(string? s) => string.Concat((s ?? "").Where(char.IsLetterOrDigit)).ToUpperInvariant();
+        var name = Normalize(gateway);
+        return All.Any(bank => (bank.Code == code || bank.Bin == code || Normalize(bank.Name) == Normalize(code))
+            && (Normalize(bank.Name) == name || bank.Code == name || bank.Bin == name));
+    }
+
     public sealed record Bank(string Name, string Code, string Bin);
     public static IReadOnlyList<Bank> All { get; } =
     [

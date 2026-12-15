@@ -115,6 +115,12 @@ Require-True ((Query-Fixture 'SELECT COUNT(*) FROM AdminFactors') -eq '0') 'Disa
 Require-True ((Query-Fixture "SELECT COUNT(*) FROM AdminAccounts a JOIN CustomerAccounts c ON c.PasswordHash=a.PasswordHash WHERE c.UserName='TestSecurity'") -eq '1') 'Unexpected password change'
 'PASS MFA enrollment, challenge, TOTP sign-in, audit and unchanged password'
 $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+$null = Login-TestAdmin
+$null = Send-Form '/PaymentSettings' (Read-Page '/PaymentSettings') @{
+    BankName='MBBank'; AccountNumber='0000000003781'; AccountName='TEST RECEIVER'
+}
+Require-True ((Query-Fixture 'SELECT BankCode FROM PaymentSettings WHERE Id=1') -eq 'MB') 'Admin saved MB recipient'
+$client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
 $item = Query-Fixture "SELECT TOP 1 MenuItemId FROM MenuSizes ORDER BY MenuItemId"
 $size = Query-Fixture "SELECT TOP 1 Label FROM MenuSizes WHERE MenuItemId='$item' ORDER BY Label"
 $null = Query-Fixture "UPDATE MenuItems SET StockQuantity=3, IsSoldOut=0, IsPaused=0, DiscountPercent=0 WHERE Id='$item'; UPDATE MenuSizes SET Price=42000 WHERE MenuItemId='$item'"
@@ -128,7 +134,7 @@ $id=Find-Field $placed 'id'
 Require-True ($placed.Content -match '/Orders/TransferQr' -and $placed.Content -notmatch 'vietqr.app') 'Local QR'
 $qr = Read-Page "/Orders/TransferQr/$id"
 $data = Read-Qr $qr.Content
-Require-True ($data.Contains('970436') -and $data.Contains('540542000') -and $data.Contains("DH$id")) 'QR bank/amount/reference'
+Require-True ($data.Contains('97042201130000000003781') -and $data.Contains('540542000') -and $data.Contains("DH$id")) 'QR bank/amount/reference'
 $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
 Require-True ((Read-Page "/Orders/TransferQr/$id").StatusCode -eq 404) 'QR scope'
 'PASS local VietQR bank, amount, reference and order ownership'

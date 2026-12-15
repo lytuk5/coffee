@@ -9,7 +9,7 @@ namespace CafeDuaHau.Controllers;
 
 [Authorize(Roles = "Admin")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class PaymentSettingsController(CafeDbContext database) : Controller
+public sealed class PaymentSettingsController(CafeDbContext database, IHostEnvironment environment, BankTransfer transfer) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
@@ -18,10 +18,29 @@ public sealed class PaymentSettingsController(CafeDbContext database) : Controll
             .Select(s => new { s.BankName, s.BankCode, s.AccountNumber, s.AccountName, HasImage = s.ReferenceImage != null })
             .SingleAsync(cancellationToken);
         ViewData["HasImage"] = saved.HasImage;
+        ViewData["LastMatch"] = await database.Orders.AsNoTracking()
+            .Where(o => o.BankTransferTransactionId != null && o.BankTransferBankCode == saved.BankCode &&
+                o.BankTransferAccountNumber == saved.AccountNumber && !o.BankTransferDemo)
+            .MaxAsync(o => o.TransferConfirmedAtUtc, cancellationToken);
         var bank = QrBanks.All.FirstOrDefault(b => b.Code.Equals(saved.BankCode, StringComparison.OrdinalIgnoreCase)
             || b.Bin == saved.BankCode || b.Name.Equals(saved.BankCode, StringComparison.OrdinalIgnoreCase));
         if (bank == null && !string.IsNullOrWhiteSpace(saved.BankCode))
             ViewData["PreviousBank"] = saved.BankName;
+
+        // Only offer a draft for the two local Visual Studio profiles. Never trust demo data for checkout.
+        var connection = database.Database.GetDbConnection();
+        if (environment.IsDevelopment() && !transfer.Demo && !transfer.IsAvailable &&
+            string.IsNullOrEmpty(saved.AccountNumber) && !saved.HasImage &&
+            connection.Database == "CafeDuaHau" &&
+            connection.DataSource.Equals(@"(localdb)\MSSQLLocalDB", StringComparison.OrdinalIgnoreCase))
+        {
+            var draft = await DemoDraft(cancellationToken);
+            if (draft != null)
+            {
+                ViewData["DemoDraft"] = true;
+                return View(draft);
+            }
+        }
 
         return View(new PaymentSettingsForm
         {
@@ -29,6 +48,28 @@ public sealed class PaymentSettingsController(CafeDbContext database) : Controll
             AccountNumber = saved.AccountNumber,
             AccountName = saved.AccountName
         });
+    }
+
+    private async Task<PaymentSettingsForm?> DemoDraft(CancellationToken token)
+    {
+        var options = new DbContextOptionsBuilder<CafeDbContext>()
+            .UseSqlServer(@"Server=(localdb)\MSSQLLocalDB;Database=CafeDuaHauTest_WebDemo;Integrated Security=True;TrustServerCertificate=True;Connect Timeout=3")
+            .Options;
+        await using var demo = new CafeDbContext(options);
+        try
+        {
+            return await demo.PaymentSettings.AsNoTracking()
+                .Where(s => s.Id == 1 && s.BankCode != "" && s.AccountNumber != "")
+                .Select(s => new PaymentSettingsForm
+                {
+                    BankName = s.BankName, AccountNumber = s.AccountNumber, AccountName = s.AccountName
+                }).SingleOrDefaultAsync(token);
+        }
+        catch (Microsoft.Data.SqlClient.SqlException)
+        {
+            // A new installation may have no demo database.
+            return null;
+        }
     }
 
     [HttpGet]
@@ -45,7 +86,7 @@ public sealed class PaymentSettingsController(CafeDbContext database) : Controll
     {
         var scan = referenceImage == null ? null : await BankQrReader.ReadAsync(referenceImage, token);
         if (scan == null) return BadRequest();
-        return Json(new { account = scan.Account });
+        return Json(new { account = scan.Account, aliasBank = scan.AliasBank });
     }
 
     [HttpPost, RequestSizeLimit(BankQrReader.MaxBytes + 65536)]
@@ -63,6 +104,8 @@ public sealed class PaymentSettingsController(CafeDbContext database) : Controll
             var scan = await BankQrReader.ReadAsync(file, cancellationToken);
             if (scan == null)
                 ModelState.AddModelError(nameof(model.ReferenceImage), "Chọn ảnh PNG, JPG hoặc WebP hợp lệ, tối đa 2 MB.");
+            else if (scan.AliasBank != null && scan.AliasBank != model.BankName)
+                ModelState.AddModelError(nameof(model.BankName), "Ngân hàng đã chọn không khớp với mã QR.");
             else if (scan.Account is { } account && (account.BankName != model.BankName || account.AccountNumber != model.AccountNumber))
                 ModelState.AddModelError(nameof(model.ReferenceImage), "Thông tin không khớp với mã QR. Hãy chọn lại ảnh và kiểm tra tài khoản.");
             else

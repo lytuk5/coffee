@@ -21,7 +21,7 @@
             ? Model.RefundRecorded ? "Quán đã xác nhận hoàn tiền" : Model.BankTransferDemo ? "Đã hủy đơn mô phỏng" : "Đã nhận tiền cho đơn đã hủy · Chờ hoàn tiền"
             : "Đã xác nhận nhận tiền")</dd></div>
     }
-    @if (managing && Model.AwaitsTransfer && Model.DeadlineUtc > DateTime.UtcNow)
+    @if (managing && Model.AwaitsTransfer && (Model.ManualTransfer || Model.DeadlineUtc > DateTime.UtcNow))
     {
         <div><dt>Hạn thanh toán</dt><dd>@Model.DeadlineUtc.AddHours(7).ToString("HH:mm:ss dd/MM/yyyy") (giờ Việt Nam)</dd></div>
         <div><dt>Trạng thái</dt><dd class="payment-pending">Chờ xác nhận tiền về</dd></div>

@@ -49,7 +49,6 @@ public class CheckoutViewModel
     [BindNever] public int LoyaltyDiscountAmount { get; set; }
     [BindNever] public bool TransferAvailable { get; set; }
     [BindNever] public bool HasQr { get; set; }
-    [BindNever] public bool TransferDemo { get; set; }
 }
 
 public record StockRow(string Id, string Name, int? StockQuantity, bool IsSoldOut);
