@@ -1,0 +1,115 @@
+body.dish-page {
+    --pine:#105c49; --line:#d6e4df; --ink:#1b2b35; --header-height:62px;
+    --color-primary:var(--pine); --color-primary-dark:#0b493a;
+    font:15px/1.45 "Segoe UI",Arial,sans-serif; color:var(--ink);
+    background:linear-gradient(120deg,#f3f9f6,#fbfcf9);
+}
+.dish-page .main-header {background:#fff;box-shadow:none;border-bottom:1px solid var(--line)}
+.dish-page .header-container,.dish-page .app-root {width:min(94%,1100px);margin:auto;padding-inline:0}
+.dish-page .app-root {padding-bottom:70px}
+.dish-page .logo-img {width:32px;height:32px;padding:0;background:none}
+.dish-page .logo-text {font:700 21px "Segoe UI",Arial,sans-serif}
+.dish-page .nav-btn {font-size:14px;padding:8px 13px}
+.dish-page .nav-active {color:white;background:var(--pine);border-radius:24px}
+.dish-page .nav-login {background:white;color:var(--ink);border:1px solid var(--line)}
+.dish-page .catalog-user {max-width:100px;overflow:hidden;text-overflow:ellipsis;font-weight:600;white-space:nowrap}
+.dish-back {display:inline-flex;padding:19px 1px;font-weight:600;color:var(--pine)}
+.dish-back:hover {text-decoration:underline}
+.dish-page .menu-detail,.dish-page .menu-reviews {background:white;border:1px solid var(--line);padding:clamp(14px,1.5vw,22px);border-radius:13px;box-shadow:0 3px 12px #17443106;margin:0}
+.dish-page .menu-detail {grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,2vw,30px)}
+.dish-page .menu-detail-photo {display:block;aspect-ratio:1.2;object-fit:cover;border-radius:10px}
+.dish-page [data-menu-gallery]:not(:has(.menu-thumbnails)) {align-self:stretch;display:flex}
+.dish-page [data-menu-gallery]:not(:has(.menu-thumbnails)) .menu-detail-image {width:100%;display:grid}
+.dish-page [data-menu-gallery]:not(:has(.menu-thumbnails)) img {height:100%;min-height:0;aspect-ratio:auto;position:absolute;inset:0}
+.dish-page .menu-thumbnails {gap:10px;margin-top:10px}
+.dish-page .menu-thumbnails button {padding:2px;border-radius:8px;overflow:hidden}
+.dish-page .menu-thumbnails img {width:78px;height:54px;object-fit:cover;border-radius:5px}
+.dish-page .menu-detail-info {gap:9px;min-width:0;overflow-wrap:anywhere}
+.dish-tag {justify-self:start;border-radius:20px;padding:3px 10px;background:#e4f7ee;color:#11644e;font-size:13px;font-weight:600}
+.dish-stock::before {content:"";display:inline-block;background:#21a267;border-radius:50%;width:7px;height:7px;margin-right:6px;vertical-align:2px}
+.dish-tag.unavailable {color:#9b3527;background:#ffedeb}
+.unavailable::before {background:#be402b}
+.menu-detail-info h1,.dish-price strong {font:700 clamp(24px,2vw,30px)/1.2 "Segoe UI",Arial,sans-serif;color:var(--pine);margin:0}
+.dish-description {white-space:pre-line;color:#374653;margin:0}
+.dish-price {display:flex;align-items:baseline;gap:12px;margin:3px 0}
+.dish-price s {color:#687771}
+.dish-order {display:grid;gap:13px}
+.dish-order fieldset {border:none;padding:0;margin:0;min-width:0}
+.dish-order legend,.dish-order label {display:block;color:var(--ink);font-size:14px;font-weight:600;margin-bottom:5px}
+.dish-sizes {display:flex;flex-wrap:wrap;gap:9px}
+.dish-sizes label {display:flex;align-items:center;gap:7px;margin:0;border:1px solid #cfdfda;padding:8px 12px;border-radius:7px;cursor:pointer}
+.dish-sizes input {width:16px;height:16px;accent-color:var(--pine);margin:0}
+.dish-sizes label:has(:checked) {background:#f1faf6;color:var(--pine);border-color:var(--pine);box-shadow:inset 0 0 0 1px var(--pine)}
+.dish-stepper {display:inline-grid;grid-template-columns:38px 62px 38px;border:1px solid #cadaD4;border-radius:7px;overflow:hidden}
+.dish-stepper button,.dish-stepper input {height:36px;text-align:center;color:var(--ink);background:white;border:none;font:600 15px "Segoe UI",sans-serif;width:100%;padding:0}
+.dish-stepper input {appearance:textfield;border-inline:1px solid var(--line);border-radius:0}
+.dish-stepper input::-webkit-inner-spin-button {appearance:none}
+.dish-stepper button {cursor:pointer;font-size:20px;font-weight:400}
+.dish-stepper button:disabled {color:#97a5a0;cursor:default}
+.dish-stepper button:hover,.dish-stepper button:disabled {background:#f3f8f6}
+.dish-order textarea,.menu-reviews textarea {display:block;width:100%;padding:10px 12px;border:1px solid #cfdfda;border-radius:7px;font:inherit;resize:vertical}
+.dish-total {background:#f5f9f7;border-radius:7px;padding:10px 12px;display:grid;gap:1px}
+.dish-total strong {font-size:16px}
+.dish-total small {color:#56655e}
+.dish-buttons {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dish-buttons button,.dish-review-head summary {display:flex;gap:7px;justify-content:center;align-items:center;min-height:40px;border-radius:7px;padding:7px;font:600 14px "Segoe UI",Arial,sans-serif}
+.dish-buttons svg,.dish-review-head svg {width:17px;height:17px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round}
+.dish-buttons .btn-secondary {background:#fff8ef;border:1px solid #eaa87f;color:#ac4229}
+.dish-buttons .btn-secondary:hover {background:#ffe9d7}
+.dish-page .menu-reviews {margin-top:20px;scroll-margin-top:74px}
+.dish-review-head {display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.dish-review-head h2 {font:700 20px "Segoe UI",Arial,sans-serif;margin:0;color:var(--ink)}
+.dish-review-head summary {border:1px solid var(--line);background:white;color:var(--ink);min-height:32px;padding:6px 12px}
+.dish-review-head summary:hover {background:#edf7f2}
+.dish-page .review-overview {grid-template-columns:1fr 1fr;max-width:710px;gap:20px;align-items:center;margin:15px 0 4px}
+.dish-score {border-right:1px solid var(--line);color:#66737b;font-weight:600;font-size:18px}
+.dish-score strong {font-size:34px;line-height:1.2;color:var(--ink)}
+.dish-score small {display:block;font-size:13px;font-weight:400}
+.dish-stars {position:relative;width:max-content;font:21px/1.4 Arial,sans-serif;letter-spacing:2px}
+.dish-stars span {position:absolute;inset:0;overflow:hidden;color:#da8b0d}
+.dish-page .review-breakdown-row {color:var(--ink);line-height:1.22}
+.review-breakdown-row:hover,.review-breakdown-row[aria-current] {color:var(--pine);font-weight:700}
+.dish-page .review-breakdown-row meter {height:13px}
+.dish-page .review-breakdown-row meter::-webkit-meter-bar {background:#e0eee8}
+.dish-page .review-breakdown-row meter::-webkit-meter-optimum-value {background:var(--pine)}
+.dish-page .menu-reviews > :is(.menu-detail-form,.menu-review,.order-pagination,p) {margin-top:18px;padding-top:18px;border-top:1px solid var(--line);max-width:none}
+.dish-page .menu-review {border-radius:0;box-shadow:none;overflow-wrap:anywhere}
+@media(max-width:1000px){
+    .dish-page .catalog-user {display:none}
+    .dish-page .menu-detail {grid-template-columns: .9fr 1.1fr}
+    .dish-page [data-menu-gallery]:not(:has(.menu-thumbnails)) .menu-detail-image {aspect-ratio:1;align-self:start}
+}
+@media(max-width:740px){
+    body.dish-page {--header-height:56px}
+    .dish-page .menu-detail {grid-template-columns:100%;gap:16px}
+    .dish-page [data-menu-gallery]:not(:has(.menu-thumbnails)) .menu-detail-image,.dish-page .menu-detail-photo {aspect-ratio:1.35}
+    .dish-back {padding:13px 1px}
+    .dish-page .logo-text {font-size:16px}
+    .dish-page .nav-btn {font-size:13px;padding:6px}
+    .dish-buttons {gap:7px}
+    .dish-buttons button {font-size:13px;min-height:44px}
+    .dish-sizes label {padding:9px;font-size:13px}
+    .dish-review-head h2 {font-size:17px}
+    .dish-review-head summary {padding:6px;font-size:13px}
+    .dish-page .review-overview {grid-template-columns:40% 1fr;gap:10px}
+    .dish-score {padding-right:5px}
+    .dish-page .review-breakdown-row {font-size:13px;gap:4px}
+    .review-breakdown-count {min-width:1.5ch}
+}
+@media(min-width:1001px){
+    .dish-page .menu-detail:has(.unavailable) .menu-detail-image {min-height:290px}
+}
+@media(min-width:741px) and (max-height:900px){
+    .dish-page .menu-detail-info {gap:7px}
+    .dish-order {gap:10px}
+    .dish-order textarea {padding:7px 10px}
+    .dish-total {padding:8px 10px}
+    .dish-back {padding-block:15px}
+}
+@media(max-width:740px){
+    .dish-sizes {display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:6px}
+    .dish-sizes label {justify-content:center;gap:5px;font-size:12px;padding:10px 4px}
+    .dish-sizes input {flex:none}
+    .dish-stepper {grid-template-columns:44px 64px 44px}
+    .dish-stepper button,.dish-stepper input {height:42px}
+}

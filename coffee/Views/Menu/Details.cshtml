@@ -5,11 +5,13 @@
     var categoryName = ViewData["CategoryName"] as string;
     var ratingCounts = Model.RatingCounts;
     var reviewCount = ratingCounts.Values.Sum();
-    var maxRatingCount = Math.Max(1, ratingCounts.Values.DefaultIfEmpty().Max());
+    var average = reviewCount == 0 ? 0 : ratingCounts.Sum(pair => pair.Key * (double)pair.Value) / reviewCount;
+    var sizes = item.Sizes.OrderByDescending(s => s.Label == "M").ThenBy(s => s.Label).ToList();
+    if (!item.HasSizes) sizes.Add(new MenuSize { Label = "M", Price = item.Price });
 }
 
-<section class="view">
-    <a class="btn-secondary" asp-action="Index" asp-route-category="@item.CategoryId">Về thực đơn</a>
+<section class="dish-view">
+    <a class="dish-back" asp-action="Index" asp-fragment="thuc-don">← &nbsp; Quay lại thực đơn</a>
     <div class="menu-detail">
         <div data-menu-gallery>
             <div class="menu-detail-image">
@@ -33,55 +35,51 @@
         <div class="menu-detail-info">
             @if (categoryName is not null)
             {
-                <p>@categoryName</p>
+                <span class="dish-tag">@categoryName</span>
             }
-            <h2>@item.Name</h2>
-            <p>@item.Description</p>
-            <p><strong>@item.AvailabilityLabel</strong></p>
-
-            @if (item.HasSizes)
-            {
-                <ul class="menu-size-prices">
-                    @foreach (var size in item.Sizes.OrderBy(size => size.Label))
-                    {
-                        <li>
-                            <span>Size @size.Label</span>
-                            <partial name="_Price" model="@((size.Price, item.SalePrice(size.Price), ""))" />
-                        </li>
-                    }
-                </ul>
-            }
-            else
-            {
-                <partial name="_Price" model="@((item.Price, item.SalePrice(item.Price), ""))" />
-            }
+            <h1>@item.Name</h1>
+            <p class="dish-description">@item.Description</p>
+            <span class="dish-tag dish-stock @(!item.IsAvailable ? "unavailable" : "")">@item.AvailabilityLabel</span>
+            <div class="dish-price">
+                <strong data-unit-price>@Money.Format(item.SalePrice(sizes[0].Price))</strong>
+                @if (item.DiscountPercent > 0) { <s data-list-price>@Money.Format(sizes[0].Price)</s> }
+            </div>
             @if (item.IsAvailable)
             {
-                <form class="admin-form menu-detail-form" method="post" asp-controller="Cart" asp-action="Add">
+                <form class="menu-detail-form dish-order" method="post" asp-controller="Cart" asp-action="Add" data-dish-name="@item.Name">
                     <input type="hidden" name="itemId" value="@item.Id" />
-                    <input type="hidden" name="returnUrl" value="@Context.Request.Path" />
-                    <label for="size">Chọn size</label>
-                    <select id="size" name="size" required data-order-size>
-                        <option value="" disabled>Chọn size</option>
-                        @if (item.HasSizes)
+                    <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                    <fieldset>
+                        <legend>Chọn kích cỡ</legend>
+                        <div class="dish-sizes">
+                        @foreach (var size in sizes)
                         {
-                            @foreach (var size in item.Sizes.OrderBy(size => size.Label == "M" ? 0 : size.Label == "L" ? 1 : 2))
-                            {
-                                <option value="@size.Label" data-price="@item.SalePrice(size.Price)">@size.Label — @Money.Format(item.SalePrice(size.Price))</option>
-                            }
+                            <label>
+                                <input type="radio" name="size" value="@size.Label" checked="@(size == sizes[0])" required
+                                       data-order-size data-price="@item.SalePrice(size.Price)" data-list="@size.Price" />
+                                Size @size.Label @(size.Label == "M" ? "(Chuẩn)" : size.Label == "L" ? "(Lớn)" : "") · @Money.Format(item.SalePrice(size.Price))
+                            </label>
                         }
-                        else
-                        {
-                            <option value="M" data-price="@item.SalePrice(item.Price)">M — @Money.Format(item.SalePrice(item.Price))</option>
-                        }
-                    </select>
-                    <p data-order-size-price role="status">Vui lòng chọn size</p>
-                    <label for="quantity">Số lượng</label>
-                    <input id="quantity" type="number" name="quantity" inputmode="numeric" value="1" min="1" max="99" required />
-                    <label for="note">Ghi chú</label>
-                    <textarea id="note" name="note" maxlength="200"></textarea>
-                    <div class="admin-actions">
-                        <button class="btn-primary" name="buyNow" value="false">Thêm vào giỏ</button>
+                        </div>
+                    </fieldset>
+                    <div>
+                        <label for="quantity">Số lượng</label>
+                        <div class="dish-stepper">
+                            <button type="button" data-step="-1" aria-label="Giảm số lượng">−</button>
+                            <input id="quantity" type="number" name="quantity" inputmode="numeric" value="1" min="1" max="99" required />
+                            <button type="button" data-step="1" aria-label="Tăng số lượng">+</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="note">Ghi chú món</label>
+                        <textarea id="note" name="note" rows="2" maxlength="200" placeholder="Thêm ghi chú (ví dụ: ít ngọt, nhiều bọt…)"></textarea>
+                    </div>
+                    <div class="dish-total" role="status">
+                        <strong data-order-size-price>Tạm tính: @Money.Format(item.SalePrice(sizes[0].Price))</strong>
+                        <small data-order-line>1 × @item.Name (Size @sizes[0].Label)</small>
+                    </div>
+                    <div class="dish-buttons">
+                        <button class="btn-primary" name="buyNow" value="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h3l3 13h11l3-9H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>Thêm vào giỏ</button>
                         <button class="btn-secondary" name="buyNow" value="true">Mua ngay</button>
                     </div>
                 </form>
@@ -90,27 +88,11 @@
     </div>
 </section>
 
-<section class="view menu-reviews" id="reviews">
-    <h2>Đánh giá món</h2>
-    @if (reviewCount > 0)
-    {
-        var average = ratingCounts.Sum(entry => entry.Key * (double)entry.Value) / reviewCount;
-        <partial name="_RatingSummary" model="@((average, reviewCount))" />
-    }
-    <div class="review-overview">
-        <div class="review-breakdown" role="group" aria-label="Số lượt theo mức sao">
-            @for (var stars = 5; stars >= 1; stars--)
-            {
-                var count = ratingCounts.GetValueOrDefault(stars);
-                <div class="review-breakdown-row">
-                    <span>@stars sao</span>
-                    <meter min="0" max="@maxRatingCount" value="@count" aria-hidden="true"></meter>
-                    <span class="review-breakdown-count">@count</span>
-                </div>
-            }
-        </div>
+<section class="menu-reviews" id="reviews">
+    <div class="dish-review-head">
+        <h2>Đánh giá món (@reviewCount)</h2>
         <details class="review-filter">
-            <summary class="btn-secondary">@(Model.SelectedRating is int rating ? $"Lọc · {rating} sao" : "Lọc")</summary>
+            <summary class="btn-secondary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 4h20l-8 9v7l-4-2v-5z"/></svg>@(Model.SelectedRating is int rating ? $"Lọc · {rating} sao" : "Lọc đánh giá") ⌄</summary>
             <nav class="review-filter-options" aria-label="Lọc đánh giá theo số sao">
                 <a asp-action="Details" asp-route-id="@item.Id" asp-fragment="reviews"
                    aria-current="@(!Model.SelectedRating.HasValue ? "true" : null)">Tất cả đánh giá</a>
@@ -122,6 +104,24 @@
             </nav>
         </details>
     </div>
+    <div class="review-overview">
+        <div class="dish-score">
+            <strong>@average.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)</strong> / 5
+            <div class="dish-stars" aria-hidden="true"><span style="width:@((int)Math.Round(average*20))%">★★★★★</span>☆☆☆☆☆</div>
+            <small>@(reviewCount == 0 ? "Chưa có đánh giá cho món này" : $"Dựa trên {reviewCount} đánh giá")</small>
+        </div>
+        <div class="review-breakdown" role="group" aria-label="Số lượt theo mức sao">
+            @for (var stars = 5; stars >= 1; stars--)
+            {
+                var count = ratingCounts.GetValueOrDefault(stars);
+                <a class="review-breakdown-row" asp-action="Details" asp-route-id="@item.Id" asp-route-rating="@stars" asp-fragment="reviews" aria-current="@(Model.SelectedRating == stars ? "true" : null)">
+                    <span>@stars sao</span>
+                    <meter min="0" max="@Math.Max(1,reviewCount)" value="@count" aria-hidden="true"></meter>
+                    <span class="review-breakdown-count">@count</span>
+                </a>
+            }
+        </div>
+    </div>
     @if (Model.CanReview)
     {
         <form method="post" asp-action="Review" asp-route-id="@item.Id" class="admin-form menu-detail-form">
@@ -131,9 +131,9 @@
             <button class="btn-primary">Gửi đánh giá</button>
         </form>
     }
-    @if (Model.Reviews.Count == 0)
+    @if (Model.Reviews.Count == 0 && Model.SelectedRating.HasValue)
     {
-        <p>@(Model.SelectedRating.HasValue ? $"Chưa có đánh giá {Model.SelectedRating} sao." : "Chưa có đánh giá.")</p>
+        <p>Chưa có đánh giá @Model.SelectedRating sao.</p>
     }
     @foreach (var review in Model.Reviews)
     {

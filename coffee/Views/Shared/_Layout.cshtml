@@ -3,6 +3,7 @@
 @inject CafeDuaHau.Services.CartService Cart
 @{
     var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var dishPage = controller == "Menu" && ViewContext.RouteData.Values["action"]?.ToString() == "Details";
     var isAdmin = User.IsInRole("Admin");
     var signedIn = User.Identity?.IsAuthenticated == true;
     var cartCount = Cart.Count;
@@ -35,6 +36,10 @@
     {
         <link rel="stylesheet" href="~/css/menu-catalog.css" asp-append-version="true" />
     }
+    @if (dishPage)
+    {
+        <link rel="stylesheet" href="~/css/menu-details.css" asp-append-version="true" />
+    }
     @if (adminDashboard)
     {
         <link rel="stylesheet" href="~/css/order-dashboard.css" asp-append-version="true" />
@@ -46,7 +51,7 @@
     }
     <script src="~/js/ui-events.js" asp-append-version="true"></script>
 </head>
-<body class="@(menuIndex ? "coffee-redesign" : "")">
+<body class="@(menuIndex ? "coffee-redesign" : dishPage ? "dish-page" : "")">
 
     <a class="skip-link" href="#app-root">Chuyển đến nội dung chính</a>
 
@@ -123,7 +128,7 @@
                             aria-controls="profile-dialog" data-profile-url="@Url.Action("Profile", "Account")">
                         @(char.IsLetter(initial) ? char.ToUpperInvariant(initial) : 'K')
                     </button>
-                    @if (menuIndex && controller == "Menu")
+                    @if (dishPage || (menuIndex && controller == "Menu"))
                     {
                         <span class="catalog-user">@User.Identity?.Name</span>
                     }

@@ -395,15 +395,31 @@
         document.querySelectorAll("form[aria-busy]").forEach(form => form.removeAttribute("aria-busy"));
     });
 
-    const size = document.querySelector("[data-order-size]");
-    if (size) {
+    const orderForm = document.querySelector(".dish-order");
+    if (orderForm) {
+        const quantity = orderForm.elements.quantity;
         const updateTotal = () => {
-            const quantity = size.form.elements.quantity;
-            const price = Number(size.selectedOptions[0]?.dataset.price);
-            size.form.querySelector("[data-order-size-price]").textContent = quantity.validity.valid
-                ? "Tạm tính " + formatCurrency(price * quantity.valueAsNumber) : "Nhập số lượng từ 1 đến 99";
+            const choice = orderForm.querySelector("[data-order-size]:checked");
+            const price = Number(choice.dataset.price);
+            const n = quantity.valueAsNumber;
+            document.querySelector("[data-unit-price]").textContent = formatCurrency(price);
+            const original = document.querySelector("[data-list-price]");
+            if (original) original.textContent = formatCurrency(choice.dataset.list);
+            orderForm.querySelector("[data-order-size-price]").textContent = quantity.validity.valid
+                ? "Tạm tính: " + formatCurrency(price * n) : "Nhập số lượng từ 1 đến 99";
+            orderForm.querySelector("[data-order-line]").textContent = quantity.validity.valid
+                ? n + " × " + orderForm.dataset.dishName + " (Size " + choice.value + ")" : "";
+            for (const button of orderForm.querySelectorAll("[data-step]"))
+                button.disabled = button.dataset.step === "-1" ? n <= 1 : n >= 99;
         };
-        size.form.addEventListener("input", updateTotal);
+        for (const button of orderForm.querySelectorAll("[data-step]")) {
+            button.addEventListener("click", () => {
+                quantity.value = Math.max(1, Math.min(99, Math.trunc(quantity.valueAsNumber || 1) + Number(button.dataset.step)));
+                updateTotal();
+            });
+        }
+        orderForm.addEventListener("input", updateTotal);
+        window.addEventListener("pageshow", updateTotal);
         updateTotal();
     }
 
@@ -510,13 +526,6 @@ document.addEventListener("change", function (event) {
     field.hidden = !event.target.checked;
     field.querySelector("input").disabled = !event.target.checked;
     if (event.target.checked) field.querySelector("input").focus();
-});
-
-document.addEventListener("change", function (event) {
-    if (!event.target.matches("[data-order-size]")) return;
-    const option = event.target.selectedOptions[0];
-    event.target.form.querySelector("[data-order-size-price]").textContent =
-        option.dataset.price || "Vui lòng chọn size";
 });
 
 document.addEventListener("change", event => {
