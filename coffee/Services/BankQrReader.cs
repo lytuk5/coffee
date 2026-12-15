@@ -33,17 +33,38 @@ public static class BankQrReader
     }
 
     // VietQR NAPAS account transfer. Discard the source amount and transfer message.
-    public static Recipient? Parse(string text)
+    public static string? PaymentPayload(CafeDuaHau.Models.Order order)
     {
-        if (text.Length < 12 || text[^8..^4] != "6304") return null;
+        var bank = QrBanks.All.FirstOrDefault(b => b.Code.Equals(order.BankTransferBankCode, StringComparison.OrdinalIgnoreCase)
+            || b.Bin == order.BankTransferBankCode || b.Name.Equals(order.BankTransferBankCode, StringComparison.OrdinalIgnoreCase));
+        var number = order.BankTransferAccountNumber;
+        if (bank == null || number is not { Length: >= 3 and <= 19 } || !number.All(char.IsAsciiDigit)
+            || order.TotalAmount <= 0 || order.Id.Length != 32 || !order.Id.All(Uri.IsHexDigit)) return null;
+        static string Field(string tag, string value) => FormattableString.Invariant($"{tag}{value.Length:D2}{value}");
+        var recipient = Field("00", bank.Bin) + Field("01", number);
+        var merchant = Field("00", "A000000727") + Field("01", recipient) + Field("02", "QRIBFTTA");
+        var data = "000201010212" + Field("38", merchant) + "5303704"
+            + Field("54", order.TotalAmount.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            + "5802VN" + Field("62", Field("08", order.BankTransferReference)) + "6304";
+        return data + Checksum(data);
+    }
+
+    private static string Checksum(string data)
+    {
         ushort crc = 0xffff;
-        foreach (var b in System.Text.Encoding.UTF8.GetBytes(text[..^4]))
+        foreach (var b in System.Text.Encoding.UTF8.GetBytes(data))
         {
             crc ^= (ushort)(b << 8);
             for (var i = 0; i < 8; i++)
                 crc = (ushort)((crc << 1) ^ ((crc & 0x8000) != 0 ? 0x1021 : 0));
         }
-        if (!text.EndsWith(crc.ToString("X4"), StringComparison.OrdinalIgnoreCase)) return null;
+        return crc.ToString("X4");
+    }
+
+    public static Recipient? Parse(string text)
+    {
+        if (text.Length < 12 || text[^8..^4] != "6304") return null;
+        if (!text.EndsWith(Checksum(text[..^4]), StringComparison.OrdinalIgnoreCase)) return null;
         var root = Fields(text);
         if (root.GetValueOrDefault("00") != "01" || root.GetValueOrDefault("53") != "704" ||
             root.GetValueOrDefault("58") != "VN") return null;

@@ -4,7 +4,9 @@ public enum OrderStatus
 {
     Pending,    // Đã đặt
     Cancelled,  // Đã hủy
-    Delivered   // Đã giao hàng
+    Delivered,  // Đã giao hàng
+    Preparing,
+    Shipping
 }
 
 public static class OrderStatusDisplay
@@ -14,6 +16,8 @@ public static class OrderStatusDisplay
         OrderStatus.Pending => "Đã đặt",
         OrderStatus.Cancelled => "Đã hủy",
         OrderStatus.Delivered => "Đã giao hàng",
+        OrderStatus.Preparing => "Đang pha chế",
+        OrderStatus.Shipping => "Đang giao hàng",
         _ => "Không xác định"
     };
 }
@@ -57,6 +61,10 @@ public class Order
     public string BankTransferReference => BankTransferBankCode is null ? $"DH-{Id}" : $"DH{Id}";
     public long? BankTransferTransactionId { get; set; }
     public DateTime? TransferConfirmedAtUtc { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public bool RefundRecorded { get; set; }
+    public const int PaymentMinutes = 15;
+    public DateTime DeadlineUtc => (CreatedAtUtc ?? CreatedAt.AddHours(-7)).AddMinutes(PaymentMinutes);
     public bool AwaitsTransfer => Status == OrderStatus.Pending && PaymentMethod == "transfer" && !TransferConfirmedAtUtc.HasValue;
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
     public bool CanReorder => Status is OrderStatus.Cancelled or OrderStatus.Delivered;

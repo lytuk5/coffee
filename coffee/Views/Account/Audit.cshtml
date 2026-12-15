@@ -1,0 +1,10 @@
+@model List<CafeDuaHau.Services.SecurityEvent>
+@{ ViewData["Title"] = "Nhật ký bảo mật"; }
+<section class="view view-tracking">
+    <h2>Nhật ký bảo mật</h2>
+    <p>100 yêu cầu gần nhất theo giờ Việt Nam. Xem nhật ký từng đơn để kiểm tra kết quả xử lý.</p>
+    @foreach (var row in Model)
+    {
+        <p>@row.OccurredUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss") · @row.Actor · @row.Activity · @row.Outcome</p>
+    }
+</section>

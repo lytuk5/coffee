@@ -6,9 +6,9 @@
 <div class="order-info">
 <dl class="order-contact">
     <div><dt>Người nhận</dt><dd>@Model.CustomerName</dd></div>
-    <div><dt>Số điện thoại</dt><dd>@Model.CustomerPhone</dd></div>
-    <div><dt>Địa chỉ giao hàng</dt><dd>@Model.DeliveryAddress</dd></div>
-    @if (!string.IsNullOrEmpty(Model.Note))
+    <div><dt>Số điện thoại</dt><dd>@(Model.CanReorder ? CafeDuaHau.Services.Privacy.Phone(Model.CustomerPhone) : Model.CustomerPhone)</dd></div>
+    <div><dt>Địa chỉ giao hàng</dt><dd>@(Model.CanReorder ? "Đã ẩn sau khi kết thúc đơn" : Model.DeliveryAddress)</dd></div>
+    @if (!Model.CanReorder && !string.IsNullOrEmpty(Model.Note))
     {
         <div><dt>Ghi chú giao hàng</dt><dd>@Model.Note</dd></div>
     }
@@ -18,11 +18,12 @@
     @if (Model.TransferConfirmedAtUtc.HasValue)
     {
         <div><dt>Trạng thái</dt><dd>@(Model.Status == OrderStatus.Cancelled
-            ? "Đã ghi nhận tiền cho đơn đã hủy. Vui lòng liên hệ cửa hàng."
+            ? Model.RefundRecorded ? "Quán đã xác nhận hoàn tiền" : Model.BankTransferDemo ? "Đã hủy đơn mô phỏng" : "Đã nhận tiền cho đơn đã hủy · Chờ hoàn tiền"
             : "Đã xác nhận nhận tiền")</dd></div>
     }
-    @if (Model.AwaitsTransfer)
+    @if (managing && Model.AwaitsTransfer && Model.DeadlineUtc > DateTime.UtcNow)
     {
+        <div><dt>Hạn thanh toán</dt><dd>@Model.DeadlineUtc.AddHours(7).ToString("HH:mm:ss dd/MM/yyyy") (giờ Việt Nam)</dd></div>
         <div><dt>Trạng thái</dt><dd class="payment-pending">Chờ xác nhận tiền về</dd></div>
         @if (Model.BankTransferRecipient is not null)
         {
@@ -47,6 +48,10 @@
     {
         <tr>
             <td>
+                @if (!managing && ViewData["Images"] is Dictionary<string, string> images)
+                {
+                    <img src="@(images.GetValueOrDefault(item.ItemId) ?? "/images/menu/placeholder.svg")" data-menu-fallback width="32" height="32" alt="" />
+                }
                 @item.Name@(item.Size is not null ? $" ({item.Size})" : "")
                 @if (!string.IsNullOrEmpty(item.Note))
                 {
@@ -73,10 +78,9 @@ else if (Model.CustomerAccountId.HasValue && Model.Status != OrderStatus.Cancell
 {
     <p class="points-note">@(Model.Status == OrderStatus.Delivered ? "Đã cộng 1 điểm thân thiết" : "Nhận 1 điểm khi giao thành công")</p>
 }
+@if (managing)
+{
 <div class="order-card-footer">
     <span class="order-total">@Money.Format(Model.TotalAmount)</span>
-    @if (!managing)
-    {
-        <span class="order-time">@((Model.CreatedAtUtc?.AddHours(7) ?? Model.CreatedAt).ToString("HH:mm dd/MM/yyyy"))</span>
-    }
 </div>
+}

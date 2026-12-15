@@ -73,6 +73,7 @@
             @if (Model.TransferAvailable)
             {
                 <div class="transfer-checkout-summary" data-transfer-summary data-qr="@(Model.HasQr ? "yes" : "no")" hidden="@(Model.PaymentMethod != "transfer")">
+                    <p>Đơn tự hủy nếu chưa xác nhận nhận tiền sau @Order.PaymentMinutes phút.</p>
                     <strong>Số tiền cần chuyển @Money.Format(Model.Total)</strong>
                     @if (Model.TransferDemo)
                     {

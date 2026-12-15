@@ -37,7 +37,7 @@
                     var errorId = $"cart-quantity-error-{index}";
                     <div class="cart-item-row">
                         <img class="cart-item-img" src="@CafeDuaHau.Services.MenuImages.Existing(Hosting, item.ImageUrl)" alt="@item.Name"
-                             onerror="this.onerror=null;this.src='/images/menu/placeholder.svg'" />
+                             data-menu-fallback />
                         <div class="cart-item-details">
                             <h4 class="cart-item-name">@(item.Size != null ? $"{item.Name} ({item.Size})" : item.Name)</h4>
                             @if (!string.IsNullOrEmpty(item.Note))

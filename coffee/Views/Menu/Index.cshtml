@@ -15,7 +15,7 @@
             @if (User.IsInRole("Admin"))
             {
                 <button type="button" class="btn-secondary" aria-haspopup="dialog"
-                        onclick="document.getElementById('banner-dialog').showModal()">Sửa banner</button>
+                        data-show-dialog="banner-dialog">Sửa banner</button>
             }
         </div>
     </div>
@@ -59,7 +59,7 @@
         <div class="coffee-menu-category">
             <label for="menu-category">Phân loại món</label>
             <select id="menu-category" name="category" class="coffee-category-select"
-                    onchange="this.form.requestSubmit()">
+                    data-auto-submit>
                 <option value="all" selected="@(Model.ActiveCategory == "all")">Tất cả món</option>
                 @foreach (var category in Model.Categories)
                 {
@@ -95,7 +95,7 @@
             <div class="menu-item-card @(!item.IsAvailable ? "is-sold-out" : "")">
                 <a class="menu-item-image menu-detail-link" asp-action="Details" asp-route-id="@item.Id">
                     <img src="@cardImage" alt="@item.Name" loading="lazy"
-                         onerror="this.onerror=null;this.src='/images/menu/placeholder.svg'" />
+                         data-menu-fallback />
                     <partial name="_Badges" model="item" />
                     @if (!item.IsAvailable)
                     {

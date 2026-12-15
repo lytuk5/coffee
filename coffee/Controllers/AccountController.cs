@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CafeDuaHau.Controllers;
 
-public partial class AccountController(CafeDbContext database, CartService cart) : Controller
+public partial class AccountController(CafeDbContext database, CartService cart, AccountSecurity security, CafeDuaHau.Hubs.ChatGuard chat) : Controller
 {
     [Authorize, HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public IActionResult Profile([FromServices] OrderRepository orders)
@@ -22,7 +22,7 @@ public partial class AccountController(CafeDbContext database, CartService cart)
         if (User.IsInRole("Admin")) return PartialView("_Profile");
         if (!User.IsInRole("Customer")) return Forbid();
         var id = CustomerIdentity.GetId(User);
-        ViewData["Phone"] = database.CustomerAccounts.Where(c => c.Id == id).Select(c => c.PhoneNumber).Single();
+        ViewData["Phone"] = Privacy.Phone(database.CustomerAccounts.Where(c => c.Id == id).Select(c => c.PhoneNumber).Single());
         ViewData["Points"] = orders.GetPoints(id);
         return PartialView("_Profile", database.LoyaltySettings.AsNoTracking().Single());
     }
@@ -52,7 +52,16 @@ public partial class AccountController(CafeDbContext database, CartService cart)
             var admin = await database.AdminAccounts.AsNoTracking().SingleOrDefaultAsync();
             if (admin is not null && PasswordMatches(admin, admin.PasswordHash, form.Password))
             {
-                await SignIn(admin.UserName, "admin", "Admin", admin.LoginVersion);
+                var code = Request.Form["AdminCode"].ToString().Trim();
+                var recovery = code.Length == 32 && security.Enabled(admin.Id);
+                if (!security.Verify(admin.Id, code))
+                {
+                    ViewData["NeedCode"] = true;
+                    ModelState.AddModelError("", "Nhập mật khẩu và mã xác thực mới hoặc mã dự phòng.");
+                    return AccountView(nameof(Login), form);
+                }
+                await SignIn(admin.UserName, "admin", "Admin", admin.LoginVersion, recovery);
+                if (recovery) return RedirectToAction(nameof(Security));
                 return SignedInDestination(null, isAdmin: true);
             }
         }
@@ -78,6 +87,7 @@ public partial class AccountController(CafeDbContext database, CartService cart)
             : AccountView(nameof(Register), new RegisterForm { ReturnUrl = returnUrl });
 
     [HttpPost]
+    [EnableRateLimiting("registration")]
     public async Task<IActionResult> Register(RegisterForm form)
     {
         if (User.Identity?.IsAuthenticated == true)
@@ -123,6 +133,8 @@ public partial class AccountController(CafeDbContext database, CartService cart)
     [HttpPost]
     public async Task<IActionResult> Logout()
     {
+        chat.Disconnect(User.FindFirstValue(ClaimTypes.NameIdentifier)!, User.FindFirstValue("session_id"));
+        HttpContext.Session.Clear();
         cart.Clear();
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return RedirectToAction("Index", "Menu");
@@ -164,6 +176,7 @@ public partial class AccountController(CafeDbContext database, CartService cart)
                 .SetProperty(account => account.LoginVersion, account => account.LoginVersion + 1), cancellationToken);
 
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        if (updated == 1) chat.Disconnect("admin");
         if (updated == 1)
             TempData["Success"] = "Đã đổi mật khẩu. Vui lòng đăng nhập lại bằng mật khẩu mới.";
         else
@@ -188,16 +201,21 @@ public partial class AccountController(CafeDbContext database, CartService cart)
         new PasswordHasher<TAccount>().VerifyHashedPassword(account, hash, password)
             != PasswordVerificationResult.Failed;
 
-    private Task SignIn(string userName, string accountId, string role, long loginVersion = 0)
+    private Task SignIn(string userName, string accountId, string role, long loginVersion = 0, bool recovered = false)
     {
         var scheme = CookieAuthenticationDefaults.AuthenticationScheme;
         var versionClaim = role == "Admin" ? AdminAccount.LoginVersionClaim : CustomerIdentity.LoginVersionClaim;
         var identity = new ClaimsIdentity(
-            [new Claim("avatar_color", Random.Shared.Next(6).ToString()),
+            [new Claim("session_id", Guid.NewGuid().ToString("N")),
+             new Claim("avatar_color", Random.Shared.Next(6).ToString()),
              new Claim(ClaimTypes.Name, userName), new Claim(ClaimTypes.NameIdentifier, accountId),
              new Claim(ClaimTypes.Role, role),
              new Claim(versionClaim, loginVersion.ToString(System.Globalization.CultureInfo.InvariantCulture))], scheme);
-        return HttpContext.SignInAsync(scheme, new ClaimsPrincipal(identity));
+        if (recovered) identity.AddClaim(new Claim("recovered", "1"));
+        HttpContext.Items["AuthenticatedActor"] = userName;
+        return HttpContext.SignInAsync(scheme, new ClaimsPrincipal(identity), role == "Admin"
+            ? new AuthenticationProperties { ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(20), AllowRefresh = true }
+            : null);
     }
 
     private IActionResult SignedInDestination(string? returnUrl, bool isAdmin)

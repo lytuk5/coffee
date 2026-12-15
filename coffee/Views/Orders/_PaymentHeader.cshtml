@@ -1,0 +1,24 @@
+@model Order
+<header class="main-header pay-header">
+    <div class="header-container">
+        <a class="logo-area" asp-controller="Menu" asp-action="Index">
+            <img src="~/images/logo.svg" alt="" class="logo-img" />
+            <span class="logo-text">Dưa hấu coffee</span>
+        </a>
+        <ol class="pay-steps" aria-label="Tiến trình đặt hàng">
+            <li>1. Giỏ hàng</li><li>2. Đặt hàng</li><li aria-current="step">3. Thanh toán</li>
+        </ol>
+        <div class="pay-nav">
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <button type="button" class="account-orb tone-@(User.FindFirst("avatar_color")?.Value)" data-profile-url="@Url.Action("Profile","Account")" aria-label="Thông tin tài khoản">@char.ToUpperInvariant(User.Identity.Name?.FirstOrDefault(char.IsLetter) ?? 'A')</button>
+                <form hidden id="account-logout" method="post" asp-controller="Account" asp-action="Logout"></form>
+            }
+            <form method="post" asp-action="Cancel">
+                <input type="hidden" name="id" value="@Model.Id" />
+                <input type="hidden" name="page" value="@ViewData["OrderPage"]" />
+                <button class="pay-btn" data-confirm="Chỉ hủy nếu bạn chưa chuyển tiền. Bạn muốn hủy đơn này?">Hủy đơn hàng</button>
+            </form>
+        </div>
+    </div>
+</header>

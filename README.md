@@ -88,11 +88,13 @@ Khi đưa dự án lên GitHub, giữ tệp SQL và migrations trong mã nguồn
 
 ### Bật thanh toán chuyển khoản
 
-Khi chạy phát triển với cơ sở dữ liệu chưa có cấu hình nhận tiền, khách có thể chọn **Chuyển khoản (QR)** bằng tài khoản mô phỏng. Profile **Dua Hau Coffee Demo** luôn dùng tài khoản mô phỏng và cơ sở dữ liệu riêng. Sau khi đặt đơn, nút **Mô phỏng đã nhận tiền** cho phép thử cập nhật trạng thái. Mã QR demo chỉ chứa thông tin thử. Hãy dùng cơ sở dữ liệu demo cho các lượt thử.
+Khi chạy phát triển với cơ sở dữ liệu chưa có cấu hình nhận tiền, khách có thể chọn **Chuyển khoản (QR)** bằng tài khoản mô phỏng. Profile **Dua Hau Coffee Demo** luôn dùng tài khoản mô phỏng và cơ sở dữ liệu riêng. Sau khi đặt đơn, khách được chuyển đến trang thanh toán. Khách có thể mở lại trang từ **Đơn của tôi** trong thời hạn 15 phút. Khách không thể tự xác nhận đã nhận tiền. Mã QR demo chỉ chứa thông tin thử. Hãy dùng cơ sở dữ liệu demo cho các lượt thử.
 
-Để nhận tiền thật, mở **Chuyển khoản** trên bản chính. Tải một ảnh VietQR chuyển khoản đến tài khoản (PNG, JPG hoặc WebP tối đa 2 MB). Hệ thống đọc ngân hàng và số tài khoản từ mã QR. Kiểm tra lại, nhập tên chủ tài khoản và lưu. Với ảnh chỉ có chữ hoặc không đọc được mã, chọn ngân hàng và nhập thông tin thủ công. Nếu đã lưu ảnh, cần tải ảnh mới khi đổi tài khoản. Máy chủ tra mã ngân hàng theo Services/QrBanks.cs. Mỗi đơn mới dùng số tiền sau ưu đãi và mã đơn riêng để tạo QR qua vietqr.app. Đổi tài khoản không ảnh hưởng đến các đơn đã tạo.
+Để nhận tiền thật, mở **Chuyển khoản** trên bản chính. Tải một ảnh VietQR chuyển khoản đến tài khoản (PNG, JPG hoặc WebP tối đa 2 MB). Hệ thống đọc ngân hàng và số tài khoản từ mã QR. Kiểm tra lại, nhập tên chủ tài khoản và lưu. Với ảnh chỉ có chữ hoặc không đọc được mã, chọn ngân hàng và nhập thông tin thủ công. Nếu đã lưu ảnh, cần tải ảnh mới khi đổi tài khoản. Máy chủ tra mã ngân hàng theo Services/QrBanks.cs. Mỗi đơn mới dùng số tiền sau ưu đãi và mã đơn riêng để tạo VietQR trực tiếp trên máy chủ của quán. Đổi tài khoản không ảnh hưởng đến các đơn đã tạo.
 
-Khi admin chưa lưu tài khoản, website cũng có thể đọc các biến môi trường `BankTransfer__BankName`, `BankTransfer__AccountNumber`, `BankTransfer__AccountName` và `BankTransfer__BankCode` (mã ngân hàng để tạo QR). Chủ quán dùng bộ lọc đơn chờ chuyển khoản để đối chiếu giao dịch và xác nhận đã nhận tiền. Đơn chưa xác nhận từ 30 phút trở lên được đánh dấu để chủ quán xem xét hủy và trả tồn kho. Việc hủy và hoàn tiền do chủ quán xử lý.
+Khi admin chưa lưu tài khoản, website cũng có thể đọc các biến môi trường `BankTransfer__BankName`, `BankTransfer__AccountNumber`, `BankTransfer__AccountName` và `BankTransfer__BankCode` (mã ngân hàng để tạo QR). Chủ quán dùng bộ lọc đơn chờ chuyển khoản để đối chiếu giao dịch và xác nhận đã nhận tiền. Đơn chuyển khoản chưa xác nhận hết hạn sau 15 phút. Khi ứng dụng chạy, dịch vụ kiểm tra mỗi 15 giây và hủy đơn hết hạn, hoàn kho và trả điểm. Khi nâng cấp, đối chiếu các đơn đang chờ trước khi khởi động vì quy tắc này áp dụng cả cho đơn cũ.
+
+Quán lần lượt xác nhận pha chế, giao hàng và giao thành công. Đơn chuyển khoản phải được xác nhận nhận tiền trước khi pha chế. Trong **Đơn hàng**, mở **Nhật ký đơn hàng** để xem thay đổi từ khi nâng cấp. Mở **Đối soát & hoàn tiền** để kiểm tra giao dịch lệch và các đơn đã hủy nhưng đã nhận tiền. Quán hoàn tiền qua ngân hàng rồi nhập mã giao dịch để ghi nhận. Việc ghi chú đối soát không xác nhận thanh toán.
 
 #### Tự xác nhận chuyển khoản với SePay
 
@@ -112,12 +114,22 @@ Nếu số tiền hoặc thông tin chuyển khoản không khớp, đơn vẫn 
 - Khi đặt hộ, quản trị viên nhập tên đăng nhập của khách ở bước thanh toán. Đơn thuộc người đặt, khách chỉ nhận điểm khi giao thành công. Để trống nếu không tích điểm. Xem lại trong **Đơn hàng**, có thể tìm bằng tên đăng nhập.
 - Ứng dụng tự áp dụng migration `20261214120000_AssistedPoints` khi khởi động. Trường `Orders.AssistedCustomerId` lưu tài khoản nhận điểm cho đơn đặt hộ.
 
+### Bảo vệ tài khoản và triển khai
+
+- Bản chính thức cần HTTPS đến ứng dụng. Nếu dùng reverse proxy, cấu hình kết nối HTTPS đến Kestrel hoặc khai báo proxy tin cậy và xử lý giao thức chuyển tiếp trước khi bật chuyển hướng. Chỉ dùng Development khi thử trên máy.
+- Đăng nhập admin, mở ảnh đại diện → **Xác thực hai lớp**. Xác nhận mật khẩu, quét QR bằng ứng dụng xác thực, nhập mã mới và cất mã dự phòng một lần ngoài thiết bị. Nếu dùng mã dự phòng, vào trang này để tắt, sau đó bật lại trên thiết bị mới. Lưu bền vững và bảo vệ khóa ASP.NET Core Data Protection khi triển khai, vì khóa này bảo vệ thông tin xác thực.
+- Phiên admin có thời hạn trượt 20 phút. **Đăng xuất mọi thiết bị** thu hồi phiên tài khoản. Mục **Nhật ký bảo mật** hiển thị 100 sự kiện gần nhất. Nhật ký đơn hàng lưu kết quả chuyển trạng thái.
+- Giới hạn đăng ký 5 lần/phút/IP, đặt hàng 20 lần/phút/IP và gửi chat 30 tin/phút/tài khoản. Các giới hạn và danh sách kết nối đang mở nằm trong bộ nhớ từng máy chủ.
+- NuGet kiểm tra cả thư viện gián tiếp khi restore. Dependabot được cấu hình đề xuất cập nhật hằng tuần trên GitHub sau khi đưa cấu hình lên nhánh mặc định.
+
 ### Chạy kiểm thử hồi quy đặt hàng
 
 Cần PowerShell 7, `sqlcmd` và SQL Server LocalDB. Từ thư mục repo, khởi động một phiên riêng dùng cơ sở dữ liệu thử có tên bắt đầu bằng `CafeDuaHauTest_`:
 
 ```powershell
 $env:ConnectionStrings__CafeDatabase = 'Server=(localdb)\MSSQLLocalDB;Database=CafeDuaHauTest_Checkout;Integrated Security=True;TrustServerCertificate=True'
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:BankTransfer__Demo = 'false'
 $env:BankTransfer__BankName = 'Test Bank'
 $env:BankTransfer__AccountNumber = '00000000'
 $env:BankTransfer__AccountName = 'Test Account'

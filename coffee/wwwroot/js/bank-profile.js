@@ -39,9 +39,9 @@
             if (account) {
                 bank.value = account.bankName;
                 number.value = account.accountNumber;
-                message.textContent = 'Đã đọc VietQR. Kiểm tra lại ngân hàng, số tài khoản và nhập tên chủ tài khoản trước khi lưu.';
+                message.textContent = 'Đã đọc mã QR. Kiểm tra lại ngân hàng, số tài khoản và nhập tên chủ tài khoản trước khi lưu.';
             } else {
-                message.textContent = 'Không đọc được VietQR chuyển khoản. Chọn ảnh rõ hơn hoặc nhập thông tin bên dưới để tạo QR từ tài khoản.';
+                message.textContent = 'Không đọc được mã QR chuyển khoản. Chọn ảnh rõ hơn hoặc nhập thông tin bên dưới để tạo QR từ tài khoản.';
             }
         } catch {
             if (controller.signal.aborted) return;

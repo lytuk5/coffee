@@ -313,6 +313,8 @@ a.btn-block {
     text-align: start;
 }
 
+.order-card .status-preparing { color: #834209; background: #fff1d6; }
+.order-card .status-shipping { color: #194d85; background: #e5f2ff; }
 .order-card .status-delivered {
     background: var(--color-selected-bg);
     color: var(--color-selected-text);

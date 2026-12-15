@@ -1,0 +1,67 @@
+@model Order
+@{
+    ViewData["Title"] = "Thanh toán chuyển khoản";
+    var page = (int)ViewData["OrderPage"]!;
+    var back = Url.Action("Index","Orders",new {page},null,null,"order-" + Model.Id);
+    var parts = Model.BankTransferRecipient?.Split(" · ", 3) ?? [];
+    var bank = parts.ElementAtOrDefault(0);
+    var account = Model.BankTransferAccountNumber ?? parts.ElementAtOrDefault(1);
+    var holder = parts.ElementAtOrDefault(2);
+    var hasQr = Model.BankTransferDemo || CafeDuaHau.Services.BankQrReader.PaymentPayload(Model) != null;
+    var qr = Url.Action(Model.BankTransferDemo ? "DemoQr" : "TransferQr", new { id = Model.Id });
+    var remaining = Math.Max(0, (int)Math.Ceiling((Model.DeadlineUtc - DateTime.UtcNow).TotalSeconds));
+    var code = Model.Id[^6..].ToUpperInvariant();
+}
+<section class="pay-sheet" data-check="@Url.Action("PaymentStatus",new { id = Model.Id })" data-back="@back" data-seconds="@remaining">
+    <a class="pay-btn" href="@back">← Quay lại Đơn hàng của tôi</a>
+    <h1>Thanh toán chuyển khoản</h1>
+    <p>Đơn hàng <strong>#@code</strong> · Tổng tiền <strong>@Money.Format(Model.TotalAmount)</strong></p>
+    <div class="pay-clock">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="8"/><path d="M9 2h6m-3 4V2m0 7v5l3 2"/></svg>
+        <span>Vui lòng chuyển khoản trong vòng</span>
+        <time role="timer">@TimeSpan.FromSeconds(remaining).ToString(@"mm\:ss")</time>
+    </div>
+    @if (Model.BankTransferDemo)
+    {
+        <p class="pay-demo">ⓘ Chế độ thử nghiệm · Tài khoản ảo, vui lòng không chuyển tiền thật.</p>
+    }
+    <div class="pay-columns">
+        @if (hasQr)
+        {
+            <section class="pay-panel pay-qr">
+                <h2>Quét mã QR để thanh toán</h2>
+                <div class="pay-square"><img src="@qr" width="224" height="224" alt="Mã QR thanh toán đơn @code" /></div>
+                <a class="pay-btn" href="@qr" download="QR-@(code).png">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Tải mã QR về máy
+                </a>
+                <p>@(Model.BankTransferDemo ? "Mã QR chỉ dùng để thử giao diện." : "Mở ứng dụng ngân hàng để quét mã.")</p>
+            </section>
+        }
+        <section class="pay-panel pay-info">
+            <h2>Thông tin chuyển khoản</h2>
+            <dl>
+            @foreach (var (label, value, copied) in new (string, string?, string?)[]
+            {
+                ("Ngân hàng", bank, bank), ("Số tài khoản", account, account),
+                ("Tên chủ tài khoản", holder, holder),
+                ("Số tiền", Money.Format(Model.TotalAmount), Model.TotalAmount.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                ("Nội dung chuyển khoản", Model.BankTransferReference, Model.BankTransferReference)
+            })
+            {
+                <div><dt>@label</dt><dd>@(value ?? "Chưa có thông tin")</dd>
+                    @if (!string.IsNullOrEmpty(copied))
+                    {
+                        <dd><button class="pay-btn" data-copy="@copied" aria-label="Sao chép @label">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 8V3H3v12h5"/></svg><span>Sao chép</span>
+                        </button></dd>
+                    }
+                </div>
+            }
+            </dl>
+            <p>ⓘ Giữ nguyên số tiền và nội dung chuyển khoản để hệ thống đối chiếu đúng đơn.</p>
+        </section>
+    </div>
+    <footer><span role="status" class="pay-check">@(Model.BankTransferDemo ? "Đang chờ thanh toán thử" : "Đang tự động kiểm tra thanh toán")</span>
+        <span>Nếu đã chuyển tiền, vui lòng không chuyển lần nữa.</span>
+    </footer>
+</section>

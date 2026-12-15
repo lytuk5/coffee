@@ -21,9 +21,9 @@
         <div class="admin-actions">
             <a asp-action="Edit" class="btn-primary" data-add-menu>+ Thêm món</a>
             <button type="button" class="btn-secondary" aria-haspopup="dialog"
-                    onclick="document.getElementById('stock-dialog').showModal()">Tồn kho</button>
+                    data-show-dialog="stock-dialog">Tồn kho</button>
             <button type="button" class="btn-secondary" aria-haspopup="dialog"
-                    onclick="document.getElementById('loyalty-dialog').showModal()">Ưu đãi</button>
+                    data-show-dialog="loyalty-dialog">Ưu đãi</button>
         </div>
         <form method="get" asp-action="Index" class="coffee-admin-filters">
             <input type="search" name="q" value="@ViewData["Keyword"]" placeholder="Tìm kiếm món ăn..." aria-label="Tìm món" />
@@ -74,7 +74,7 @@
                                             type="submit">@(item.IsPaused ? "Mở bán lại" : "Ngừng bán")</button>
                                 </form>
                                 <form method="post" asp-action="Delete" asp-route-id="@item.Id"
-                                      onsubmit="return confirm('Xóa vĩnh viễn món, ảnh và các đánh giá? Chọn Ngừng bán nếu muốn giữ dữ liệu.')">
+                                      data-ask-delete>
                                     <button class="btn-secondary delete-item">Xóa vĩnh viễn</button>
                                 </form>
                             </div>
@@ -231,7 +231,7 @@
     <div data-menu-dialog-content></div>
 </dialog>
 @section Scripts {
-    <script>
+    <script nonce="@Context.Items["CspNonce"]">
         function openAdminDialog() {
             if (!['#stock-dialog', '#loyalty-dialog'].includes(window.location.hash)) return;
             document.getElementById('profile-dialog')?.close();

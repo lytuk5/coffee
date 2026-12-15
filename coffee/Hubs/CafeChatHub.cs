@@ -10,12 +10,17 @@ namespace CafeDuaHau.Hubs;
 [Authorize(Roles = "Admin,Customer")]
 public class CafeChatHub(CafeDbContext database) : Hub
 {
-    private const string AdminGroup = "chat-admins";
+    private async Task<string> CurrentAdminGroup()
+    {
+        var version = await database.AdminAccounts.Select(a => (long?)a.LoginVersion)
+            .SingleOrDefaultAsync(Context.ConnectionAborted);
+        return $"chat-admins:{version}";
+    }
     private bool IsAdmin => Context.User!.IsInRole("Admin");
 
     public override async Task OnConnectedAsync()
     {
-        var group = IsAdmin ? AdminGroup : (await GetConversationAsync(null)).Group;
+        var group = IsAdmin ? $"chat-admins:{Context.User!.FindFirst(AdminAccount.LoginVersionClaim)?.Value}" : (await GetConversationAsync(null)).Group;
         await Groups.AddToGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted);
         await base.OnConnectedAsync();
     }
@@ -69,7 +74,7 @@ public class CafeChatHub(CafeDbContext database) : Hub
 
         database.ChatMessages.Add(message);
         await database.SaveChangesAsync(Context.ConnectionAborted);
-        await Clients.Groups(AdminGroup, group).SendAsync("MessageReceived", message, IsAdmin ? null : Context.User?.Identity?.Name);
+        await Clients.Groups(await CurrentAdminGroup(), group).SendAsync("MessageReceived", message, IsAdmin ? null : Context.User?.Identity?.Name);
         return message;
     }
 
@@ -85,7 +90,7 @@ public class CafeChatHub(CafeDbContext database) : Hub
             return false;
 
         var (_, group) = await GetConversationAsync(customerId);
-        await Clients.Groups(AdminGroup, group)
+        await Clients.Groups(await CurrentAdminGroup(), group)
             .SendAsync("MessageDeleted", customerId, messageId);
         return true;
     }

@@ -10,7 +10,7 @@ namespace CafeDuaHau.Controllers;
 [ApiController]
 [Route("webhooks/sepay")]
 public partial class BankTransferWebhookController(
-    BankTransfer bankTransfer, OrderRepository orders, ILogger<BankTransferWebhookController> logger) : ControllerBase
+    BankTransfer bankTransfer, OrderRepository orders) : ControllerBase
 {
     [HttpPost]
     [IgnoreAntiforgeryToken]
@@ -36,12 +36,8 @@ public partial class BankTransferWebhookController(
             return BadRequest();
 
         var codes = OrderCode().Matches(transfer.Content ?? "");
-        if (codes.Count == 1)
-        {
-            var orderId = codes[0].Groups[1].Value.ToLowerInvariant();
-            if (!orders.RecordBankTransfer(orderId, transfer.AccountNumber.Trim(), (int)transfer.TransferAmount, transfer.Id))
-                logger.LogInformation("SePay transaction {TransactionId} did not update order {OrderId}.", transfer.Id, orderId);
-        }
+        var orderId = codes.Count == 1 ? codes[0].Groups[1].Value.ToLowerInvariant() : null;
+        orders.RecordBankTransfer(orderId, transfer.AccountNumber.Trim(), (int)transfer.TransferAmount, transfer.Id);
 
         return Ok(new { success = true });
     }

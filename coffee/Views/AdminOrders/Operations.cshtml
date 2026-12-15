@@ -1,0 +1,52 @@
+@model CafeDuaHau.Services.OperationsPage
+@{ ViewData["Title"] = "Đối soát và hoàn tiền"; }
+<section class="view view-tracking admin-orders">
+    <a asp-action="Index">← Quản lý đơn hàng</a>
+    <h2>Đơn cần hoàn tiền</h2>
+    <p>Kiểm tra sao kê và hoàn tiền qua ngân hàng trước khi ghi nhận. Thao tác này chỉ lưu mã tham chiếu.</p>
+    @if (Model.Refunds.Count == 0) { <p>Không có đơn cần hoàn trên trang này.</p> }
+    <div class="orders-list">
+    @foreach (var order in Model.Refunds)
+    {
+        <article class="order-card">
+            <h3>@order.CustomerName · @Money.Format(order.TotalAmount)</h3>
+            <p>@CafeDuaHau.Services.Privacy.Phone(order.CustomerPhone) · Đơn #@order.Id</p>
+            <p>@(order.BankTransferTransactionId is long tx ? $"SePay #{tx}" : "Quán xác nhận thủ công") · @order.TransferConfirmedAtUtc?.AddHours(7).ToString("dd/MM/yyyy HH:mm")</p>
+            <a asp-action="History" asp-route-id="@order.Id">Nhật ký đơn hàng</a>
+            <form method="post" asp-action="Refund" class="admin-actions order-admin-actions">
+                <input type="hidden" name="id" value="@order.Id" />
+                <input class="menu-search-input" name="reference" aria-label="Mã giao dịch hoàn tiền" placeholder="Mã giao dịch hoàn tiền" required maxlength="128" />
+                <button class="btn-primary" data-confirm="Bạn đã hoàn đủ tiền cho khách qua ngân hàng?">Ghi nhận đã hoàn</button>
+            </form>
+        </article>
+    }
+    </div>
+    <h2>Giao dịch cần đối soát</h2>
+    <p>Đối chiếu mã SePay với sao kê. Lưu kết quả ở đây không thay đổi trạng thái thanh toán của đơn.</p>
+    @if (Model.Reviews.Count == 0) { <p>Không có giao dịch trên trang này.</p> }
+    <div class="orders-list">
+    @foreach (var row in Model.Reviews)
+    {
+        <article class="order-card">
+            <h3>SePay #@row.TransactionId · @row.Reason</h3>
+            <p>@row.ReceivedUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm") · Đã nhận @Money.Format(row.Amount)</p>
+            @if (row.OrderId != null) { <p>Đơn #@row.OrderId</p> }
+            @if (row.Expected is int due) { <p>Cần thanh toán @Money.Format(due)</p> }
+            @if (row.ResolvedUtc is DateTime at)
+            {
+                <p>Đã xử lý · @row.ResolvedBy · @at.AddHours(7).ToString("dd/MM/yyyy HH:mm") · @row.Resolution</p>
+            }
+            else
+            {
+                <form method="post" asp-action="Resolve" class="admin-actions order-admin-actions">
+                    <input type="hidden" name="transactionId" value="@row.TransactionId" />
+                    <input class="menu-search-input" name="resolution" aria-label="Kết quả đối soát" placeholder="Kết quả đối soát" required maxlength="256" />
+                    <button class="btn-primary">Lưu kết quả</button>
+                </form>
+            }
+        </article>
+    }
+    </div>
+    @if (Model.Page > 1) { <a asp-action="Operations" asp-route-page="@(Model.Page - 1)">Trang trước</a> }
+    @if (Model.More) { <a asp-action="Operations" asp-route-page="@(Model.Page + 1)">Trang sau</a> }
+</section>

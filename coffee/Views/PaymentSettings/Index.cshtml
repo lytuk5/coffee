@@ -20,7 +20,7 @@
                 <p>Tải ảnh một lần. Mỗi đơn mới sẽ có mã QR riêng với số tiền và nội dung chuyển khoản tự điền.</p>
             </header>
             <div class="bank-wide bank-upload">
-                <label asp-for="ReferenceImage">@(ViewData["HasImage"] is true ? "Đổi ảnh tài khoản hoặc VietQR" : "Ảnh tài khoản hoặc VietQR")</label>
+                <label asp-for="ReferenceImage">@(ViewData["HasImage"] is true ? "Đổi ảnh tài khoản hoặc mã QR" : "Ảnh tài khoản hoặc mã QR")</label>
                 <img id="bank-preview" hidden="@(ViewData["HasImage"] is not true)" src="@(ViewData["HasImage"] is true ? Url.Action("ReferenceImage") : null)" alt="Ảnh tài khoản nhận tiền" />
                 <input asp-for="ReferenceImage" type="file" accept="image/png,image/jpeg,image/webp" data-scan="@Url.Action("Scan")" />
                 <small role="status" id="scan-status">PNG, JPG hoặc WebP tối đa 2 MB. Nếu ảnh chỉ có chữ, hãy nhập thông tin bên dưới.</small>

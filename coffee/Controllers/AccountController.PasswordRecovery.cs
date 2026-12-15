@@ -92,6 +92,7 @@ public partial class AccountController
         if (updated != 1)
             return RedirectToAction(nameof(ForgotPassword), new { returnUrl = form.ReturnUrl });
 
+        chat.Disconnect(request.CustomerId.ToString("N"));
         TempData["PasswordResetSuccess"] = "Đã đổi mật khẩu. Hãy đăng nhập bằng mật khẩu mới.";
         return RedirectToAction(nameof(Login), new { returnUrl = form.ReturnUrl });
     }

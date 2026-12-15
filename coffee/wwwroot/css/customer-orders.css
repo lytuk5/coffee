@@ -1,0 +1,113 @@
+body { background:linear-gradient(#fff2e7,#fcfaf7 320px,#f7faf8) fixed; }
+.pay-sheet,.my-history,.pay-header {
+    --ink:#155942; --line:#dbe4df; --sub:#52635e;
+    color:#1e302d; font:14px/1.5 "Poppins","Segoe UI",sans-serif;
+}
+.pay-header .header-container,.pay-nav,.pay-steps,.pay-btn,.pay-clock,.pay-sheet footer,.pay-callout,
+.history-heading,.history-footer,.history-actions,.history-footer nav {
+    display:flex; align-items:center; gap:12px;
+}
+.pay-header .header-container,.pay-sheet footer,.history-footer { justify-content:space-between; }
+.pay-steps { list-style:none; color:var(--ink); font-weight:600; font-size:13px; }
+.pay-steps li { display:flex; align-items:center; gap:7px; }
+.pay-steps li:not(:last-child)::after { content:"→"; margin-left:10px; color:#81918a; }
+.pay-steps li::before { content:"✓"; font-size:10px; display:grid; place-items:center; border-radius:50%; width:15px; height:15px; background:var(--ink); color:white; }
+.pay-steps li:last-child { background:var(--ink); color:white; border-radius:7px; padding:7px 12px; }
+.pay-steps li:last-child::before { background:white; color:var(--ink); }
+.pay-sheet,.my-history { width:min(1040px,94%); margin:30px auto 90px; }
+.pay-sheet,.history-card { border:1px solid var(--line); border-radius:14px; padding:clamp(16px,2vw,25px); background:white; box-shadow:0 5px 18px #50260606; }
+.pay-sheet h1,.my-history h1 { font:700 clamp(24px,2.3vw,30px)/1.3 var(--font-heading); color:var(--ink); margin-bottom:5px; }
+.pay-sheet h1 { margin-top:17px; }
+.pay-sheet svg,.my-history svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+.pay-btn { display:inline-flex; justify-content:center; gap:6px; min-height:33px; padding:6px 12px; border-radius:7px; color:#263d37; background:white; border:1px solid #cfd9d4; box-shadow:0 1px 3px #2036280a; font-size:13px; font-weight:600; text-decoration:none; white-space:nowrap; }
+.pay-btn:hover { background:#f0f9f4; border-color:#87ab9a; }
+.pay-primary { color:white; background:var(--ink); border-color:var(--ink); padding:10px 16px; }
+.pay-primary:hover { background:#093e30; color:white; }
+.pay-cancel { color:#b6293a; border-color:#e9afb5; }
+.pay-cancel:hover { background:#fff4f4; border-color:#be4755; }
+.pay-clock,.pay-callout { border:1px solid #f4d88e; background:#fffae9; color:#89520b; border-radius:9px; padding:13px 16px; margin-block:19px; }
+.pay-clock time,.pay-check { border-radius:7px; background:#dff8eb; padding:4px 10px; color:#106247; font-weight:600; font-variant-numeric:tabular-nums; }
+.pay-demo { background:#f3f5f7; font-size:13px; display:inline-block; border-radius:12px; padding:4px 12px; }
+.pay-columns:not([hidden]) { display:grid; grid-template-columns:32% minmax(0,1fr); gap:20px; margin-top:19px; }
+.pay-panel { border:1px solid var(--line); border-radius:11px; overflow:hidden; }
+.pay-panel h2 { font:600 16px/1.4 var(--font-body); background:#f7f9f8; padding:17px 20px; border-bottom:1px solid var(--line); }
+.pay-qr { text-align:center; padding-bottom:19px; }
+.pay-qr h2 { color:var(--ink); background:#edf9f3; }
+.pay-square { width:min(78%,226px); margin:18px auto; position:relative; }
+.pay-square img { width:100%; height:auto; aspect-ratio:1; }
+.pay-square::after { content:""; position:absolute; inset:0; border-radius:13px; border:3px solid var(--ink); mask:linear-gradient(to right,#000 14%,transparent 14% 86%,#000 86%),linear-gradient(#000 14%,transparent 14% 86%,#000 86%); mask-composite:intersect; }
+.pay-qr p,.pay-sheet footer,.pay-info p,.history-footer,.my-history>p { color:var(--sub); font-size:13px; }
+.pay-qr p { margin:10px 10px 0; }
+.pay-info:only-child { grid-column:1/-1; }
+.pay-info dl { padding:0 20px; }
+.pay-info dl>div { display:grid; grid-template-columns:26% 1fr auto; align-items:center; gap:10px; min-height:59px; padding:9px 0; border-bottom:1px solid #edf0ef; }
+.pay-info dt { color:var(--sub); }
+.pay-info dd { font-weight:600; overflow-wrap:anywhere; margin:0; min-width:0; }
+.pay-info dl>div:nth-child(4) dd:first-of-type { font-size:22px; color:var(--ink); }
+.pay-info .pay-btn { padding:4px 9px; font-size:12px; min-height:29px; }
+.pay-info p { background:#f8faf9; border:1px solid #e4ebe7; padding:10px; border-radius:8px; margin:15px 20px; }
+.pay-sheet footer { border-top:1px solid var(--line); margin-top:20px; padding-top:16px; flex-wrap:wrap; }
+.pay-check { border-radius:24px; font-weight:500; }
+.pay-check::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:#179167; margin-right:7px; }
+.my-history .orders-list { display:grid; gap:18px; margin-top:21px; }
+.history-card { min-width:0; scroll-margin-top:calc(var(--header-height) + 12px); }
+.history-heading { flex-wrap:wrap; gap:8px; }
+.history-heading>div { margin-right:auto; }
+.history-heading strong { color:var(--ink); font-size:17px; }
+.history-heading small { display:block; color:var(--sub); font-size:12px; }
+.history-heading>span { padding:4px 10px; font-size:12px; font-weight:600; border-radius:18px; }
+.copy-code { color:var(--sub); vertical-align:middle; }
+.copy-code svg { width:15px; margin-left:4px; }
+.pay-callout { padding:16px; }
+.pay-callout>svg { width:42px; height:42px; padding:10px; border-radius:11px; background:#ffefc4; }
+.pay-callout>div { margin-right:auto; }
+.pay-callout p { color:#504838; font-size:13px; }
+.history-card .order-info { margin:18px 0; padding-top:17px; border-top:1px solid var(--line); display:grid; grid-template-columns:3fr 1fr; gap:16px; }
+.history-card .order-contact { display:grid; grid-template-columns:1fr 1fr 1.5fr; align-content:start; gap:10px; margin:0; }
+.history-card .order-payment { grid-template-columns:1fr; }
+.history-card .order-contact dt { font-size:12px; color:var(--sub); }
+.history-card .order-contact dd { margin:3px 0 0; font-weight:500; }
+.history-card .order-item-table { margin:0; width:100%; font-size:13px; }
+.history-card .order-item-table :is(td,th) { padding:10px; text-align:right; border-bottom:1px solid #ebf0ed; }
+.history-card .order-item-table th { background:#f7f9f7; font-size:12px; }
+.history-card .order-item-table :first-child:is(td,th) { text-align:left; }
+.history-card .order-item-table img { object-fit:cover; display:inline-block; vertical-align:middle; margin-right:7px; border-radius:6px; }
+.history-actions { flex-flow:row-reverse wrap; justify-content:space-between; margin-top:14px; }
+.history-actions strong { font-size:16px; }
+.history-actions :is(.order-followup,.cancel-order-form) { margin:0; }
+.history-actions .order-followup { flex:1; min-width:0; }
+.history-footer { margin-top:17px; }
+.history-footer nav { gap:6px; }
+.history-footer .pay-btn { width:33px; padding:4px; }
+.history-footer a:not([href]) { opacity:.5; }
+@media(max-width:900px) {
+    .pay-header .logo-text { display:none; }
+    .pay-info .pay-btn span { position:absolute; clip-path:inset(50%); width:1px; overflow:hidden; }
+    .pay-columns:not([hidden]) { grid-template-columns:35% minmax(0,1fr); gap:12px; }
+    .pay-panel h2 { padding:13px; font-size:15px; }
+}
+@media(max-width:740px) {
+    .pay-header .header-container { gap:5px; padding-inline:9px; }
+    .pay-steps li:not(:last-child),.pay-nav .account-orb { display:none; }
+    .pay-header .pay-btn,.pay-steps { font-size:12px; }
+    .pay-sheet,.my-history { margin-top:17px; }
+    .pay-columns:not([hidden]),.history-card .order-info { grid-template-columns:1fr; }
+    .pay-sheet .pay-info dl { padding:0 12px; }
+    .pay-info dl>div { grid-template-columns:1fr auto; gap:2px 8px; padding-block:10px; }
+    .pay-info dt { grid-column:1; font-size:12px; }
+    .pay-info dd:first-of-type { grid-column:1; }
+    .pay-info dd:last-child:not(:first-of-type) { grid-column:2; grid-row:1/3; }
+    .pay-info p { margin:10px; }
+    .pay-clock { font-size:13px; gap:6px; padding:11px; }
+    .history-heading>div { flex-basis:100%; }
+    .pay-callout,.history-footer { flex-wrap:wrap; }
+    .pay-callout .pay-primary { width:100%; }
+    .history-card .order-contact { grid-template-columns:1fr 1fr; }
+    .history-card .order-contact>div:nth-child(3) { grid-column:1/-1; }
+    .history-card .order-item-table { table-layout:fixed; font-size:12px; }
+    .history-card .order-item-table :is(td,th) { padding:6px 3px; overflow-wrap:anywhere; }
+    .history-card .order-item-table :first-child:is(td,th) { width:35%; }
+    .history-card .order-item-table img { display:block; }
+    .history-actions { align-items:start; flex-direction:column; }
+    .history-actions .order-followup { width:100%; }
+}

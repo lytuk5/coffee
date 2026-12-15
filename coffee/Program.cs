@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 using CafeDuaHau.Hubs;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using CafeDuaHau.Data;
 using CafeDuaHau.Models;
@@ -13,6 +14,13 @@ using System.Globalization;
 
 var setupAdmin = args is ["--setup-admin"];
 var builder = WebApplication.CreateBuilder(setupAdmin ? [] : args);
+var requireTls = !builder.Environment.IsDevelopment();
+builder.Services.Configure<CookiePolicyOptions>(o =>
+{
+    o.Secure = requireTls ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+    o.HttpOnly = Microsoft.AspNetCore.CookiePolicy.HttpOnlyPolicy.Always;
+});
+builder.Services.AddHsts(o => { o.MaxAge = TimeSpan.FromDays(180); });
 var demo = builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("BankTransfer:Demo");
 var cookiePrefix = demo ? ".DuaHau.Demo" : ".DuaHau";
 var sessionCookieName = cookiePrefix + ".Session";
@@ -26,9 +34,18 @@ if (demo)
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.HttpOnly = true;
         options.LoginPath = "/Account/Login";
         options.AccessDeniedPath = "/Account/Denied";
         options.Cookie.Name = cookiePrefix + ".Account";
+        options.Events.OnCheckSlidingExpiration = context =>
+        {
+            if (context.Principal?.IsInRole("Admin") == true)
+                context.ShouldRenew = context.Request.RouteValues["controller"] != null &&
+                    context.Request.RouteValues["action"]?.ToString() != "PaymentStatus";
+            return Task.CompletedTask;
+        };
         options.Events.OnValidatePrincipal = async context =>
         {
             if (context.Principal is not { } principal)
@@ -71,6 +88,12 @@ builder.Services.AddRateLimiter(options =>
         response.ContentType = "text/plain; charset=utf-8";
         await response.WriteAsync("Bạn đã gửi quá nhiều yêu cầu. Vui lòng đợi vài phút rồi thử lại.", cancellationToken);
     };
+    foreach (var (name, limit) in new[] { ("registration", 5), ("checkout", 20) })
+        options.AddPolicy(name, context =>
+            RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = limit, Window = TimeSpan.FromMinutes(1)
+            }));
     options.AddPolicy("account-login", context =>
         RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress, _ => new FixedWindowRateLimiterOptions
         {
@@ -90,11 +113,14 @@ builder.Services.AddRateLimiter(options =>
             Window = TimeSpan.FromMinutes(5)
         }));
 });
-builder.Services.AddSignalR();
+builder.Services.AddSingleton<ChatGuard>();
+builder.Services.AddSignalR(o => o.AddFilter<ChatGuard>());
+builder.Services.AddScoped<AccountSecurity>();
 
 builder.Services.AddControllersWithViews(options =>
 {
     // Tự động kiểm tra anti-forgery token cho mọi request POST
+    options.Filters.Add<AuditFilter>();
     options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
 });
 
@@ -115,6 +141,7 @@ builder.Services.AddScoped<CartService>();
 builder.Services.AddDbContext<CafeDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("CafeDatabase")));
 builder.Services.AddScoped<OrderRepository>();
+builder.Services.AddHostedService<TransferExpiry>();
 
 var app = builder.Build();
 
@@ -132,8 +159,18 @@ using (var scope = app.Services.CreateScope())
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
+    app.UseHsts();
+    app.UseHttpsRedirection();
+    // Fail closed even if Kestrel has no HTTPS redirect port.
+    app.Use(async (context, next) =>
+    {
+        if (!context.Request.IsHttps) { context.Response.StatusCode = 400; return; }
+        await next();
+    });
 }
 
+app.UseCookiePolicy();
+app.UseMiddleware<SecurityHeaders>();
 app.UseStatusCodePagesWithReExecute("/Home/Error{0}");
 
 app.UseStaticFiles(new StaticFileOptions

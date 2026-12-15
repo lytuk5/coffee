@@ -1,0 +1,36 @@
+@model CafeDuaHau.Services.FactorSetup
+@{ ViewData["Title"] = "Xác thực hai lớp"; }
+<section class="view view-tracking">
+    <h2>Xác thực hai lớp</h2>
+    <article class="order-card">
+    @if (Model.Recovery != null)
+    {
+        <h3>Đã bật xác thực hai lớp</h3>
+        <p>Lưu mã dự phòng dùng một lần ở nơi an toàn. Mã chỉ hiển thị lần này.</p>
+        <code>@Model.Recovery</code>
+        <p>Đăng nhập lại với mã mới trên ứng dụng xác thực.</p>
+        <a asp-action="Login">Đăng nhập</a>
+    }
+    else
+    {
+        var recovered = User.HasClaim("recovered","1");
+        <p>@(Model.Enabled ? "Đã bật" : "Chưa bật")</p>
+        @if (recovered) { <p>Bạn đã dùng mã dự phòng. Hãy tắt rồi thiết lập lại xác thực trên thiết bị mới.</p> }
+        <form method="post" asp-action="Security">
+            <div asp-validation-summary="All" role="alert"></div>
+            @if (Model.Image != null)
+            {
+                <p>Quét mã bằng ứng dụng xác thực, sau đó xác nhận trong 5 phút.</p>
+                <img src="data:image/png;base64,@Model.Image" width="220" alt="QR thiết lập xác thực hai lớp" />
+                <input type="hidden" name="token" value="@Model.Token" />
+            }
+            <p><label>Mật khẩu admin <input class="menu-search-input" type="password" name="password" autocomplete="current-password" required /></label></p>
+            @if (Model.Image != null || (Model.Enabled && !recovered))
+            {
+                <p><label>Mã xác thực <input class="menu-search-input" name="code" autocomplete="one-time-code" maxlength="32" required /></label></p>
+            }
+            <button class="btn-primary">@(Model.Enabled ? "Tắt xác thực hai lớp" : Model.Image != null ? "Xác nhận bật" : "Tạo mã thiết lập")</button>
+        </form>
+    }
+    </article>
+</section>

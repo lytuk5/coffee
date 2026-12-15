@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory)] [ValidatePattern('^CafeDuaHauTest_[A-Za-z0-9_]+$')] [string] $Database,
     [int] $Port = 5579,
     [switch] $Guest,
+    [switch] $Operations,
     [switch] $Webhook
 )
 
@@ -85,8 +86,8 @@ if ((Invoke-TestSql $checkStock) -ne '5') { throw 'Stale checkout touched stock'
 
 $order = Submit-Checkout $requote
 $orderHtml = [Net.WebUtility]::HtmlDecode($order.Content)
-if ($orderHtml -notmatch 'Regression Receiver' -or $orderHtml -notmatch 'Nội dung chuyển khoản' -or
-    $orderHtml -notmatch 'Số tiền cần chuyển</dt><dd>211\.110') { throw 'Missing order or transfer instructions with payable amount' }
+if ($orderHtml -notmatch 'Thanh toán chuyển khoản' -or $orderHtml -notmatch 'Nội dung chuyển khoản' -or
+    $orderHtml -notmatch 'Số tiền</dt><dd>211\.110' -or $orderHtml -match 'ConfirmDemoPayment|Tôi đã chuyển khoản|VietQR') { throw 'Missing order or transfer instructions with payable amount' }
 if ((Invoke-TestSql $checkStock) -ne '4') { throw 'Checkout failed to deduct stock' }
 $id = Read-Field $order.Content 'id'
 if ($id -notmatch '^[a-f0-9]{32}$') { throw 'Unexpected order identifier' }
@@ -108,7 +109,13 @@ if ($Guest) {
     }
 }
 $recipient = Invoke-TestSql "SELECT BankTransferRecipient FROM Orders WHERE Id='$id';"
-if (!$recipient -or !$orderHtml.Contains($recipient)) { throw 'Order did not save or display its transfer recipient' }
+foreach ($part in ($recipient -split ' · ')) {
+    if (!$part -or !$orderHtml.Contains($part)) { throw 'Missing transfer recipient field' }
+}
+$summary = [Net.WebUtility]::HtmlDecode((Get-Page '/Orders').Content)
+if ($summary -notmatch 'Regression Receiver' -or !$summary.Contains("/Orders/Payment/$id") -or $summary -notmatch 'Thanh toán ngay') {
+    throw 'Missing payment link in order history'
+}
 $utcCheck = "SELECT CASE WHEN ABS(DATEDIFF(second, CreatedAtUtc, SYSUTCDATETIME())) < 120 THEN 1 ELSE 0 END FROM Orders WHERE Id='$id';"
 if ((Invoke-TestSql $utcCheck) -ne '1') { throw 'Order creation time was not stored as UTC' }
 
@@ -213,3 +220,5 @@ if ($Webhook) {
 }
 
 'PASS invalid quantities, stale quote, removed size, transfer instructions, UTC, reorder at current price and stock restoration.'
+
+if ($Operations) { & "$PSScriptRoot/order-operations.ps1" }

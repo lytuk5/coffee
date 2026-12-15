@@ -1,0 +1,33 @@
+@model Order
+@{
+    var code = Model.Id[^6..].ToUpperInvariant();
+    var expired = Model.DeadlineUtc <= DateTime.UtcNow;
+}
+<div class="history-heading">
+    <div>
+        <strong>Đơn #@code</strong>
+        <button type="button" class="copy-code" data-copy="@Model.Id" aria-label="Sao chép mã đơn @code">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 8V3H3v12h5"/></svg><span></span>
+        </button>
+        <small>Đặt lúc @((Model.CreatedAtUtc?.AddHours(7) ?? Model.CreatedAt).ToString("HH:mm · dd/MM/yyyy"))</small>
+    </div>
+    @if (Model.AwaitsTransfer && !expired) { <span class="status-pending">Chờ chuyển khoản</span> }
+    <span class="status-@Model.Status.ToString().ToLowerInvariant()">@Model.Status.Label()</span>
+</div>
+@if (Model.AwaitsTransfer)
+{
+    <section class="pay-callout @(expired ? "" : "transfer-payment")" data-payment-status="@Url.Action("PaymentStatus", new {id = Model.Id})">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h3"/></svg>
+        @if (expired)
+        {
+            <strong>Hết hạn thanh toán. Vui lòng không chuyển tiền.</strong>
+        }
+        else
+        {
+            <div><strong>Đơn hàng chưa được thanh toán.</strong>
+                <p>@(Model.BankTransferDemo ? "Đơn thử nghiệm. Không chuyển tiền thật." : $"Vui lòng chuyển {Money.Format(Model.TotalAmount)} trước {Model.DeadlineUtc.AddHours(7):HH:mm:ss} để quán xử lý đơn.")</p>
+            </div>
+            <a asp-action="Payment" asp-route-id="@Model.Id" asp-route-page="@ViewData["OrderPage"]" class="pay-btn pay-primary">Thanh toán ngay →</a>
+        }
+    </section>
+}

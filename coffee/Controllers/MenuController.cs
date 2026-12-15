@@ -138,7 +138,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
         {
             Categories = await database.Categories.AsNoTracking().OrderBy(category => category.Name).ToListAsync(cancellationToken),
             Items = visibleItems,
-            CardImages = visibleItems.ToDictionary(item => item.Id, item => GetCardImageUrl(item.ImageUrl)),
+            CardImages = visibleItems.ToDictionary(item => item.Id, item => Services.MenuImages.Thumbnail(environment, Url, item.ImageUrl)),
             SoldQuantities = soldQuantities,
             ActiveCategory = active,
             Keyword = keyword,
@@ -282,24 +282,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
         return File(bytes, contentType);
     }
 
-    private string GetCardImageUrl(string originalUrl)
-    {
-        var lastSlash = originalUrl.LastIndexOf('/');
-        if (Url.IsLocalUrl(originalUrl) && lastSlash > 0 &&
-            originalUrl.AsSpan(0, lastSlash).EndsWith("/Menu/Photo", StringComparison.OrdinalIgnoreCase) &&
-            Guid.TryParse(originalUrl.AsSpan(lastSlash + 1), out var id))
-            return Url.Action(nameof(Thumbnail), new { id })!;
 
-        if (originalUrl.StartsWith("/images/menu/", StringComparison.OrdinalIgnoreCase))
-        {
-            var name = Path.GetFileNameWithoutExtension(originalUrl);
-            var path = $"images/Menu/Thumbs/{name}.webp";
-            if (environment.WebRootFileProvider.GetFileInfo(path).Exists)
-                return Url.Content("~/" + path);
-        }
-
-        return Services.MenuImages.Existing(environment, originalUrl);
-    }
 
     [HttpPost]
     [Authorize(Roles = "Customer")]

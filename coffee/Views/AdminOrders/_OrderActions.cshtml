@@ -1,0 +1,36 @@
+@model (OrderDashboard Dashboard, Order Current)
+@{ var order = Model.Current; }
+@if (order.Status is OrderStatus.Pending or OrderStatus.Preparing or OrderStatus.Shipping)
+{
+    <form method="post" asp-action="SetStatus" asp-route-id="@order.Id" class="od-controls">
+        <input type="hidden" name="stage" value="@Model.Dashboard.Stage" />
+        <input type="hidden" name="payment" value="@Model.Dashboard.Payment" />
+        <input type="hidden" name="page" value="@Model.Dashboard.Page" />
+        <input type="hidden" name="transferConfirmed" value="@(order.TransferConfirmedAtUtc.HasValue ? "true" : "false")" />
+        <input type="hidden" name="q" value="@Model.Dashboard.Query" />
+        @if (order.AwaitsTransfer && order.DeadlineUtc <= DateTime.UtcNow)
+        {
+            <span>Hết hạn thanh toán</span>
+        }
+        else if (order.AwaitsTransfer)
+        {
+            <button class="od-button od-next" type="submit" asp-action="ConfirmTransfer" asp-route-id="@order.Id"
+                    data-confirm="Bạn đã đối chiếu và nhận đủ tiền chuyển khoản?">Nhận tiền</button>
+        }
+        else if (order.Status == OrderStatus.Pending)
+        {
+            <button class="od-button od-next" name="status" value="Preparing">Pha chế</button>
+        }
+        else if (order.Status == OrderStatus.Preparing)
+        {
+            <button class="od-button od-next" name="status" value="Shipping">Giao hàng</button>
+        }
+        else
+        {
+            <button class="od-button od-next" type="submit" name="status" value="Delivered"
+                    data-confirm="Xác nhận đơn này đã giao hàng?">Đã giao</button>
+        }
+        <button class="od-button od-cancel" type="submit" name="status" value="Cancelled"
+                data-confirm="@(order.TransferConfirmedAtUtc.HasValue ? "Đơn đã nhận tiền. Sau khi hủy, hãy đối soát và hoàn tiền cho khách." : "Bạn có chắc muốn hủy đơn này?")">Hủy</button>
+    </form>
+}

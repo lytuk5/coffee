@@ -11,7 +11,7 @@ public enum OrderStatusUpdateResult
     StockLimitExceeded
 }
 
-public class OrderRepository(CafeDbContext database)
+public partial class OrderRepository(CafeDbContext database)
 {
     public static DateTime VietnamToday => DateTime.UtcNow.AddHours(7).Date;
 
@@ -39,17 +39,35 @@ public class OrderRepository(CafeDbContext database)
             .Sum(order => (long)order.TotalAmount);
     }
 
-    public (List<Order> Orders, int Page, int PageCount) GetByOwner(OrderOwner owner, int page) =>
-        owner.IsEmpty ? ([], 1, 1) : GetPage(ForOwner(owner).AsNoTracking(), page);
+    public const int HistoryPageSize = 10;
+    public (List<Order> Orders, int Page, int PageCount, int Total) GetByOwner(OrderOwner owner, int page)
+    {
+        if (owner.IsEmpty) return ([], 1, 1, 0);
+        var query = ForOwner(owner).AsNoTracking();
+        var total = query.Count();
+        var result = GetPage(query, page, HistoryPageSize, total);
+        return (result.Orders, result.Page, result.PageCount, total);
+    }
 
     public Order? Find(string id, OrderOwner owner) =>
         ForOwner(owner).AsNoTracking().SingleOrDefault(order => order.Id == id);
 
-    public (List<Order> Orders, int Page, int PageCount) GetAll(string? keyword, int page, bool waitingTransfer)
+    public OrderDashboard Dashboard(string? keyword, int page, OrderStatus? stage, string? payment)
     {
         var orders = database.Orders.AsNoTracking();
-        if (waitingTransfer)
-            orders = AwaitingTransfer(orders);
+        var counts = orders.GroupBy(o => 1).Select(g => new OrderCounts(
+            g.Count(), g.Count(o => o.Status == OrderStatus.Pending),
+            g.Count(o => o.Status == OrderStatus.Pending && o.PaymentMethod == "transfer" && o.TransferConfirmedAtUtc == null),
+            g.Count(o => o.Status == OrderStatus.Delivered))).SingleOrDefault() ?? new OrderCounts(0,0,0,0);
+        if (stage.HasValue) orders = orders.Where(o => o.Status == stage.Value);
+        orders = payment switch
+        {
+            "waiting" => AwaitingTransfer(orders),
+            "transfer" => orders.Where(o => o.PaymentMethod == "transfer"),
+            "cash" => orders.Where(o => o.PaymentMethod == "cash" && o.TotalAmount > 0),
+            "free" => orders.Where(o => o.TotalAmount == 0),
+            _ => orders
+        };
         if (!string.IsNullOrWhiteSpace(keyword))
         {
             var term = keyword.Trim();
@@ -63,16 +81,25 @@ public class OrderRepository(CafeDbContext database)
                     customer.UserName.Contains(term)));
         }
 
-        return GetPage(orders, page);
+        var total = orders.Count();
+        var result = GetPage(orders, page, OrderDashboard.PageSize, total);
+        return new(result.Orders, result.Page, result.PageCount, total, counts, keyword?.Trim(), stage, payment);
     }
 
-    private static (List<Order> Orders, int Page, int PageCount) GetPage(IQueryable<Order> orders, int page)
+    private (List<Order> Orders, int Page, int PageCount) GetPage(IQueryable<Order> orders, int page, int pageSize = 20, int? total = null)
     {
-        const int pageSize = 20;
-        var pageCount = Math.Max(1, (int)Math.Ceiling(orders.Count() / (double)pageSize));
+        var pageCount = Math.Max(1, (int)Math.Ceiling((total ?? orders.Count()) / (double)pageSize));
         page = Math.Clamp(page, 1, pageCount);
         var results = orders.OrderByDescending(order => order.CreatedAt).ThenByDescending(order => order.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        var cancelled = results.Where(o => o.Status == OrderStatus.Cancelled && o.TransferConfirmedAtUtc != null).ToList();
+        if (cancelled.Count > 0)
+        {
+            var ids = cancelled.Select(o => o.Id).ToList();
+            var refunded = database.Database.SqlQueryRaw<string>("SELECT OrderId AS [Value] FROM OrderEvents WHERE IsRefund=1")
+                .Where(id => ids.Contains(id)).ToHashSet();
+            foreach (var order in cancelled) order.RefundRecorded = refunded.Contains(order.Id);
+        }
         return (results, page, pageCount);
     }
 
@@ -145,61 +172,78 @@ public class OrderRepository(CafeDbContext database)
 
         database.Orders.Add(order);
         database.SaveChanges();
+        Log(order.Id, order.AssistedCustomerId.HasValue ? "Quản trị viên" : "Khách hàng", "Đã đặt đơn");
         transaction.Commit();
         return (null, false, false);
     }
 
     public OrderStatusUpdateResult Cancel(string orderId, OrderOwner owner) =>
-        UpdatePendingOrder(ForOwner(owner).Where(order => !order.TransferConfirmedAtUtc.HasValue),
-            orderId, OrderStatus.Cancelled);
+        Change(ForOwner(owner).Where(o => o.Status == OrderStatus.Pending && o.TransferConfirmedAtUtc == null),
+            orderId, OrderStatus.Cancelled, "Khách hàng");
 
     private static IQueryable<Order> AwaitingTransfer(IQueryable<Order> orders) =>
-        orders.Where(order => order.Status == OrderStatus.Pending && order.PaymentMethod == "transfer" &&
-            !order.TransferConfirmedAtUtc.HasValue);
+        orders.Where(o => o.Status == OrderStatus.Pending && o.PaymentMethod == "transfer" &&
+            o.TransferConfirmedAtUtc == null);
 
-    public bool ConfirmTransfer(string orderId)
-        => ConfirmTransfer(database.Orders, orderId);
+    private IQueryable<Order> Expired() => AwaitingTransfer(database.Orders)
+        .Where(o => (o.CreatedAtUtc ?? o.CreatedAt.AddHours(-7)) <= DateTime.UtcNow.AddMinutes(-Order.PaymentMinutes));
 
-    public bool ConfirmDemoTransfer(string orderId, OrderOwner owner)
-        => ConfirmTransfer(ForOwner(owner).Where(order => order.BankTransferDemo), orderId);
+    public List<string> ExpiredIds() => Expired().Select(o => o.Id).ToList();
 
-    private static bool ConfirmTransfer(IQueryable<Order> orders, string orderId)
-    {
-        var utcNow = DateTime.UtcNow;
-        return AwaitingTransfer(orders).Where(order => order.Id == orderId)
-            .ExecuteUpdate(update => update.SetProperty(order => order.TransferConfirmedAtUtc, utcNow)) == 1;
-    }
+    public OrderStatusUpdateResult Expire(string id) =>
+        Change(Expired(), id, OrderStatus.Cancelled, "Hệ thống", "Đã hủy do quá hạn chuyển khoản");
 
-    public bool RecordBankTransfer(string orderId, string accountNumber, int amount, long transactionId)
-    {
-        var utcNow = DateTime.UtcNow;
-        return database.Orders
-            .Where(order => order.Id == orderId && order.PaymentMethod == "transfer" && !order.BankTransferDemo &&
-                order.BankTransferAccountNumber == accountNumber && order.TotalAmount == amount &&
-                order.BankTransferTransactionId == null &&
-                !database.Orders.Any(paid => paid.BankTransferTransactionId == transactionId))
-            .ExecuteUpdate(update => update
-                .SetProperty(order => order.BankTransferTransactionId, transactionId)
-                .SetProperty(order => order.TransferConfirmedAtUtc, order => order.TransferConfirmedAtUtc ?? utcNow)) == 1;
-    }
+    public bool ConfirmTransfer(string id) => Confirm(database.Orders, id, "Quản trị viên");
 
-    public OrderStatusUpdateResult SetStatus(string orderId, OrderStatus status, bool transferConfirmed) =>
-        status is OrderStatus.Cancelled or OrderStatus.Delivered
-            ? UpdatePendingOrder(
-                status == OrderStatus.Delivered
-                    ? database.Orders.Where(order => order.PaymentMethod != "transfer" || order.TransferConfirmedAtUtc.HasValue)
-                    : database.Orders.Where(order => order.TransferConfirmedAtUtc.HasValue == transferConfirmed),
-                orderId, status)
-            : OrderStatusUpdateResult.Unchanged;
-
-    private OrderStatusUpdateResult UpdatePendingOrder(IQueryable<Order> orders, string orderId, OrderStatus status)
+    private bool Confirm(IQueryable<Order> orders, string id, string actor)
     {
         using var transaction = database.Database.BeginTransaction();
+        var updated = AwaitingTransfer(orders).Where(o => o.Id == id &&
+                (o.CreatedAtUtc ?? o.CreatedAt.AddHours(-7)) > DateTime.UtcNow.AddMinutes(-Order.PaymentMinutes))
+            .ExecuteUpdate(update => update.SetProperty(o => o.TransferConfirmedAtUtc, o => DateTime.UtcNow));
+        if (updated == 0) return false;
+        Log(id, actor, "Xác nhận đã nhận tiền");
+        transaction.Commit();
+        return true;
+    }
+
+    public OrderStatusUpdateResult SetStatus(string id, OrderStatus status, bool transferConfirmed)
+    {
+        var active = database.Orders.Where(o => o.Status == OrderStatus.Pending ||
+            o.Status == OrderStatus.Preparing || o.Status == OrderStatus.Shipping);
+        if (status == OrderStatus.Cancelled)
+            return Change(active.Where(o => o.TransferConfirmedAtUtc.HasValue == transferConfirmed),
+                id, status, "Quản trị viên");
+
+        OrderStatus? previous = status switch
+        {
+            OrderStatus.Preparing => OrderStatus.Pending,
+            OrderStatus.Shipping => OrderStatus.Preparing,
+            OrderStatus.Delivered => OrderStatus.Shipping,
+            _ => null
+        };
+        if (previous == null) return OrderStatusUpdateResult.Unchanged;
+        return Change(active.Where(o => o.Status == previous &&
+            (o.PaymentMethod != "transfer" || o.TransferConfirmedAtUtc.HasValue)), id, status, "Quản trị viên");
+    }
+
+    private OrderStatusUpdateResult Change(IQueryable<Order> orders, string id, OrderStatus status,
+        string actor, string? detail = null)
+    {
+        using var transaction = database.Database.BeginTransaction();
+        var result = ApplyChange(orders, id, status, actor, detail);
+        if (result == OrderStatusUpdateResult.Updated) transaction.Commit();
+        return result;
+    }
+
+    private OrderStatusUpdateResult ApplyChange(IQueryable<Order> orders, string orderId, OrderStatus status,
+        string actor, string? detail)
+    {
         var utcNow = DateTime.UtcNow;
         var now = utcNow.AddHours(7);
         DateTime? deliveredAtUtc = status == OrderStatus.Delivered ? utcNow : null;
         var updated = orders
-            .Where(order => order.Id == orderId && order.Status == OrderStatus.Pending)
+            .Where(order => order.Id == orderId)
             .ExecuteUpdate(update => update
                 .SetProperty(order => order.Status, status)
                 .SetProperty(order => order.UpdatedAt, now)
@@ -225,13 +269,12 @@ public class OrderRepository(CafeDbContext database)
                         .SetProperty(item => item.IsSoldOut, false));
                 if (restored == 0 && stockedItem.Any())
                 {
-                    transaction.Rollback();
                     return OrderStatusUpdateResult.StockLimitExceeded;
                 }
             }
         }
 
-        transaction.Commit();
+        Log(orderId, actor, detail ?? status.Label());
         return OrderStatusUpdateResult.Updated;
     }
 }

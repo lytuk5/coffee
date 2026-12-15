@@ -43,7 +43,7 @@
             <div class="menu-item-card @(!item.IsAvailable ? "is-sold-out" : "")">
                 <div class="menu-item-image">
                     <img src="@item.ImageUrl" alt="@item.Name" loading="lazy"
-                         onerror="this.onerror=null;this.src='/images/menu/placeholder.svg'" />
+                         data-menu-fallback />
                     @if (!item.IsAvailable)
                     {
                         <span class="sold-out-badge">@item.AvailabilityLabel</span>

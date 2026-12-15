@@ -1,0 +1,68 @@
+using System.Threading.RateLimiting;
+using System.Security.Claims;
+using CafeDuaHau.Data;
+using CafeDuaHau.Models;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+
+namespace CafeDuaHau.Hubs;
+
+public sealed class ChatGuard : IHubFilter, IDisposable
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Account, string? Session, Action Abort)> live = new();
+
+    public async Task OnConnectedAsync(HubLifetimeContext connection, Func<HubLifetimeContext, Task> next)
+    {
+        var context = connection.Context;
+        live[context.ConnectionId] = (context.UserIdentifier!, context.User?.FindFirstValue("session_id"), context.Abort);
+        try { await next(connection); }
+        catch { live.TryRemove(context.ConnectionId, out _); throw; }
+    }
+
+    public Task OnDisconnectedAsync(HubLifetimeContext connection, Exception? error,
+        Func<HubLifetimeContext, Exception?, Task> next)
+    {
+        live.TryRemove(connection.Context.ConnectionId, out _);
+        return next(connection, error);
+    }
+
+    public void Disconnect(string account, string? session = null)
+    {
+        foreach (var connection in live.Values)
+            if (connection.Account == account && (session == null || connection.Session == session))
+                connection.Abort();
+    }
+
+    private readonly PartitionedRateLimiter<string> messages = PartitionedRateLimiter.Create<string, string>(id =>
+        RateLimitPartition.GetFixedWindowLimiter(id, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 30, Window = TimeSpan.FromMinutes(1)
+        }));
+
+    public async ValueTask<object?> InvokeMethodAsync(HubInvocationContext call,
+        Func<HubInvocationContext, ValueTask<object?>> next)
+    {
+        var user = call.Context.User!;
+        var db = call.ServiceProvider.GetRequiredService<CafeDbContext>();
+        var id = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var admin = user.IsInRole("Admin");
+        var customerId = admin ? Guid.Empty : Guid.Parse(id);
+        long? version = admin
+            ? await db.AdminAccounts.Select(a => (long?)a.LoginVersion).SingleOrDefaultAsync()
+            : await db.CustomerAccounts.Where(c => c.Id == customerId).Select(c => (long?)c.LoginVersion).SingleOrDefaultAsync();
+        if (version == null || user.FindFirstValue(admin ? AdminAccount.LoginVersionClaim :
+                CafeDuaHau.Services.CustomerIdentity.LoginVersionClaim) != version.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        {
+            call.Context.Abort();
+            throw new HubException("Phiên đã hết hiệu lực.");
+        }
+        if (call.HubMethodName == nameof(CafeChatHub.SendMessage))
+        {
+            using var lease = messages.AttemptAcquire(id);
+            if (!lease.IsAcquired) throw new HubException("Bạn gửi quá nhanh. Hãy thử lại sau một phút.");
+        }
+        return await next(call);
+    }
+
+    public void Dispose() => messages.Dispose();
+}

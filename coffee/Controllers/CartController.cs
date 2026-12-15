@@ -202,6 +202,7 @@ public class CartController : Controller
 
     // POST /Cart/Checkout
     [HttpPost]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("checkout")]
     public IActionResult Checkout(CheckoutViewModel model)
     {
         var owner = OrderOwner.From(HttpContext);
@@ -310,7 +311,7 @@ public class CartController : Controller
             OrderOwner.SetGuestCookie(HttpContext, owner.GuestKey);
 
         TempData["Success"] = "Đặt hàng thành công!";
-        return OrderHistory(orderId);
+        return isTransfer ? RedirectToAction("Payment", "Orders", new { id = orderId }) : OrderHistory(orderId);
     }
 
     private RedirectToActionResult OrderHistory(string orderId) =>

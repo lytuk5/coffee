@@ -210,7 +210,9 @@
                 try {
                     const changed = await Promise.all(paymentStatuses.map(async panel => {
                         const response = await fetch(panel.dataset.paymentStatus, { cache: "no-store" });
-                        return response.ok && !(await response.json()).awaiting;
+                        if (!response.ok) return false;
+                        const state = await response.json();
+                        return !state.awaiting || (state.expired && panel.matches(".transfer-payment"));
                     }));
                     if (changed.some(Boolean)) {
                         window.location.reload();

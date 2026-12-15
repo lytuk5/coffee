@@ -20,6 +20,11 @@
             <input asp-for="Password" id="login-password" type="password" autocomplete="current-password" maxlength="256" required />
             <button type="button" data-password-toggle aria-controls="login-password" aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button>
         </div>
+        @if (ViewData["NeedCode"] is true)
+        {
+            <label for="admin-code">Mã xác thực hoặc mã dự phòng</label>
+            <input id="admin-code" name="AdminCode" autocomplete="one-time-code" maxlength="32" required />
+        }
         <button class="btn-primary">Đăng nhập</button>
         <div class="login-links">
             <p><a data-account-view asp-controller="Account" asp-action="Register" asp-route-returnUrl="@Model.ReturnUrl">Đăng ký</a></p>

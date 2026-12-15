@@ -14,7 +14,7 @@
         <div data-menu-gallery>
             <div class="menu-detail-image">
                 <img class="menu-detail-photo" data-gallery-main src="@Model.Photos[0]" alt="@item.Name"
-                 onerror="this.onerror=null;this.src='/images/menu/placeholder.svg'" />
+                 data-menu-fallback />
                 <partial name="_Badges" model="item" />
             </div>
             @if (Model.Photos.Count > 1)

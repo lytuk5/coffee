@@ -8,27 +8,25 @@ using Microsoft.AspNetCore.Mvc;
 namespace CafeDuaHau.Controllers;
 
 [Authorize(Roles = "Admin")]
-public partial class AdminOrdersController(OrderRepository orders, CafeDbContext database) : Controller
+public partial class AdminOrdersController(OrderRepository orders, CafeDbContext database, IWebHostEnvironment environment) : Controller
 {
-    public IActionResult Index(string? q, DateOnly? revenueDate, string? revenuePeriod, int page = 1, bool waitingTransfer = false)
+    public IActionResult Index(string? q, int page = 1, OrderStatus? stage = null, string? payment = null, bool waitingTransfer = false)
     {
-        var date = revenueDate ?? DateOnly.FromDateTime(OrderRepository.VietnamToday);
-        var monthly = revenuePeriod == "month";
-        ViewData["RevenueDate"] = date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-        ViewData["RevenuePeriod"] = monthly ? "month" : "day";
-        ViewData["Query"] = q?.Trim();
-        ViewData["WaitingTransfer"] = waitingTransfer;
-        var result = orders.GetAll(q, page, waitingTransfer);
-        ViewData["OrderPage"] = result.Page;
-        ViewData["OrderPageCount"] = result.PageCount;
-        var ids = result.Orders.Where(o => o.AssistedCustomerId.HasValue).Select(o => o.AssistedCustomerId!.Value).Distinct().ToList();
-        ViewData["Recipients"] = ids.Count == 0 ? new Dictionary<Guid, string>() :
-            database.CustomerAccounts.Where(c => ids.Contains(c.Id)).ToDictionary(c => c.Id, c => c.UserName);
-        return View(result.Orders);
+        var result = orders.Dashboard(q, page, stage, waitingTransfer ? "waiting" : payment);
+        var ids = result.Rows.Where(o => o.AssistedCustomerId.HasValue)
+            .Select(o => o.AssistedCustomerId!.Value).Distinct().ToList();
+        if (ids.Count > 0)
+            result.Recipients = database.CustomerAccounts.Where(c => ids.Contains(c.Id)).ToDictionary(c => c.Id, c => c.UserName);
+        var items = result.Rows.Select(o => o.Items.FirstOrDefault()?.ItemId).OfType<string>().Distinct().ToList();
+        if (items.Count > 0)
+            result.Images = database.MenuItems.Where(m => items.Contains(m.Id))
+                .Select(m => new { m.Id, m.ImageUrl }).ToDictionary(m => m.Id,
+                    m => MenuImages.Thumbnail(environment, Url, m.ImageUrl));
+        return View(result);
     }
 
     [HttpPost]
-    public IActionResult ConfirmTransfer(string id, string? q, string? revenueDate, string? revenuePeriod,
+    public IActionResult ConfirmTransfer(string id, string? q, OrderStatus? stage, string? payment,
         int page = 1, bool waitingTransfer = false)
     {
         if (ModelState.IsValid && orders.ConfirmTransfer(id))
@@ -36,11 +34,11 @@ public partial class AdminOrdersController(OrderRepository orders, CafeDbContext
         else
             TempData["Error"] = "Đơn này không còn chờ xác nhận chuyển khoản.";
 
-        return RedirectToAction(nameof(Index), new { q, revenueDate, revenuePeriod, page, waitingTransfer });
+        return RedirectToAction(nameof(Index), new { q, stage, payment, page, waitingTransfer });
     }
 
     [HttpPost]
-    public IActionResult SetStatus(string id, OrderStatus? status, string? q, string? revenueDate, string? revenuePeriod,
+    public IActionResult SetStatus(string id, OrderStatus? status, string? q, OrderStatus? stage, string? payment,
         int page = 1, bool waitingTransfer = false, bool transferConfirmed = false)
     {
         var result = ModelState.IsValid && status is { } requestedStatus
@@ -53,6 +51,33 @@ public partial class AdminOrdersController(OrderRepository orders, CafeDbContext
                 ? "Không thể hủy đơn vì số lượng hoàn sẽ vượt giới hạn tồn kho. Hãy kiểm tra tồn kho rồi thử lại."
                 : "Không thể đổi trạng thái. Với đơn chuyển khoản, hãy xác nhận đã nhận tiền trước khi đánh dấu đã giao.";
 
-        return RedirectToAction(nameof(Index), new { q, revenueDate, revenuePeriod, page, waitingTransfer });
+        return RedirectToAction(nameof(Index), new { q, stage, payment, page, waitingTransfer });
+    }
+
+    public IActionResult Operations(int page = 1) => View(orders.Operations(Math.Clamp(page, 1, 1000000)));
+
+    public IActionResult History(string id)
+    {
+        if (string.IsNullOrEmpty(id) || !database.Orders.Any(o => o.Id == id)) return NotFound();
+        ViewData["OrderId"] = id;
+        return View(orders.History(id));
+    }
+
+    [HttpPost]
+    public IActionResult Refund(string id, string reference)
+    {
+        var ok = ModelState.IsValid && reference.Trim().Length is > 0 and <= 128 &&
+            orders.ConfirmRefund(id, User.Identity?.Name ?? "Admin", reference.Trim());
+        TempData[ok ? "Success" : "Error"] = ok ? "Đã ghi nhận hoàn tiền." : "Kiểm tra mã hoàn tiền và trạng thái đơn.";
+        return RedirectToAction(nameof(Operations));
+    }
+
+    [HttpPost]
+    public IActionResult Resolve(long transactionId, string resolution)
+    {
+        var ok = ModelState.IsValid && resolution.Trim().Length is > 0 and <= 256 &&
+            orders.Resolve(transactionId, User.Identity?.Name ?? "Admin", resolution.Trim());
+        TempData[ok ? "Success" : "Error"] = ok ? "Đã lưu kết quả đối soát." : "Kiểm tra giao dịch và kết quả đối soát.";
+        return RedirectToAction(nameof(Operations));
     }
 }

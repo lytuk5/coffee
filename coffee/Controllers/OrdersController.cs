@@ -8,13 +8,17 @@ using QRCoder;
 namespace CafeDuaHau.Controllers;
 
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public class OrdersController(OrderRepository orders, CafeDbContext database, CartService cart, IHostEnvironment environment) : Controller
+public class OrdersController(OrderRepository orders, CafeDbContext database, CartService cart, IWebHostEnvironment environment) : Controller
 {
     public IActionResult Index(int page = 1)
     {
         var owner = OrderOwner.From(HttpContext);
         var result = orders.GetByOwner(owner, page);
         var history = result.Orders;
+        var ids = history.SelectMany(o => o.Items).Select(i => i.ItemId).Distinct().ToList();
+        ViewData["Images"] = database.MenuItems.Where(m => ids.Contains(m.Id))
+            .Select(m => new { m.Id, m.ImageUrl }).ToDictionary(m => m.Id, m => MenuImages.Thumbnail(environment, Url, m.ImageUrl));
+        ViewData["OrderCount"] = result.Total;
         ViewData["OrderPage"] = result.Page;
         ViewData["OrderPageCount"] = result.PageCount;
         var deliveredIds = owner.AccountId.HasValue
@@ -30,30 +34,42 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
     }
 
     [HttpGet]
+    public IActionResult Payment(string id, int page = 1)
+    {
+        var order = orders.Find(id, OrderOwner.From(HttpContext));
+        if (order == null || order.PaymentMethod != "transfer") return NotFound();
+        if (!order.AwaitsTransfer || order.DeadlineUtc <= DateTime.UtcNow)
+            return RedirectToAction(nameof(Index), null, new { page }, $"order-{id}");
+        ViewData["PaymentOrder"] = order;
+        ViewData["OrderPage"] = Math.Max(1, page);
+        return View(order);
+    }
+
+    [HttpGet]
     public IActionResult PaymentStatus(string id)
     {
         var order = orders.Find(id, OrderOwner.From(HttpContext));
-        return order?.PaymentMethod == "transfer" ? Json(new { awaiting = order.AwaitsTransfer }) : NotFound();
+        return order?.PaymentMethod == "transfer" ? Json(new { awaiting = order.AwaitsTransfer, expired = order.DeadlineUtc <= DateTime.UtcNow }) : NotFound();
+    }
+
+    [HttpGet]
+    public IActionResult TransferQr(string id)
+    {
+        var order = orders.Find(id, OrderOwner.From(HttpContext));
+        if (order is not { BankTransferDemo: false, AwaitsTransfer: true } || order.DeadlineUtc <= DateTime.UtcNow
+            || BankQrReader.PaymentPayload(order) is not string payload) return NotFound();
+        return File(PngByteQRCodeHelper.GetQRCode(payload, QRCodeGenerator.ECCLevel.M, 6), "image/png");
     }
 
     [HttpGet]
     public IActionResult DemoQr(string id)
     {
         var order = orders.Find(id, OrderOwner.From(HttpContext));
-        if (order is not { BankTransferDemo: true, AwaitsTransfer: true })
+        if (order is not { BankTransferDemo: true, AwaitsTransfer: true } || order.DeadlineUtc <= DateTime.UtcNow)
             return NotFound();
 
         var content = $"DUA HAU COFFEE DEMO | TK {order.BankTransferAccountNumber} | {order.TotalAmount} VND | {order.BankTransferReference}";
         return File(PngByteQRCodeHelper.GetQRCode(content, QRCodeGenerator.ECCLevel.M, 6), "image/png");
-    }
-
-    [HttpPost]
-    public IActionResult ConfirmDemoPayment(string id, int page = 1)
-    {
-        if (!environment.IsDevelopment() || !orders.ConfirmDemoTransfer(id, OrderOwner.From(HttpContext)))
-            return NotFound();
-
-        return RedirectToAction(nameof(Index), null, new { page }, $"order-{id}");
     }
 
     [HttpPost]
