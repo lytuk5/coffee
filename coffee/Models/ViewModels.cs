@@ -5,8 +5,11 @@ namespace CafeDuaHau.Models;
 
 public class MenuIndexViewModel
 {
-    public string BannerTitle { get; set; } = "Tươi mát mỗi ngày";
-    public string BannerIntro { get; set; } = "Trải nghiệm hương vị tự nhiên\ntừ Dưa hấu & Cà phê";
+    public const int PageSize = 6;
+    public int TotalItems { get; set; }
+    public string Sort { get; set; } = "popular";
+    public string BannerTitle { get; set; } = "Tươi mát mỗi ngày, đậm đà vị tự nhiên";
+    public string BannerIntro { get; set; } = "Trải nghiệm hương vị độc đáo từ cà phê phin mộc và dưa hấu tươi mát.";
     public List<Category> Categories { get; set; } = new();
     public List<MenuItem> Items { get; set; } = new();
     public Dictionary<string, string> CardImages { get; set; } = new();

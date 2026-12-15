@@ -406,7 +406,7 @@ public class CartController : Controller
     }
 
     private IActionResult RedirectBack(string? returnUrl) =>
-        InlineCart ? Json(new { count = _cart.Count, error = TempData["Error"], success = TempData["Success"] }) :
+        InlineCart ? Json(new { count = _cart.Count, total = _cart.Total, error = TempData["Error"], success = TempData["Success"] }) :
         !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)
             ? LocalRedirect(returnUrl)
             : RedirectToAction("Index", "Menu");

@@ -370,6 +370,11 @@
         try {
             const result = await (await sendCart(form, event.submitter)).json();
             updateBadge(result.count);
+            const summary = document.querySelector("[data-cart-summary]");
+            if (summary && result.total != null) {
+                summary.hidden = !result.count;
+                summary.querySelector("span").textContent = "Giỏ hàng (" + result.count + ") · " + formatCurrency(result.total);
+            }
             if (result.error) {
                 if (message && modal?.open) {
                     message.hidden = false;

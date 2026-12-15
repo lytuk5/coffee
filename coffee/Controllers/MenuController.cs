@@ -12,6 +12,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
 {
     private static readonly SemaphoreSlim LegacyThumbnailLock = new(1);
     private string BannerPath => Path.Combine(environment.ContentRootPath, "App_Data", "menu-banner");
+    private string HeroPath => BannerPath + ".hero";
     private string BannerIntroPath => BannerPath + ".txt";
     private string BannerCopyPath => BannerPath + ".json";
     private sealed record BannerCopy(string Title, string Intro);
@@ -22,7 +23,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
     {
         try
         {
-            var content = await System.IO.File.ReadAllBytesAsync(BannerPath, cancellationToken);
+            var content = await System.IO.File.ReadAllBytesAsync(HeroPath, cancellationToken);
             if (MenuPhoto.DetectContentType(content) is string contentType)
             {
                 Response.Headers["X-Content-Type-Options"] = "nosniff";
@@ -36,7 +37,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
             logger.LogWarning(error, "Could not read the custom banner image. Using the default image.");
         }
 
-        return LocalRedirect(Url.Content("~/images/Menu/ca-phe-sua.jpg"));
+        return LocalRedirect(Url.Content("~/images/catalog/banner.jpg"));
     }
 
     [HttpPost]
@@ -59,7 +60,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
             return RedirectToAction(nameof(Index));
         }
 
-        await SaveBannerFileAsync(BannerPath, content, cancellationToken);
+        await SaveBannerFileAsync(HeroPath, content, cancellationToken);
         TempData["Success"] = "Đã cập nhật ảnh banner.";
         return RedirectToAction(nameof(Index));
     }
@@ -101,7 +102,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
     }
 
     // GET /  hoặc  /Menu?category=ca-phe&q=sữa
-    public async Task<IActionResult> Index(string? category, string? q, int page = 1,
+    public async Task<IActionResult> Index(string? category, string? q, int page = 1, string? sort = null,
         CancellationToken cancellationToken = default)
     {
         var active = string.IsNullOrWhiteSpace(category) ? "all" : category;
@@ -115,13 +116,26 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
         if (keyword.Length > 0)
             items = items.Where(item => EF.Functions.Collate(item.Name, "Latin1_General_100_CI_AI").Contains(keyword));
 
-        const int pageSize = 24;
+        const int pageSize = MenuIndexViewModel.PageSize;
+        sort = sort is "low" or "high" or "name" ? sort : "popular";
         var itemCount = await items.CountAsync(cancellationToken);
         var pageCount = Math.Max(1, (int)Math.Ceiling(itemCount / (double)pageSize));
         page = Math.Clamp(page, 1, pageCount);
-        List<MenuItem> visibleItems = itemCount == 0 ? [] : await items
-            .OrderBy(item => item.IsPaused || item.IsSoldOut)
-            .ThenByDescending(item => item.IsHot)
+        var ordered = items.OrderBy(item => item.IsPaused || item.IsSoldOut);
+        if (sort == "popular")
+        {
+            var sales = database.Orders.Where(o => o.Status == OrderStatus.Delivered).SelectMany(o => o.Items);
+            ordered = ordered.ThenByDescending(item => sales.Where(line => line.ItemId == item.Id)
+                .Sum(line => (long)line.Quantity)).ThenByDescending(item => item.IsHot);
+        }
+        else if (sort is "low" or "high")
+        {
+            var direction = sort == "low" ? 1 : -1;
+            ordered = ordered.ThenBy(item => direction * (long)(item.Sizes.OrderByDescending(s => s.Label == "M")
+                .ThenBy(s => s.Label).Select(s => (int?)s.Price).FirstOrDefault() ?? item.Price)
+                * (100 - (item.DiscountPercent ?? 0)));
+        }
+        List<MenuItem> visibleItems = itemCount == 0 ? [] : await ordered
             .ThenBy(item => item.Name).ThenBy(item => item.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         var ids = visibleItems.Select(item => item.Id).ToList();
@@ -143,6 +157,8 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
             ActiveCategory = active,
             Keyword = keyword,
             Page = page,
+            TotalItems = itemCount,
+            Sort = sort,
             PageCount = pageCount
         };
 

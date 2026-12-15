@@ -1,5 +1,6 @@
 @using System.Text.Json
 @model MenuIndexViewModel
+@inject CafeDuaHau.Services.CartService Cart
 @{
     ViewData["Title"] = "Thực đơn";
     var keywordRoute = string.IsNullOrEmpty(Model.Keyword) ? null : Model.Keyword;
@@ -8,10 +9,11 @@
 
 <section class="coffee-hero" aria-labelledby="coffee-hero-title">
     <div class="coffee-hero-copy">
+        <span class="hero-tag">Khám phá thực đơn đặc trưng của chúng tôi</span>
         <h1 id="coffee-hero-title">@Model.BannerTitle</h1>
         <p>@Model.BannerIntro</p>
         <div class="coffee-hero-actions">
-            <a class="btn-primary" href="#thuc-don">Xem thực đơn</a>
+            <a class="btn-primary" href="#thuc-don">Đặt món ngay <span aria-hidden="true">→</span></a>
             @if (User.IsInRole("Admin"))
             {
                 <button type="button" class="btn-secondary" aria-haspopup="dialog"
@@ -72,9 +74,15 @@
             <div class="coffee-menu-search-controls">
                 <input id="menu-search" type="search" name="q" value="@Model.Keyword" class="menu-search-input"
                        placeholder="Tên món, ví dụ cà phê…" />
-                <button type="submit" class="btn-primary">Tìm</button>
+                <button type="submit" class="btn-primary"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Tìm kiếm</button>
             </div>
         </div>
+        <select name="sort" class="catalog-sort" aria-label="Sắp xếp món" data-auto-submit>
+            <option value="popular" selected="@(Model.Sort == "popular")">Sắp xếp: Phổ biến nhất</option>
+            <option value="low" selected="@(Model.Sort == "low")">Giá thấp đến cao</option>
+            <option value="high" selected="@(Model.Sort == "high")">Giá cao đến thấp</option>
+            <option value="name" selected="@(Model.Sort == "name")">Tên món A–Z</option>
+        </select>
     </form>
 
     <div class="menu-grid">
@@ -121,7 +129,7 @@
                                     data-id="@item.Id" data-name="@item.Name" data-image="@cardImage"
                                     data-price="@item.SalePrice(item.Price)" data-sizes="@sizesJson"
                                     disabled="@(!item.IsAvailable)">
-                                Thêm vào giỏ
+                                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h3l3 13h11l3-9H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>Thêm vào giỏ
                             </button>
                             <button type="button" class="btn-secondary menu-card-action" aria-label="Mua ngay @item.Name"
                                     data-open-item data-mode="buyNow"
@@ -136,22 +144,29 @@
             </div>
         }
     </div>
-    @if (Model.PageCount > 1)
+    @if (Model.TotalItems > 0)
     {
-        <nav class="admin-actions order-pagination" aria-label="Phân trang thực đơn">
-            @if (Model.Page > 1)
+        var first = (Model.Page - 1) * MenuIndexViewModel.PageSize + 1;
+        string? Link(int n) => Url.Action("Index","Menu",new { category=Model.ActiveCategory, q=keywordRoute, sort=Model.Sort, page=n },null,null,"thuc-don");
+        <footer class="catalog-footer">
+            <span>Hiển thị @first–@(first + Model.Items.Count - 1) trên @Model.TotalItems món</span>
+            @if (Model.PageCount > 1)
             {
-                <a class="btn-secondary" asp-action="Index" asp-route-category="@Model.ActiveCategory"
-                   asp-route-q="@keywordRoute" asp-route-page="@(Model.Page - 1)" asp-fragment="thuc-don">Trang trước</a>
+                <nav aria-label="Phân trang thực đơn">
+                    <a href="@(Model.Page > 1 ? Link(Model.Page-1) : null)">‹ Trước</a>
+                    @for (var n = Math.Max(1,Model.Page-2); n <= Math.Min(Model.PageCount,Model.Page+2); n++)
+                    {
+                        <a href="@Link(n)" aria-current="@(n == Model.Page ? "page" : null)">@n</a>
+                    }
+                    <a href="@(Model.Page < Model.PageCount ? Link(Model.Page+1) : null)">Sau ›</a>
+                </nav>
             }
-            <span>Trang @Model.Page / @Model.PageCount</span>
-            @if (Model.Page < Model.PageCount)
-            {
-                <a class="btn-secondary" asp-action="Index" asp-route-category="@Model.ActiveCategory"
-                   asp-route-q="@keywordRoute" asp-route-page="@(Model.Page + 1)" asp-fragment="thuc-don">Trang sau</a>
-            }
-        </nav>
+        </footer>
     }
+    <a class="catalog-cart" asp-controller="Cart" asp-action="Index" hidden="@(Cart.Count == 0)" data-cart-summary>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h3l3 13h11l3-9H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>
+        <span>Giỏ hàng (@Cart.Count) · @Money.Format(Cart.Total)</span>
+    </a>
 </section>
 
 @* Hộp thoại chọn size / số lượng / ghi chú — dùng chung cho mọi món (điều khiển bởi site.js) *@

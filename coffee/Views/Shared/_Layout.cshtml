@@ -31,6 +31,10 @@
         <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" />
     }
     <link rel="stylesheet" href="~/css/experience.css" asp-append-version="true" />
+    @if (menuIndex && controller == "Menu")
+    {
+        <link rel="stylesheet" href="~/css/menu-catalog.css" asp-append-version="true" />
+    }
     @if (adminDashboard)
     {
         <link rel="stylesheet" href="~/css/order-dashboard.css" asp-append-version="true" />
@@ -97,14 +101,14 @@
                 else
                 {
                     <a class="nav-btn @(controller == "Menu" ? "nav-active" : "")"
-                       aria-current="@(controller == "Menu" ? "location" : null)" asp-controller="Menu" asp-action="Index"><span aria-hidden="true">☕</span> Thực đơn</a>
+                       aria-current="@(controller == "Menu" ? "location" : null)" asp-controller="Menu" asp-action="Index"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 4h14v9q0 5-5 5H8q-5 0-5-5zM17 5h2a3 3 0 0 1 0 6h-2M2 21h18"/></svg> Thực đơn</a>
                     <a class="nav-btn @(controller == "Orders" ? "nav-active" : "")"
-                       aria-current="@(controller == "Orders" ? "location" : null)" asp-controller="Orders" asp-action="Index"><span aria-hidden="true">📦</span> Đơn của tôi</a>
+                       aria-current="@(controller == "Orders" ? "location" : null)" asp-controller="Orders" asp-action="Index"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg> Đơn của tôi</a>
                 }
                 <a data-cart-link class="nav-btn @(controller == "Cart" ? "nav-active" : "")"
                    aria-label="@(cartCount > 0 ? $"Giỏ hàng, {cartCount} phần" : null)"
                    aria-current="@(controller == "Cart" ? "location" : null)" asp-controller="Cart" asp-action="Index">
-                    <span aria-hidden="true">🛒</span> Giỏ hàng
+                    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M2 3h3l3 13h11l3-9H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg> Giỏ hàng
                     <span class="badge" hidden="@(cartCount == 0)" aria-hidden="true">@(cartCount > 99 ? "99+" : cartCount.ToString())</span>
                 </a>
 
@@ -119,6 +123,10 @@
                             aria-controls="profile-dialog" data-profile-url="@Url.Action("Profile", "Account")">
                         @(char.IsLetter(initial) ? char.ToUpperInvariant(initial) : 'K')
                     </button>
+                    @if (menuIndex && controller == "Menu")
+                    {
+                        <span class="catalog-user">@User.Identity?.Name</span>
+                    }
                     <button class="nav-btn nav-login" type="submit">Đăng xuất</button>
                 </form>
             }

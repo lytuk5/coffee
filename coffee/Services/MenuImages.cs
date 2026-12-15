@@ -4,11 +4,14 @@ namespace CafeDuaHau.Services;
 
 public static class MenuImages
 {
-    public static string Existing(IWebHostEnvironment environment, string url) =>
-        url.StartsWith("/images/menu/", StringComparison.OrdinalIgnoreCase) &&
-        !environment.WebRootFileProvider.GetFileInfo(url.TrimStart('/')).Exists
-            ? "/images/menu/placeholder.svg"
-            : url;
+    public static string Existing(IWebHostEnvironment environment, string url)
+    {
+        if (!url.StartsWith("/images/menu/", StringComparison.OrdinalIgnoreCase)) return url;
+        var catalog = $"images/catalog/{Path.GetFileNameWithoutExtension(url)}.jpg";
+        if (environment.WebRootFileProvider.GetFileInfo(catalog).Exists) return "/" + catalog;
+        return environment.WebRootFileProvider.GetFileInfo(url.TrimStart('/')).Exists
+            ? url : "/images/menu/placeholder.svg";
+    }
 
     public static string Thumbnail(IWebHostEnvironment environment, Microsoft.AspNetCore.Mvc.IUrlHelper url, string originalUrl)
     {
@@ -21,6 +24,9 @@ public static class MenuImages
         if (originalUrl.StartsWith("/images/menu/", StringComparison.OrdinalIgnoreCase))
         {
             var name = Path.GetFileNameWithoutExtension(originalUrl);
+            var catalog = $"images/catalog/{name}.jpg";
+            if (environment.WebRootFileProvider.GetFileInfo(catalog).Exists)
+                return url.Content("~/" + catalog);
             var path = $"images/Menu/Thumbs/{name}.webp";
             if (environment.WebRootFileProvider.GetFileInfo(path).Exists)
                 return url.Content("~/" + path);
