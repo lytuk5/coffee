@@ -5,7 +5,7 @@ namespace CafeDuaHau.Models;
 
 public class MenuIndexViewModel
 {
-    public const int PageSize = 6;
+    public const int PageSize = 18;
     public int TotalItems { get; set; }
     public string Sort { get; set; } = "popular";
     public string BannerTitle { get; set; } = "Tươi mát mỗi ngày, đậm đà vị tự nhiên";
