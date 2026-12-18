@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.Json;
 using CafeDuaHau.Models;
 
@@ -6,8 +7,19 @@ namespace CafeDuaHau.Services;
 /// <summary>Giỏ hàng lưu trong Session của người dùng.</summary>
 public class CartService(IHttpContextAccessor http)
 {
-    private const string SessionKey = "cart";
-    private const string VersionKey = "cart-version";
+    private string SessionKey
+    {
+        get
+        {
+            var user = http.HttpContext!.User;
+            if (user.Identity?.IsAuthenticated != true) return "cart:guest";
+            var id = user.FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? throw new InvalidOperationException("Thiếu mã tài khoản.");
+            return user.IsInRole("Admin") ? $"cart:admin:{id}:{user.Identity.Name}" : $"cart:customer:{id}";
+        }
+    }
+
+    private string VersionKey => SessionKey + ":version";
     private ISession Session => http.HttpContext!.Session;
 
     public List<CartItem> GetItems()

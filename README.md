@@ -6,9 +6,11 @@ Website đặt món và quản lý quán cà phê. Khách có thể xem thực �
 
 Trong **Đơn hàng → Cài đặt bán online**, nhập địa chỉ, ghim vị trí quán và lưu đơn giá, km miễn phí, km tối đa (0 nghĩa là không giới hạn). Mọi đơn mới cần báo giá OSRM hợp lệ. Đơn giá 0 đồng vẫn yêu cầu tuyến hợp lệ.
 
-Khách nhập địa chỉ và ghim lối vào gần đường xe chạy, hoặc cấp quyền vị trí trên HTTPS/localhost. Có thể lưu ghim trong sổ địa chỉ. Địa chỉ dùng cho người giao hàng, tọa độ dùng để định tuyến. Không tự chuyển văn bản thành tọa độ. Bản đồ nền tải qua Internet từ OpenStreetMap, Leaflet nằm trong wwwroot. Không cần khóa API hay thẻ ngân hàng.
+Khách nhập số nhà và tên đường hoặc tên địa điểm, ví dụ “287 Phan Văn Hớn, Quận 12” hoặc “Bến xe An Sương”. Hóa đơn dưới mã giảm giá tự cập nhật. Máy chủ tra địa chỉ cục bộ từ dữ liệu OpenStreetMap và tính đường bằng OSRM. Không cần đăng nhập để xem hóa đơn và đặt hàng. Khi không tìm thấy địa chỉ, khách có thể dùng vị trí hiện tại nếu đang ở điểm nhận (cần HTTPS hoặc localhost và quyền định vị). Khách có tài khoản cũng có thể chọn địa chỉ đã lưu. Cấu hình Osrm:AddressAliases liên kết địa chỉ cũ của địa điểm công cộng với tên trong dữ liệu OSM. Giỏ khách vãng lai và giỏ của từng tài khoản dùng khóa phiên riêng. Đăng xuất xóa giỏ của tài khoản đang đăng nhập và trở lại giỏ khách vãng lai. Không tự lấy tâm đường để tính phí.
 
 Máy chủ hỏi OSRM theo hồ sơ ô tô, tìm đường trong phạm vi 250 m quanh mỗi ghim và kiểm tra giới hạn trước khi làm tròn đến mét. Phí bằng `max(0, km đường đi − km miễn phí) × đơn giá`, làm tròn đến đồng. Với 2.562 m, miễn 1 km và 5.000đ/km, phí là 7.810đ. Voucher tính trên tiền món sau ưu đãi điểm. Sửa địa chỉ sẽ xóa ghim cũ. Trang thanh toán tự làm mới báo giá khi gần hết hạn và nhắc khách kiểm tra lại tổng tiền. Báo giá được bảo vệ trong 10 phút, gắn với giỏ, cấu hình, địa chỉ và ghim. Máy chủ tính lại phí từ số mét đã xác thực. Khi OSRM mất kết nối, báo giá hợp lệ còn hạn vẫn dùng được, không cấp báo giá mới.
+
+Dữ liệu địa chỉ © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Chạy lại Setup-OSRM.bat sau khi cập nhật để tạo tệp hcm/addresses.tsv. Trên VPS, chép tệp này và đặt Osrm__AddressIndex trỏ đến đường dẫn mà ứng dụng đọc được. Khởi động lại web sau khi thay tệp.
 
 ### Cài OSRM tự động trên Windows
 

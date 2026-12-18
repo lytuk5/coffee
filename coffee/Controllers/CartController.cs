@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace CafeDuaHau.Controllers;
 
 public class CartController(CartService cart, OrderRepository orders, CafeDbContext database,
-    DeliveryRoutes routes, IHubContext<CafeChatHub> hub, ILogger<CartController> logger, BankTransfer transferSettings, IHostEnvironment environment) : Controller
+    DeliveryRoutes routes, AddressLookup lookup, IHubContext<CafeChatHub> hub, ILogger<CartController> logger, BankTransfer transferSettings, IHostEnvironment environment) : Controller
 {
     // GET /Cart
     public IActionResult Index()
@@ -203,17 +203,26 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
 
     [HttpPost]
     [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("shipping")]
-    public async Task<IActionResult> Shipping(string? address, string? deliveryPin, Guid checkoutToken)
+    public async Task<IActionResult> Shipping(string? address, string? deliveryPin, Guid checkoutToken, bool useCurrentLocation)
     {
         var settings = database.OnlineSettings.Find(1)!;
         if (!settings.TakingOrders || cart.GetVersion() != checkoutToken || cart.GetItems().Count == 0)
             return BadRequest(new { error = "Đơn hàng hoặc cài đặt đã thay đổi. Vui lòng mở lại trang thanh toán." });
+        var (pin, location, lookupError) = ResolveAddress(address, deliveryPin);
+        if (lookupError != null)
+        {
+            if (!useCurrentLocation || !MapPin.Valid(deliveryPin))
+                return BadRequest(new { error = lookupError, canLocate = true });
+            pin = deliveryPin;
+            location = "Giao tại vị trí hiện tại của bạn";
+        }
+        deliveryPin = pin;
         var (token, error) = await routes.Calculate(settings, checkoutToken, address, deliveryPin, HttpContext.RequestAborted);
         if (error != null) return BadRequest(new { error });
         if (routes.Read(settings, checkoutToken, address, deliveryPin, token) is not { } quote)
             return BadRequest(new { error = "Báo giá đã hết hạn. Vui lòng tính lại phí giao." });
         var (meters, remainingMs) = quote;
-        return Json(new { token, meters, remainingMs, fee = settings.FeeFor(meters) });
+        return Json(new { token, meters, remainingMs, deliveryPin, location, fee = settings.FeeFor(meters) });
     }
 
     // POST /Cart/Checkout
@@ -256,9 +265,15 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             ModelState.Clear();
             if (!cartChanged && routes.Read(settings, model.CheckoutToken, model.Address, model.DeliveryPin, model.RouteToken) == null)
             {
-                var result = await routes.Calculate(settings, model.CheckoutToken, model.Address, model.DeliveryPin, HttpContext.RequestAborted);
-                model.RouteToken = result.Token;
-                if (result.Error != null) ModelState.AddModelError("", result.Error);
+                var match = ResolveAddress(model.Address, model.DeliveryPin);
+                model.DeliveryPin = match.Pin;
+                if (match.Error != null) ModelState.AddModelError("", match.Error);
+                else
+                {
+                    var result = await routes.Calculate(settings, model.CheckoutToken, model.Address, model.DeliveryPin, HttpContext.RequestAborted);
+                    model.RouteToken = result.Token;
+                    if (result.Error != null) ModelState.AddModelError("", result.Error);
+                }
             }
         }
         BuildCheckoutModel(model, items, subtotal);
@@ -427,6 +442,14 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             .Select(item => new { item.Id, Available = item.IsPaused || item.IsSoldOut ? 0 : item.StockQuantity })
             .ToDictionary(item => item.Id, item => item.Available);
         return ids.ToDictionary(id => id, id => stock.TryGetValue(id, out var available) ? available : 0);
+    }
+
+    private (string? Pin, string? Label, string? Error) ResolveAddress(string? address, string? pin)
+    {
+        // Only reuse coordinates from the current customer's matching address.
+        if (MapPin.Valid(pin) && Addresses().Any(a => a.Address == address?.Trim() && a.DeliveryPin == pin))
+            return (pin, null, null);
+        return lookup.Find(address);
     }
 
     private List<SavedAddress> Addresses() => OrderOwner.From(HttpContext).AccountId is Guid id

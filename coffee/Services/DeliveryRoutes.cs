@@ -36,7 +36,7 @@ public sealed class DeliveryRoutes(HttpClient client, IConfiguration config, IDa
             var url = $"{host}/route/v1/driving/{settings.ShopPin};{pin}?overview=false&radiuses=250;250&steps=false";
             using var response = await client.GetAsync(url, cancellation);
             if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
-                return (null, "Không tìm thấy tuyến. Hãy ghim gần đường xe chạy trong vùng bản đồ TP.HCM và lân cận.");
+                return (null, "Không tìm thấy tuyến giao đến địa chỉ này trong vùng TP.HCM và lân cận.");
             response.EnsureSuccessStatusCode();
             using var data = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellation);
             if (data == null || !data.RootElement.TryGetProperty("code", out var code) || code.GetString() != "Ok" ||

@@ -13,7 +13,21 @@
 .checkout-dialog button:disabled { opacity:.55; cursor:not-allowed }
 .checkout-dialog .shop-pair button { padding:8px }
 .od .od-heading { flex-wrap:wrap }
-.route-quote {display:grid;gap:8px;background:#eef7f2;padding:12px;border-radius:12px;margin-top:8px}
-.route-quote output {font-weight:600;color:#165f4f}
-.route-quote small {color:#466158;line-height:1.4}
-.route-quote button {justify-self:start}
+.checkout-bill{margin:12px 0 18px;padding:16px;border:1px solid #d8e6de;border-radius:16px;background:#f8fbf9;color:#1a4037;font-size:14px}
+.checkout-bill[hidden],.checkout-bill :is(output,small):empty{display:none}
+.checkout-bill summary,.bill-line,.bill-item,.checkout-bill .checkout-dialog-total{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.checkout-bill summary{cursor:pointer;font-size:16px;margin-bottom:4px}
+.checkout-bill summary span{color:#07634f;background:#e2f3ea;border-radius:24px;padding:4px 10px;font-size:12px;white-space:nowrap}
+.bill-item{margin-bottom:10px;padding:10px 0;border-bottom:1px solid #e0eae4}
+.bill-item div{min-width:0;overflow-wrap:anywhere}
+.bill-item small,.checkout-bill output{display:block;color:#50675e;line-height:1.45;margin-top:3px}
+.bill-item b,.bill-line b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.bill-line{margin:6px 0}
+.bill-line [data-distance]{color:#59746a;font-size:12px}
+.checkout-bill output{font-size:13px;overflow-wrap:anywhere}
+.checkout-dialog .checkout-bill .checkout-dialog-total{border-top:1px dashed #bdd3c8;margin:12px 0 0;padding:12px 0 0;color:#06664f;font-weight:600;flex-wrap:wrap}
+@media(max-width:480px){.checkout-bill{padding:12px;font-size:13px}.checkout-bill summary{font-size:15px}.checkout-bill .checkout-dialog-total strong{font-size:18px}}
+.checkout-bill summary strong:before{content:"▸";display:inline-block;margin-right:8px;color:#08755c}.checkout-bill details[open] summary strong:before{transform:rotate(90deg)}
+
+.checkout-bill [data-fallback-location][hidden]{display:none}
+.checkout-bill [data-fallback-location]{margin-top:10px;min-height:42px;width:100%}

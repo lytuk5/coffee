@@ -91,7 +91,7 @@ $requests = foreach ($n in 1..6) {
     $data.Add('RouteToken',(Get-TestRoute $html))
     $data.Add('RecipientName',"Race $n")
     $data.Add('RecipientPhone','0912345678')
-    $data.Add('Address','Regression Address')
+    $data.Add('Address','Ben xe An Suong')
     $data.Add('PaymentMethod','cash')
     @{ http=$http; body=[Net.Http.FormUrlEncodedContent]::new($data) }
 }

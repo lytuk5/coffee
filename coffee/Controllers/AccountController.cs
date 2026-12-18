@@ -134,7 +134,7 @@ public partial class AccountController(CafeDbContext database, CartService cart,
     public async Task<IActionResult> Logout()
     {
         chat.Disconnect(User.FindFirstValue(ClaimTypes.NameIdentifier)!, User.FindFirstValue("session_id"));
-        HttpContext.Session.Clear();
+        HttpContext.Session.Remove(ResetSessionKey);
         cart.Clear();
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return RedirectToAction("Index", "Menu");

@@ -26,8 +26,8 @@ $fields = @{
     RecipientName='Test'; RecipientPhone='0912345678'; Address=$address; PaymentMethod='cash'
     DeliveryPin=$pin; Voucher='TEST10'; QuotedVoucher='11111'; QuotedFee='0'
 }
-function Get-Shipping($point) {
-    $data = @{ address=$address; deliveryPin=$point; checkoutToken=$fields.CheckoutToken
+function Get-Shipping($point, $destination=$address) {
+    $data = @{ address=$destination; deliveryPin=$point; checkoutToken=$fields.CheckoutToken
         __RequestVerificationToken=Read-Field $page '__RequestVerificationToken' }
     Invoke-WebRequest "$base/Cart/Shipping" -WebSession $client -Method POST -Body $data -SkipHttpErrorCheck
 }
@@ -51,9 +51,11 @@ $meters = [math]::Round($raw.routes[0].distance, [MidpointRounding]::AwayFromZer
 $fee = ($meters - 1000) * 5
 if ($quote.remainingMs -lt 500000 -or $quote.remainingMs -gt 600000) { throw 'Invalid quote lifetime' }
 if ($fee -le 0 -or $quote.meters -ne $meters -or $quote.fee -ne $fee) { throw "Incorrect fee $($response.Content)" }
-$far = Get-Shipping '106.801,10.841'
+if ($page -match 'data-route-button|pin-map' -or $page.IndexOf('checkout-bill') -lt $page.IndexOf('data-preview')) { throw 'Unexpected checkout layout' }
+$far = Get-Shipping $shop 'Ben xe An Suong'
 if ($far.StatusCode -ne 400 -or ($far.Content | ConvertFrom-Json).error -notmatch '10 km') { throw 'Outside range accepted' }
-$near = (Get-Shipping $shop).Content | ConvertFrom-Json
+$null = Submit '/Addresses/Save' (Get-Page '/Addresses').Content @{ address='Test nearby'; deliveryPin=$shop }
+$near = (Get-Shipping $shop 'Test nearby').Content | ConvertFrom-Json
 if (!$near.token -or $near.fee -ne 0) { throw 'Free radius failed' }
 $fields.RouteToken = $quote.token
 Assert-Rejected

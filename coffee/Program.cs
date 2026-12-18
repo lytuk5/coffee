@@ -130,6 +130,7 @@ builder.Services.AddSession(options =>
 
 builder.Services.AddSingleton(builder.Configuration.GetSection("BankTransfer").Get<BankTransfer>() ?? new BankTransfer());
 builder.Services.AddScoped<CartService>();
+builder.Services.AddSingleton<AddressLookup>();
 builder.Services.AddHttpClient<DeliveryRoutes>(client => client.Timeout = TimeSpan.FromSeconds(8))
     .RemoveAllLoggers() // Route URLs contain customer coordinates.
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });

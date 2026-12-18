@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory)] [ValidatePattern('^CafeDuaHauTest_[A-Za-z0-9_]+$')] [string] $Database,
     [int] $Port = 5579,
     [switch] $Guest,
+    [switch] $CartIsolation,
     [switch] $Operations,
     [switch] $Online,
     [switch] $Routing,
@@ -59,6 +60,10 @@ $size = Invoke-TestSql "SELECT TOP (1) Label FROM MenuSizes WHERE MenuItemId=N'$
 if ($size -notmatch '^[A-Z]+$') { throw 'Unexpected seed size' }
 $null = Invoke-TestSql "UPDATE MenuItems SET StockQuantity=5, IsSoldOut=0, DiscountPercent=10, Price=123456 WHERE Id=N'$item'; UPDATE MenuSizes SET Price=123456 WHERE MenuItemId=N'$item';"
 $detail = Get-Page "/Menu/Details/$item"
+if ($CartIsolation) {
+    & "$PSScriptRoot/cart-isolation.ps1"
+    return
+}
 if ($Routing -or $RoutingOffline) {
     & "$PSScriptRoot/routing.ps1"
     return
@@ -67,14 +72,14 @@ if ($Online) {
     & "$PSScriptRoot/online-ordering.ps1"
     return
 }
-$testPin = '106.698200,10.772500'
+$testPin = '106.613268,10.843652'
 $null = Invoke-TestSql "UPDATE OnlineSettings SET ShopAddress='Ben Thanh',ShopPin='$testPin',PricePerKm=5000"
 $quotes = @{}
 $routeWindow = [Diagnostics.Stopwatch]::StartNew()
 function Get-TestRoute($html) {
     $key = Read-Field $html 'CheckoutToken'
     if (!$quotes.ContainsKey($key)) {
-        $result = Submit '/Cart/Shipping' $html @{CheckoutToken=$key; DeliveryPin=$testPin; Address='Regression Address'}
+        $result = Submit '/Cart/Shipping' $html @{CheckoutToken=$key; DeliveryPin=$testPin; Address='Ben xe An Suong'}
         $quotes[$key] = ($result.Content | ConvertFrom-Json).token
     }
     $quotes[$key]
@@ -121,7 +126,7 @@ function Submit-Checkout($page) {
         QuotedLoyaltyPercent = Read-Field $page.Content 'QuotedLoyaltyPercent'
         RecipientName = 'Regression Receiver'
         RecipientPhone = '0912345678'
-        Address = 'Regression Address'
+        Address = 'Ben xe An Suong'
         PaymentMethod = 'transfer'
     }
 }

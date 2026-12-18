@@ -11,16 +11,6 @@
         <h2 id="checkout-dialog-title">Thông tin giao hàng</h2>
         <a class="login-dialog-close" asp-action="Index" aria-label="Đóng hộp thoại">×</a>
     </div>
-    <details class="checkout-review">
-        <summary>Kiểm tra món · @Model.Items.Sum(item => item.Quantity) phần</summary>
-        @foreach (var item in Model.Items)
-        {
-            <div><span>@item.Quantity × @item.Name @item.Size
-                <small>@DrinkLabel.Format(item.Sugar, item.Ice)</small>
-                @if (!string.IsNullOrWhiteSpace(item.Note)) { <small>@item.Note</small> }
-            </span><b>@Money.Format((long)item.Price * item.Quantity)</b></div>
-        }
-    </details>
     @if (Model.QuotedLoyaltyPercent > 0)
     {
         <p class="points-note">Giảm @(Model.QuotedLoyaltyPercent)% · −@Money.Format(Model.LoyaltyDiscountAmount)<br />
@@ -61,15 +51,9 @@
                 }
             }
             <label asp-for="Address"></label>
-            <textarea asp-for="Address" maxlength="400" autocomplete="street-address" rows="2" placeholder="Số nhà, đường, phường/xã..."></textarea>
-            <partial name="_MapAssets" />
-            <partial name="_MapPicker" model='@(("DeliveryPin", Model.DeliveryPin, Model.ShopPin))' />
+            <textarea asp-for="Address" maxlength="400" autocomplete="street-address" rows="2" placeholder="Số nhà, tên đường hoặc tên địa điểm"></textarea>
+            <input type="hidden" asp-for="DeliveryPin" />
             <input type="hidden" asp-for="RouteToken" />
-            <div class="route-quote" data-route="@Url.Action("Shipping")" data-remaining-ms="@Model.RouteRemainingMs" data-base="@(Model.Total - Model.QuotedFee)">
-                <small>Bản đồ TP.HCM và vùng lân cận. Nhập địa chỉ rồi ghim lối vào gần đường xe chạy. Báo giá có hiệu lực 10 phút.</small>
-                <output aria-live="polite">@(Model.RouteMeters is int m ? $"{m / 1000m:0.###} km · {Money.Format(Model.QuotedFee)}" : "Nhập địa chỉ và ghim điểm giao để tính phí.")</output>
-                <button type="submit" class="btn-secondary" name="preview" value="true" data-route-button>Tính phí giao</button>
-            </div>
             <span asp-validation-for="Address" class="field-validation-error"></span>
         </div>
         <div class="checkout-form-group">
@@ -93,8 +77,38 @@
                 <input asp-for="Voucher" maxlength="60" placeholder="Nhập mã ưu đãi" />
                 <button class="btn-secondary" type="submit" name="preview" value="true" data-preview>Áp dụng</button>
             </div>
-            <small><span data-fee-label>@(Model.RouteMeters == null ? "Chưa tính phí giao" : $"Phí giao {Money.Format(Model.QuotedFee)}")</span> · Giảm theo mã −@Money.Format(Model.QuotedVoucher)</small>
-            <p class="checkout-dialog-total">Cần thanh toán <strong>@(Model.RouteMeters == null ? "Chờ phí giao" : Money.Format(Model.Total))</strong></p>
+            <section class="checkout-bill" data-route="@Url.Action("Shipping")" data-remaining-ms="@Model.RouteRemainingMs"
+                     data-base="@(Model.Total - Model.QuotedFee)">
+                <details open>
+                    <summary><strong>Kiểm tra món</strong><span>@Model.Items.Sum(x => x.Quantity) phần</span></summary>
+                    @foreach (var item in Model.Items)
+                    {
+                        <div class="bill-item">
+                            <div><strong>@item.Name @item.Size</strong>
+                                <small>@DrinkLabel.Format(item.Sugar, item.Ice)</small>
+                                @if (!string.IsNullOrWhiteSpace(item.Note)) { <small>@item.Note</small> }
+                                <small>@Money.Format(item.Price) × @item.Quantity</small>
+                            </div>
+                            <b>@Money.Format(item.LineTotal)</b>
+                        </div>
+                    }
+                </details>
+                <div class="bill-line"><span>Tiền món</span><b>@Money.Format(Model.Items.Sum(i => i.LineTotal))</b></div>
+                @if (Model.LoyaltyDiscountAmount > 0)
+                {
+                    <div class="bill-line"><span>Ưu đãi thành viên</span><b>−@Money.Format(Model.LoyaltyDiscountAmount)</b></div>
+                }
+                @if (Model.QuotedVoucher > 0)
+                {
+                    <div class="bill-line"><span>Mã giảm giá</span><b>−@Money.Format(Model.QuotedVoucher)</b></div>
+                }
+                <div class="bill-line"><span>Phí giao hàng <span data-distance>@(Model.RouteMeters is int m ? $"· {m / 1000m:0.###} km" : "")</span></span>
+                    <b data-fee-label>@(Model.RouteMeters == null ? "—" : Money.Format(Model.QuotedFee))</b>
+                </div>
+                <output aria-live="polite"></output>
+                <button type="button" class="btn-secondary" data-fallback-location hidden>Dùng vị trí hiện tại</button>
+                <div class="checkout-dialog-total">Tổng thanh toán <strong>@(Model.RouteMeters == null ? "—" : Money.Format(Model.Total))</strong></div>
+            </section>
             <label asp-for="PaymentMethod"></label>
             <select asp-for="PaymentMethod" aria-describedby="transfer-help">
                 <option value="cash">@(Model.Total == 0 ? "Không cần thanh toán" : "Thanh toán khi nhận hàng (COD)")</option>

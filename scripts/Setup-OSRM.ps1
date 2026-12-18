@@ -80,6 +80,24 @@ try {
         }
         if (!(Test-Engine)) { throw 'Hay mo Docker Desktop, chon Linux containers va chay lai.' }
     }
+    if ($Root -eq 'D:\OSRM' -and !(Test-Path 'D:\')) { $Root = Join-Path $env:LOCALAPPDATA 'OSRM' }
+    $dir = Join-Path $Root 'hcm'
+    Write-Host "Du lieu: $dir"
+    if (!(Test-Path "$dir\addresses.tsv") -or !(Test-Path "$dir\hcm.osrm.mldgr")) {
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        if (!(Test-Path "$dir\hcm.osm.pbf")) {
+            $source = Get-VietnamMap
+            Write-Host 'Cat khu vuc TP.HCM va vung lan can...'
+            $clip = 'apt-get update && apt-get install -y --no-install-recommends osmium-tool && osmium extract -O -s complete_ways -b 106.1,10.25,107.35,11.4 /source/vn.osm.pbf -o /data/clip.tmp.osm.pbf'
+            Invoke-Docker run --rm -v "${source}:/source:ro" -v "${dir}:/data" $image sh -c $clip
+            Move-Item "$dir\clip.tmp.osm.pbf" "$dir\hcm.osm.pbf"
+        }
+    }
+    if (!(Test-Path "$dir\addresses.tsv")) {
+        Write-Host 'Tao danh muc dia chi giao hang...'
+        $build = 'apt-get update && apt-get install -y --no-install-recommends python3-pyosmium && python3 /scripts/build-addresses.py /data'
+        Invoke-Docker run --rm -v "${PSScriptRoot}:/scripts:ro" -v "${dir}:/data" $image sh -c $build
+    }
     if ((Invoke-Docker ps -a --format '{{.Names}}') -contains $Name) {
         $binding = Invoke-Docker inspect --format '{{json .HostConfig.PortBindings}}' $Name | ConvertFrom-Json
         $endpoint = $binding.'5000/tcp'
@@ -91,19 +109,8 @@ try {
         Invoke-Docker update --restart unless-stopped $Name | Out-Null
         exit 0
     }
-    if ($Root -eq 'D:\OSRM' -and !(Test-Path 'D:\')) { $Root = Join-Path $env:LOCALAPPDATA 'OSRM' }
-    $dir = Join-Path $Root 'hcm'
-    Write-Host "Du lieu: $dir"
     $marker = Join-Path $dir '.setup-in-progress'
     if ((Test-Path $marker) -or !(Test-Path "$dir\hcm.osrm.cell_metrics") -or !(Test-Path "$dir\hcm.osrm.mldgr")) {
-        New-Item -ItemType Directory -Path $dir -Force | Out-Null
-        if (!(Test-Path "$dir\hcm.osm.pbf")) {
-            $source = Get-VietnamMap
-            Write-Host 'Cat khu vuc TP.HCM va vung lan can...'
-            $clip = 'apt-get update && apt-get install -y --no-install-recommends osmium-tool && osmium extract -O -s complete_ways -b 106.1,10.25,107.35,11.4 /source/vn.osm.pbf -o /data/clip.tmp.osm.pbf'
-            Invoke-Docker run --rm -v "${source}:/source:ro" -v "${dir}:/data" $image sh -c $clip
-            Move-Item "$dir\clip.tmp.osm.pbf" "$dir\hcm.osm.pbf"
-        }
         Set-Content -Path $marker -Value 'Processing'
         $mount = "${dir}:/data"
         Invoke-Docker run --rm -v $mount $image osrm-extract -t 3 -p /opt/car.lua /data/hcm.osm.pbf
