@@ -10,6 +10,14 @@ Khách nhập địa chỉ và ghim lối vào gần đường xe chạy, hoặc
 
 Máy chủ hỏi OSRM theo hồ sơ ô tô, tìm đường trong phạm vi 250 m quanh mỗi ghim và kiểm tra giới hạn trước khi làm tròn đến mét. Phí bằng `max(0, km đường đi − km miễn phí) × đơn giá`, làm tròn đến đồng. Với 2.562 m, miễn 1 km và 5.000đ/km, phí là 7.810đ. Voucher tính trên tiền món sau ưu đãi điểm. Báo giá được bảo vệ trong 10 phút, gắn với giỏ, cấu hình, địa chỉ và ghim. Máy chủ tính lại phí từ số mét đã xác thực. Khi OSRM mất kết nối, báo giá hợp lệ còn hạn vẫn dùng được, không cấp báo giá mới.
 
+### Cài OSRM tự động trên Windows
+
+1. Cài Docker Desktop, hoàn tất thiết lập ban đầu và chọn Linux containers. Máy cần Internet khi tải dữ liệu lần đầu.
+2. Nhấp đúp [Setup-OSRM.bat](Setup-OSRM.bat) ở thư mục gốc của dự án. Giữ nguyên thư mục `scripts` đi kèm. Chương trình mở Docker nếu cần, tải bản đồ Việt Nam từ Geofabrik, kiểm tra tệp, cắt vùng TP.HCM và chạy ba bước xử lý OSRM.
+3. Đợi dòng màu xanh `OK - http://127.0.0.1:5050` kèm số mét của tuyến thử. Sau đó chạy Visual Studio bằng F5. Trên cơ sở dữ liệu mới, nhớ lưu địa chỉ, ghim quán và giá giao hàng trong trang quản trị.
+
+Ưu tiên `D:\OSRM`. Nếu không có ổ D, chương trình dùng `%LOCALAPPDATA%\OSRM`. Có thể chép thư mục `hcm` đã xử lý vào đó trước khi chạy để tiết kiệm thời gian. Nếu đã có container `coffee-osrm`, chương trình dùng lại và kiểm tra tuyến thật. Nếu bị gián đoạn lúc xử lý, chạy lại file BAT. Nếu trùng cổng hoặc container cũ lỗi, kiểm tra `docker ps -a` và `docker logs coffee-osrm`. Chương trình không tự xóa container cũ.
+
 ### Chạy trên Windows với Docker Desktop
 
 Mở Docker Desktop ở D:\Docker\App và chờ `docker info` trả về thông tin máy chủ Linux. Nếu container đã có, chỉ cần chạy các lệnh PowerShell sau. Cấu hình `unless-stopped` khởi động lại cùng Docker trừ khi đã chủ động dừng container.
