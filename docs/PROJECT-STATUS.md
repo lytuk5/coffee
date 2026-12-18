@@ -2,7 +2,25 @@
 
 **Mốc mã nguồn đã kiểm tra** [f1bb38b](https://github.com/lytuk5/coffee/commit/f1bb38b6c168aa3bbb038cc9438afb7e7de871e3) trên [main](https://github.com/lytuk5/coffee/tree/main). Tài liệu ghi nhận kết quả các đợt phát triển và kiểm thử đến mốc này. Khi tiếp tục, đối chiếu với HEAD hiện tại.
 
-**Việc tiếp theo nên làm** là chạy kiểm thử hồi quy trên bản clone sạch và tự động hóa các tình huống nhiều thiết bị, mất mạng, tranh tồn kho. Đã có bản chạy thử cục bộ. Chưa xác nhận khả năng chịu tải hay vận hành trên VPS.
+**Sau khi hoàn thiện luồng địa chỉ bên dưới**, chạy kiểm thử hồi quy trên bản clone sạch và tự động hóa các tình huống nhiều thiết bị, mất mạng, tranh tồn kho. Đã có bản chạy thử cục bộ. Chưa xác nhận khả năng chịu tải hay vận hành trên VPS.
+
+## Ưu tiên tiếp theo — Tự nhận địa chỉ và báo phí giao hàng
+
+**Yêu cầu cần triển khai và kiểm thử.** Trang đặt hàng đã có xử lý khi nhập địa chỉ trong [online.js](../coffee/wwwroot/js/online.js). Kiểm tra và hoàn thiện luồng hiện có. Chưa xác nhận tự lưu địa chỉ quán hoặc triển khai VPS.
+
+### Câu lệnh để tiếp tục trong Codex
+
+> Hãy hoàn thiện việc tự nhận địa chỉ quán và địa chỉ giao hàng cho Dưa Hấu Coffee. Khi đặt hàng, khách vãng lai, thành viên và Admin đặt hàng hoặc đặt hộ chỉ cần nhập địa chỉ nhận. Sau khi người dùng ngừng gõ, hệ thống tự tìm tọa độ, lấy vị trí quán đã lưu, tính quãng đường thực tế bằng OSRM và cập nhật ngay phí ship cùng tổng hóa đơn. Không yêu cầu nhấn Enter, rời ô nhập, chọn gợi ý, ghim bản đồ hay bấm nút tính phí khi địa chỉ đã đủ rõ. Giữ thao tác xác nhận đơn hàng riêng.
+>
+> Khi Admin nhập hoặc sửa địa chỉ quán, tự xác định tọa độ, cập nhật ghim và tự lưu cặp địa chỉ–tọa độ hợp lệ trên máy chủ. Hiển thị trạng thái đang tìm, đã lưu hoặc cần bổ sung thông tin. Không yêu cầu Admin mở trình duyệt hay bật máy cá nhân liên tục. Chuẩn bị triển khai website, SQL Server, chỉ mục địa chỉ và OSRM trên hạ tầng chạy liên tục, độc lập với máy Admin. Kiểm thử thực tế và ghi rõ phần nào đã chạy được, phần nào còn thiếu hạ tầng.
+
+### Tiêu chí nghiệm thu
+
+- Thử gõ, dán, tự điền, chọn địa chỉ đã lưu, sửa và xóa địa chỉ ở cả ba vai trò. Khi địa chỉ đủ rõ, hóa đơn dưới mã giảm giá tự hiện chi tiết món, số lượng, khoảng cách, phí giao, giảm giá và tổng tiền. Không tự gửi đơn.
+- Chờ người dùng ngừng gõ khoảng 800 ms trước khi tra cứu. Hủy hoặc bỏ qua phản hồi cũ. Khi địa chỉ thay đổi, xóa báo giá cũ ngay. Nếu kết quả mơ hồ, yêu cầu nhập thêm phường/xã hoặc tỉnh/thành phố, không tự đoán tọa độ.
+- Chỉ Admin được sửa vị trí quán. Lưu địa chỉ và tọa độ cùng lúc khi kết quả rõ ràng, không lưu theo các cài đặt khác đang sửa. Giữ vị trí hợp lệ trước đó nếu tra cứu thất bại. Tải lại trang và đăng nhập từ máy khác để xác nhận đã lưu.
+- Tính từ quán đến điểm nhận theo công thức ở mục 4. Máy chủ kiểm tra lại báo giá, giới hạn giao, tọa độ và phí trước khi tạo đơn. Khi quán đổi vị trí hoặc đơn giá, vô hiệu báo giá cũ và tính lại. Không cho đặt với phí chưa xác định, kể cả khi OSRM mất kết nối.
+- Kiểm tra trên điện thoại và máy tính. Sau khi triển khai, tắt máy cá nhân của Admin, dùng thiết bị khác qua mạng ngoài để thử nhập địa chỉ và nhận báo giá. Đóng tab Admin khi máy chủ vẫn chạy cục bộ chưa đủ để xác nhận tiêu chí này.
 
 ## 1. Bắt đầu phiên làm việc mới
 
