@@ -10,8 +10,11 @@
         map.attributionControl.setPrefix(false);
         const icon = name => L.divIcon({className:name,iconSize:[20,20],iconAnchor:[10,10]});
         if (origin) L.marker(origin, {icon:icon("pin-origin"),interactive:false}).addTo(map).bindTooltip("Quán",{permanent:true});
-        let marker;
+        let marker, revision = 0;
+        const address = input.form?.querySelector(input.name === "ShopPin" ? "[name=ShopAddress]" : "[name=address]");
+        address?.addEventListener("input", () => set(null, false));
         function set(point, notify = true, center = true) {
+            revision++;
             const [lat,lon] = point || [];
             if (lat >= 8 && lat <= 24 && lon >= 102 && lon <= 110) {
                 latBox.value = lat.toFixed(6);
@@ -39,10 +42,11 @@
         map.on("click", e => set([e.latlng.lat,e.latlng.lng],true,map.getZoom()<12));
         box.querySelector("[data-place]").onclick = () => set([latBox,lonBox].map(f=>Number(f.value.trim().replace(",","."))));
         box.querySelector("[data-locate]").onclick = () => {
-            const failed = () => status.textContent = "Không xác định được vị trí. Bạn có thể chạm trực tiếp lên bản đồ.";
+            const request = ++revision;
+            const failed = () => { if (request === revision) status.textContent = "Không xác định được vị trí. Bạn có thể chạm trực tiếp lên bản đồ."; };
             if (!navigator.geolocation) return failed();
             status.textContent = "Đang lấy vị trí…";
-            navigator.geolocation.getCurrentPosition(p => set([p.coords.latitude,p.coords.longitude]),failed,
+            navigator.geolocation.getCurrentPosition(p => request === revision && set([p.coords.latitude,p.coords.longitude]),failed,
                 {timeout:10000,enableHighAccuracy:true});
         };
         input.addEventListener("restore-pin", () => set(parse(input.value),false));

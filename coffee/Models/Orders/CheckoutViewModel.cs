@@ -31,6 +31,7 @@ public class CheckoutViewModel
     public string? DeliveryPin { get; set; }
     [BindNever] public string? ShopPin { get; set; }
     public string? RouteToken { get; set; }
+    [BindNever] public int? RouteRemainingMs { get; set; }
     [BindNever] public int? RouteMeters { get; set; }
     public int QuotedFee { get; set; }
     public int QuotedVoucher { get; set; }

@@ -42,7 +42,7 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
     {
         var order = orders.Find(id, OrderOwner.From(HttpContext));
         if (order == null || order.PaymentMethod != "transfer") return NotFound();
-        if (!bankTransfer.CanDisplayPayment(environment) || order.BankTransferDemo || !order.AwaitsTransfer || order.DeadlineUtc <= DateTime.UtcNow)
+        if (!bankTransfer.CanDisplayPayment(environment) || order.BankTransferDemo || order.TransferReportedAtUtc.HasValue || !order.AwaitsTransfer || order.DeadlineUtc <= DateTime.UtcNow)
             return RedirectToAction(nameof(Index), null, new { page }, $"order-{id}");
         ViewData["PaymentOrder"] = order;
         ViewData["OrderPage"] = Math.Max(1, page);
@@ -61,14 +61,14 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
     public IActionResult PaymentStatus(string id)
     {
         var order = orders.Find(id, OrderOwner.From(HttpContext));
-        return order?.PaymentMethod == "transfer" ? Json(new { awaiting = order.AwaitsTransfer, expired = order.DeadlineUtc <= DateTime.UtcNow }) : NotFound();
+        return order?.PaymentMethod == "transfer" ? Json(new { awaiting = order.AwaitsTransfer && !order.TransferReportedAtUtc.HasValue, expired = order.DeadlineUtc <= DateTime.UtcNow }) : NotFound();
     }
 
     [HttpGet]
     public IActionResult TransferQr(string id)
     {
         var order = orders.Find(id, OrderOwner.From(HttpContext));
-        if (!bankTransfer.CanDisplayPayment(environment) || order is not { BankTransferDemo: false, AwaitsTransfer: true } || order.DeadlineUtc <= DateTime.UtcNow
+        if (!bankTransfer.CanDisplayPayment(environment) || order is not { BankTransferDemo: false, AwaitsTransfer: true, TransferReportedAtUtc: null } || order.DeadlineUtc <= DateTime.UtcNow
             || BankQrReader.PaymentPayload(order) is not string payload) return NotFound();
         return File(PngByteQRCodeHelper.GetQRCode(payload, QRCodeGenerator.ECCLevel.M, 6), "image/png");
     }
@@ -89,7 +89,6 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
         var menu = database.MenuItems.AsNoTracking().Where(item => ids.Contains(item.Id))
             .ToDictionary(item => item.Id);
         var cartItems = cart.GetItems();
-        var settings = database.OnlineSettings.Single();
         var added = 0;
         var unavailable = new HashSet<string>();
         foreach (var line in order.Items)
@@ -100,7 +99,7 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
                 continue;
             }
 
-            if (settings.Price(item.GetUnitPrice(line.Size), line.Topping) is not int price)
+            if (item.GetUnitPrice(line.Size) is not int price)
             {
                 unavailable.Add(line.Name);
                 continue;
@@ -115,7 +114,6 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
                 Note = line.Note,
                 Sugar = line.Sugar,
                 Ice = line.Ice,
-                Topping = line.Topping,
                 ImageUrl = item.ImageUrl
             };
             var existing = cartItems.Find(entry => entry.Key == newLine.Key);
@@ -153,6 +151,16 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
         cart.Save(cartItems);
         TempData["Success"] = $"Đã thêm {added} phần vào giỏ hàng theo giá hiện tại.";
         return RedirectToAction("Index", "Cart");
+    }
+
+    [HttpPost]
+    public IActionResult ReportTransfer(string id, int page = 1)
+    {
+        if (orders.ReportTransfer(id, OrderOwner.From(HttpContext)))
+            TempData["Success"] = "Đã báo cho quán. Vui lòng chờ đối chiếu và không chuyển lại.";
+        else
+            TempData["Error"] = "Không thể gửi lại thông báo. Vui lòng kiểm tra trạng thái đơn.";
+        return RedirectToAction(nameof(Index), null, new { page }, $"order-{id}");
     }
 
     [HttpPost]

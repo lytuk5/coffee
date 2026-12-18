@@ -34,7 +34,17 @@
             <button class="od-button od-next" type="submit" name="status" value="Delivered"
                     data-confirm="Xác nhận đơn này đã giao hàng?">Đã giao</button>
         }
-        <button class="od-button od-cancel" type="submit" name="status" value="Cancelled"
-                data-confirm="@(order.TransferConfirmedAtUtc.HasValue ? "Đơn đã nhận tiền. Sau khi hủy, hãy đối soát và hoàn tiền cho khách." : "Bạn có chắc muốn hủy đơn này?")">Hủy</button>
+        @if (order.AwaitsTransfer && order.ManualTransfer)
+        {
+            <input type="hidden" name="reported" value="@(order.TransferReportedAtUtc.HasValue ? "true" : "false")" />
+            <button class="od-button od-cancel" type="submit" asp-action="RejectManualTransfer" asp-route-id="@order.Id"
+                    name="checkedStatement" value="true"
+                    data-confirm="Đã đối chiếu sao kê và chưa nhận @Money.Format(order.TotalAmount) với nội dung @order.BankTransferReference? Hủy đơn sẽ hoàn tồn kho.">Đã kiểm tra, chưa nhận tiền · Hủy</button>
+        }
+        else
+        {
+            <button class="od-button od-cancel" type="submit" name="status" value="Cancelled"
+                    data-confirm="@(order.TransferConfirmedAtUtc.HasValue ? "Đơn đã nhận tiền. Sau khi hủy, hãy đối soát và hoàn tiền cho khách." : "Bạn có chắc muốn hủy đơn này?")">Hủy</button>
+        }
     </form>
 }

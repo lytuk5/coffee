@@ -27,13 +27,19 @@
         <a asp-action="Index" asp-route-payment="waiting" class="@(Model.Counts.Waiting > 0 ? "od-alert" : "")">Chờ chuyển khoản<strong>@Model.Counts.Waiting đơn</strong></a>
         <a asp-action="Index" asp-route-stage="Delivered">Đã giao hàng<strong>@Model.Counts.Delivered đơn</strong></a>
     </nav>
+    @if (Model.NeedsReview > 0)
+    {
+        <p class="admin-notice" role="status">
+            <a asp-action="Index" asp-route-payment="review"><strong>@Model.NeedsReview đơn cần đối chiếu sao kê</strong> · Khách báo đã chuyển hoặc QR đã hết hạn. Kiểm tra để xác nhận tiền hoặc hoàn kho →</a>
+        </p>
+    }
     <form class="od-filter" method="get" asp-action="Index">
         <label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
             <input type="search" name="q" value="@Model.Query" aria-label="Tìm đơn hàng" placeholder="Tìm mã đơn, tên khách, số điện thoại…" />
         </label>
         <select name="payment" aria-label="Thanh toán">
             <option value="">Tất cả hình thức thanh toán</option>
-            @foreach (var (key, label) in new[] { ("waiting","Chờ chuyển khoản"), ("transfer","Chuyển khoản"), ("cash","Tiền mặt"), ("free","Miễn phí") })
+            @foreach (var (key, label) in new[] { ("review","Cần đối chiếu"), ("waiting","Chờ chuyển khoản"), ("transfer","Chuyển khoản"), ("cash","Tiền mặt"), ("free","Miễn phí") })
             {
                 <option value="@key" selected="@(Model.Payment == key)">@label</option>
             }
@@ -60,6 +66,8 @@
                 var paid = order.TransferConfirmedAtUtc.HasValue;
                 var payment = order.BankTransferDemo ? "Mô phỏng" : order.RefundRecorded ? "Đã hoàn tiền" :
                     paid && order.Status == OrderStatus.Cancelled ? "Chờ hoàn tiền" : paid ? "Đã nhận tiền" :
+                    order.AwaitsTransfer && order.TransferReportedAtUtc.HasValue ? "Khách báo đã chuyển" :
+                    order.AwaitsTransfer && order.ManualTransfer && order.DeadlineUtc <= DateTime.UtcNow ? "QR hết hạn · Kiểm tra sao kê" :
                     order.AwaitsTransfer ? "Chờ nhận tiền" : "";
                 <tr>
                     <td class="od-dish">

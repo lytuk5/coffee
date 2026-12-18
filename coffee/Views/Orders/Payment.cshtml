@@ -66,6 +66,10 @@
             <p>ⓘ Giữ nguyên số tiền và nội dung chuyển khoản để hệ thống đối chiếu đúng đơn.</p>
         </section>
     </div>
+    @if (Model.ManualTransfer)
+    {
+        <partial name="_ReportTransfer" model="Model" />
+    }
     <footer><span role="status" class="pay-check">@(Model.ManualTransfer ? "Chờ quán xác nhận" : "Đang chờ thông báo từ SePay")</span>
         <span>Nếu đã chuyển tiền, vui lòng không chuyển lần nữa.</span>
     </footer>

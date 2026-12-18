@@ -8,7 +8,7 @@ Trong **Đơn hàng → Cài đặt bán online**, nhập địa chỉ, ghim v�
 
 Khách nhập địa chỉ và ghim lối vào gần đường xe chạy, hoặc cấp quyền vị trí trên HTTPS/localhost. Có thể lưu ghim trong sổ địa chỉ. Địa chỉ dùng cho người giao hàng, tọa độ dùng để định tuyến. Không tự chuyển văn bản thành tọa độ. Bản đồ nền tải qua Internet từ OpenStreetMap, Leaflet nằm trong wwwroot. Không cần khóa API hay thẻ ngân hàng.
 
-Máy chủ hỏi OSRM theo hồ sơ ô tô, tìm đường trong phạm vi 250 m quanh mỗi ghim và kiểm tra giới hạn trước khi làm tròn đến mét. Phí bằng `max(0, km đường đi − km miễn phí) × đơn giá`, làm tròn đến đồng. Với 2.562 m, miễn 1 km và 5.000đ/km, phí là 7.810đ. Voucher tính trên tiền món sau ưu đãi điểm. Báo giá được bảo vệ trong 10 phút, gắn với giỏ, cấu hình, địa chỉ và ghim. Máy chủ tính lại phí từ số mét đã xác thực. Khi OSRM mất kết nối, báo giá hợp lệ còn hạn vẫn dùng được, không cấp báo giá mới.
+Máy chủ hỏi OSRM theo hồ sơ ô tô, tìm đường trong phạm vi 250 m quanh mỗi ghim và kiểm tra giới hạn trước khi làm tròn đến mét. Phí bằng `max(0, km đường đi − km miễn phí) × đơn giá`, làm tròn đến đồng. Với 2.562 m, miễn 1 km và 5.000đ/km, phí là 7.810đ. Voucher tính trên tiền món sau ưu đãi điểm. Sửa địa chỉ sẽ xóa ghim cũ. Trang thanh toán tự làm mới báo giá khi gần hết hạn và nhắc khách kiểm tra lại tổng tiền. Báo giá được bảo vệ trong 10 phút, gắn với giỏ, cấu hình, địa chỉ và ghim. Máy chủ tính lại phí từ số mét đã xác thực. Khi OSRM mất kết nối, báo giá hợp lệ còn hạn vẫn dùng được, không cấp báo giá mới.
 
 ### Cài OSRM tự động trên Windows
 
@@ -51,9 +51,11 @@ foreach ($step in 'osrm-partition','osrm-customize') {
 docker run -d --name coffee-osrm --restart unless-stopped -p 127.0.0.1:5050:5000 -v "${dir}:/data:ro" $img osrm-routed --algorithm mld /data/hcm.osrm
 ```
 
+Cấu hình khu vực và topping cũ được lưu riêng trong LegacyDeliverySettings và LegacyAddressZones khi nâng cấp. Đơn lịch sử giữ nguyên thông tin lúc bán.
+
 ### Triển khai trên VPS
 
-1. Sao lưu SQL Server và khóa Data Protection. Khi khởi động, ứng dụng tự chạy EF migrations tới LocalRouting. Kiểm tra trước trên bản sao, đặc biệt nếu từng lưu khóa bản đồ cũ vì migration bỏ cột ProtectedMapsKey.
+1. Sao lưu SQL Server và khóa Data Protection. Khi khởi động, ứng dụng tự chạy EF migrations tới TransferReviewAndRouteOnly. Kiểm tra trước trên bản sao, đặc biệt nếu từng lưu khóa bản đồ cũ vì migration bỏ cột ProtectedMapsKey.
 2. Chép toàn bộ `hcm.osrm*` lên VPS vào /srv/osrm. Dùng lệnh docker run cuối ở trên với volume `/srv/osrm:/data:ro` và đúng image theo digest. Chạy lại kiểm tra tuyến ngay trên VPS. Không cần máy Windows cá nhân hoạt động.
 3. Nếu web chạy trực tiếp trên VPS, giữ `Osrm__BaseUrl=http://127.0.0.1:5050`. Nếu cả hai cùng chạy Docker, nối chung mạng Docker riêng, bỏ phần -p và đặt `Osrm__BaseUrl=http://coffee-osrm:5000` trong container web. Không mở cổng định tuyến ra Internet.
 4. Chạy `dotnet publish coffee/do_an_1.csproj -c Release -o publish`. Cài ASP.NET Core 10 trên máy chủ và cấu hình `ConnectionStrings__CafeDatabase` trỏ đến SQL Server thay cho LocalDB. Bật HTTPS cho Kestrel, kể cả kết nối từ reverse proxy nếu dùng cấu hình hiện tại. Giữ thư mục khóa Data Protection bền vững và giới hạn truy cập nhật ký vì URL OSRM có tọa độ.
@@ -67,7 +69,7 @@ Dùng PowerShell 7 và quy trình tạo database thử ở cuối README. Trên 
 
 Vào **Đơn hàng → Cài đặt bán online** bằng tài khoản quản trị. Nhập mã giảm giá mỗi dòng một mã, ví dụ `DUAHAU10=10`. Giờ bán dùng giờ Việt Nam, hỗ trợ ca qua đêm. Tạm ngừng nhận đơn vẫn cho phép xem món và giữ giỏ hàng.
 
-Giá mỗi phần gồm giá món sau khuyến mãi và tối đa một topping. Điểm thân thiết được trừ trước mã giảm giá. Mã áp dụng nhiều lần, mỗi đơn một mã, đến khi quản trị viên gỡ mã. Phí giao cộng cuối cùng. Trong báo cáo, tổng thu bao gồm tiền giao hàng, doanh thu theo từng món loại trừ khoản này.
+Món mới tính theo giá kích cỡ sau khuyến mãi, giữ lựa chọn đường và đá. Khi đặt lại đơn cũ, topping không được thêm vào giỏ hoặc tính tiền. Điểm thân thiết được trừ trước mã giảm giá. Mã áp dụng nhiều lần, mỗi đơn một mã, đến khi quản trị viên gỡ mã. Phí giao cộng cuối cùng. Trong báo cáo, tổng thu bao gồm tiền giao hàng, doanh thu theo từng món loại trừ khoản này.
 
 Khách đăng nhập mở **Đơn của tôi → Sổ địa chỉ** để lưu tối đa 10 địa chỉ. Khi đổi mã, bấm **Cập nhật tiền** trước khi xác nhận. Trang lịch sử kiểm tra trạng thái đơn đang xử lý mỗi 5 giây khi tab hiển thị. Quản trị viên nhận thông báo trong trang qua SignalR. Nhấn **Bật chuông** trong trang Đơn hàng để nghe âm báo trong lần mở trang đó.
 
@@ -163,7 +165,7 @@ Profile **Dua Hau Coffee Demo** dùng cơ sở dữ liệu riêng. Mã QR dùng 
 
 Để nhận tiền thật, mở **Chuyển khoản** trên bản chính. Tải một ảnh VietQR chuyển khoản đến tài khoản (PNG, JPG hoặc WebP tối đa 2 MB). Hệ thống đọc ngân hàng và số tài khoản từ mã QR. Kiểm tra lại, nhập tên chủ tài khoản và lưu. Với ảnh chỉ có chữ hoặc không đọc được mã, chọn ngân hàng và nhập thông tin thủ công. Nếu đã lưu ảnh, cần tải ảnh mới khi đổi tài khoản. Máy chủ tra mã ngân hàng theo Services/QrBanks.cs. Mỗi đơn mới dùng số tiền sau ưu đãi và mã đơn riêng để tạo VietQR trực tiếp trên máy chủ của quán. Đổi tài khoản không ảnh hưởng đến các đơn đã tạo.
 
-Khi admin chưa lưu tài khoản, website cũng có thể đọc các biến môi trường `BankTransfer__BankName`, `BankTransfer__AccountNumber`, `BankTransfer__AccountName` và `BankTransfer__BankCode` (mã ngân hàng để tạo QR). QR hết hạn sau 15 phút. Khi chưa có khóa webhook, admin kiểm tra sao kê và chọn **Xác nhận đã nhận tiền** trong **Đơn hàng**. Đơn thủ công giữ kho và điểm đến khi được xử lý. Nếu chưa nhận tiền sau khi đối chiếu, admin hủy đơn để hoàn kho và điểm. Bật SePay sau đó không làm mất tùy chọn xác nhận của đơn thủ công cũ.
+Khi admin chưa lưu tài khoản, website cũng có thể đọc các biến môi trường `BankTransfer__BankName`, `BankTransfer__AccountNumber`, `BankTransfer__AccountName` và `BankTransfer__BankCode` (mã ngân hàng để tạo QR). QR hết hạn sau 15 phút. Khi chưa có khóa webhook, admin kiểm tra sao kê và chọn **Xác nhận đã nhận tiền** trong **Đơn hàng**. Đơn thủ công giữ kho và điểm đến khi được xử lý. Khách có thể bấm **Tôi đã chuyển khoản** để báo quán. Nút này không xác nhận tiền về. Khách cần liên hệ quán để hủy đơn thủ công. Admin mở **Đơn hàng → Cần đối chiếu** để xử lý các đơn đã báo chuyển hoặc hết hạn QR. Sau khi kiểm tra sao kê, chọn **Xác nhận đã nhận tiền** hoặc **Đã kiểm tra, chưa nhận tiền · Hủy**. Kiểm tra mục này thường xuyên vì đơn thủ công không tự hủy. Nếu chưa nhận tiền sau khi đối chiếu, admin hủy đơn để hoàn kho và điểm. Bật SePay sau đó không làm mất tùy chọn xác nhận của đơn thủ công cũ.
 
 Với đơn đối soát tự động qua SePay, hệ thống giữ kho và điểm thêm 5 phút để chờ thông báo đến trễ. Thời điểm giao dịch lấy từ `transactionDate` theo giờ Việt Nam. Giao dịch quá hạn được chuyển sang xử lý hoàn tiền. Khi ứng dụng chạy, dịch vụ kiểm tra mỗi 15 giây và hủy đơn hết hạn, hoàn kho và trả điểm. Khi nâng cấp, đối chiếu các đơn đang chờ trước khi khởi động vì quy tắc này áp dụng cả cho đơn cũ.
 

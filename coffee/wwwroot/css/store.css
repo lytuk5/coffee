@@ -33,3 +33,4 @@
 .store-config button:hover {background:#055440}
 .store-config .validation-summary-errors {color:#a62923;padding:12px 22px;background:#fff1ec;margin-bottom:14px}
 @media(max-width:760px){.store-grid{grid-template-columns:minmax(0,1fr)}.store-grid section{padding:16px}.store-bar strong{display:none}.store-pair{gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}.store-config input[type=time]{padding:8px}}
+.store-config [data-free-alert]{background:#fff4dd;color:#77450c;padding:10px;border-radius:10px}.store-config [data-free-alert][hidden]{display:none}

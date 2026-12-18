@@ -23,7 +23,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
     // POST /Cart/Add
     [HttpPost]
     public IActionResult Add(string itemId, string? size, int quantity, string? note, bool buyNow, string? returnUrl,
-        string? topping, int? sugar, int? ice)
+        int? sugar, int? ice)
     {
         var item = database.MenuItems.AsNoTracking().SingleOrDefault(item => item.Id == itemId);
         if (item == null || !item.IsAvailable)
@@ -53,9 +53,8 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             return RedirectBack(returnUrl);
         }
 
-        var settings = database.OnlineSettings.Find(1)!;
-        if (settings.Price(item.SalePrice(price), topping) is not int unitPrice ||
-            sugar is not (null or 0 or 25 or 50 or 75 or 100) || ice is not (null or 0 or 25 or 50 or 75 or 100))
+        var unitPrice = item.SalePrice(price);
+        if (sugar is not (null or 0 or 25 or 50 or 75 or 100) || ice is not (null or 0 or 25 or 50 or 75 or 100))
         {
             TempData["Error"] = "Tùy chọn món không hợp lệ hoặc đã ngừng bán.";
             return RedirectBack(returnUrl);
@@ -78,7 +77,6 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             ItemId = item.Id,
             Name = item.Name,
             Price = unitPrice,
-            Topping = topping,
             Ice = ice,
             Sugar = sugar,
             ImageUrl = item.ImageUrl,
@@ -212,8 +210,10 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             return BadRequest(new { error = "Đơn hàng hoặc cài đặt đã thay đổi. Vui lòng mở lại trang thanh toán." });
         var (token, error) = await routes.Calculate(settings, checkoutToken, address, deliveryPin, HttpContext.RequestAborted);
         if (error != null) return BadRequest(new { error });
-        var meters = routes.Read(settings, checkoutToken, address, deliveryPin, token)!.Value;
-        return Json(new { token, meters, fee = settings.FeeFor(meters) });
+        if (routes.Read(settings, checkoutToken, address, deliveryPin, token) is not { } quote)
+            return BadRequest(new { error = "Báo giá đã hết hạn. Vui lòng tính lại phí giao." });
+        var (meters, remainingMs) = quote;
+        return Json(new { token, meters, remainingMs, fee = settings.FeeFor(meters) });
     }
 
     // POST /Cart/Checkout
@@ -307,7 +307,6 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
                 Name = i.Name,
                 Price = i.Price,
                 Quantity = i.Quantity,
-                Topping = i.Topping,
                 Ice = i.Ice,
                 Sugar = i.Sugar,
                 Note = i.Note,
@@ -383,7 +382,6 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             }
         }
 
-        var settings = database.OnlineSettings.Find(1)!;
         foreach (var item in items)
         {
             if (!menu.TryGetValue(item.ItemId, out var current) || !current.IsAvailable)
@@ -392,9 +390,9 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
                 return false;
             }
 
-            if (settings.Price(current.GetUnitPrice(item.Size), item.Topping) is not int salePrice)
+            if (current.GetUnitPrice(item.Size) is not int salePrice)
             {
-                TempData["Error"] = $"Kích cỡ của món {item.Name} hoặc topping đã thay đổi. Vui lòng chọn lại món.";
+                TempData["Error"] = $"Kích cỡ của món {item.Name} đã thay đổi. Vui lòng chọn lại món.";
                 return false;
             }
 
@@ -443,31 +441,12 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
         model.QuotedLoyaltyPercent = subtotal > 0 ? orders.GetLoyaltyOffer(OrderOwner.From(HttpContext).AccountId).DiscountPercent : 0;
         ViewData["CartPercent"] = model.QuotedLoyaltyPercent;
         ModelState.Remove(nameof(model.QuotedLoyaltyPercent));
-        model.LoyaltyDiscountAmount = Order.CalculateLoyaltyDiscount(subtotal, model.QuotedLoyaltyPercent);
-        model.Total = subtotal - model.LoyaltyDiscountAmount;
-        var settings = database.OnlineSettings.Find(1)!;
-        if (!settings.TakingOrders) ModelState.AddModelError("", "Quán đang ngừng nhận đơn. Giỏ hàng của bạn vẫn được giữ.");
         if (HttpMethods.IsPost(Request.Method)) model.Addresses = Addresses();
-        model.ShopPin = settings.ShopPin;
+        var error = CheckoutPricing.Apply(model, subtotal, database.OnlineSettings.Find(1)!, routes, HttpMethods.IsPost(Request.Method));
         ModelState.Remove(nameof(model.RouteToken));
-        model.RouteMeters = routes.Read(settings, model.CheckoutToken, model.Address, model.DeliveryPin, model.RouteToken);
-        if (model.RouteMeters is int meters) model.QuotedFee = settings.FeeFor(meters);
-        else
-        {
-            model.QuotedFee = 0;
-            model.RouteToken = null;
-            if (HttpMethods.IsPost(Request.Method) && ModelState.IsValid)
-                ModelState.AddModelError("", "Hãy tính lại phí giao theo địa chỉ hiện tại trước khi đặt.");
-        }
-        model.Voucher = model.Voucher?.Trim();
-        if (!string.IsNullOrEmpty(model.Voucher) && !settings.Vouchers.ContainsKey(model.Voucher))
-            ModelState.AddModelError("", "Mã giảm giá không hợp lệ hoặc đã hết hiệu lực.");
-        model.QuotedVoucher = Order.CalculateLoyaltyDiscount(model.Total, settings.Vouchers.GetValueOrDefault(model.Voucher ?? ""));
         ModelState.Remove(nameof(model.QuotedFee));
         ModelState.Remove(nameof(model.QuotedVoucher));
-        var payable = (long)model.Total - model.QuotedVoucher + model.QuotedFee;
-        if (payable > int.MaxValue) ModelState.AddModelError("", "Đơn quá lớn. Vui lòng giảm số lượng.");
-        model.Total = (int)Math.Min(int.MaxValue, payable);
+        if (error != null) ModelState.AddModelError("", error);
         var transfer = transferSettings.ForCheckout(database, environment);
         model.TransferConfigured = transfer.IsAvailable;
         model.TransferAvailable = model.TransferConfigured && model.Total > 0;

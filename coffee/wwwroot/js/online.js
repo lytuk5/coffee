@@ -33,7 +33,12 @@
                 const transfer = form.querySelector("[data-transfer-amount]");
                 if (transfer) transfer.textContent = "Chờ phí giao";
             }
-            async function calculate() {
+            function scheduleRefresh(remainingMs) {
+                clearTimeout(timer);
+                const delay = Math.max(0, Number(remainingMs) - 2000);
+                timer = setTimeout(() => calculate(true), Math.min(delay || 1000, 600000));
+            }
+            async function calculate(renew = false) {
                 invalidate();
                 const destination = address.value.trim();
                 if (destination.length < 6 || !fields.DeliveryPin.value) return;
@@ -67,26 +72,26 @@
                         fields.PaymentMethod.dispatchEvent(new Event("change"));
                         submit.disabled = false;
                     } else changed();
-                    timer = setTimeout(invalidate, 600000);
+                    if (renew) output.textContent += " · Đã tính lại phí. Kiểm tra tổng tiền trước khi xác nhận.";
+                    scheduleRefresh(result.remainingMs);
                 } catch (error) {
                     if (!controller.signal.aborted)
                         output.textContent = error.constructor === Error ? error.message : "Chưa tính được phí. Vui lòng thử lại.";
                 }
             }
             button.addEventListener("click", e => { e.preventDefault(); calculate(); });
-            fields.DeliveryPin.addEventListener("change", calculate);
+            fields.DeliveryPin.addEventListener("change", () => calculate());
             address.addEventListener("input", () => {
+                const book = form.querySelector("[data-address-book]");
+                if (book) book.selectedIndex = 0;
+                fields.DeliveryPin.value = "";
+                fields.DeliveryPin.dispatchEvent(new Event("restore-pin"));
                 invalidate();
-                timer = setTimeout(calculate, 650);
-            });
-            address.addEventListener("blur", event => {
-                if (fields.RouteToken.value) return;
-                clearTimeout(timer);
-                if (event.relatedTarget !== preview && event.relatedTarget !== button)
-                    timer = setTimeout(calculate, 180);
+                output.textContent = "Địa chỉ đã thay đổi. Vui lòng ghim lại điểm giao.";
             });
             form.querySelector("[data-address-book]")?.addEventListener("change", () => queueMicrotask(calculate));
             if (!fields.RouteToken.value) calculate();
+            else scheduleRefresh(route.dataset.remainingMs);
         }
         form.querySelector("[data-address-book]")?.addEventListener("change", event => {
             const selected = event.target.selectedOptions[0];

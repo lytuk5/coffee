@@ -33,6 +33,18 @@ function Confirm-Route {
     throw "Chua tinh duoc tuyen duong. Kiem tra docker logs $Name"
 }
 
+function Test-Download($Path, $Expected) {
+    if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    $hash = [Security.Cryptography.MD5]::Create()
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        return [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-', '') -eq $Expected
+    } finally {
+        $stream.Dispose()
+        $hash.Dispose()
+    }
+}
+
 function Get-VietnamMap {
     $source = Join-Path $Root 'data'
     New-Item -ItemType Directory -Path $source -Force | Out-Null
@@ -43,9 +55,11 @@ function Get-VietnamMap {
         $checksum = curl.exe -fsSL --retry 3 "$link.md5"
         if ($LASTEXITCODE -ne 0 -or $checksum -notmatch '^([0-9a-f]{32})\s') { throw 'Khong doc duoc ma kiem tra ban do.' }
         $expected = $Matches[1]
-        curl.exe -fL --retry 3 -o "$file.part" $link
-        if ($LASTEXITCODE -ne 0 -or (Get-FileHash "$file.part" -Algorithm MD5).Hash -ne $expected) {
-            throw 'Ban do tai chua du hoac sai ma kiem tra. Hay chay lai.'
+        if (!(Test-Download "$file.part" $expected)) {
+            curl.exe -fL --retry 3 -o "$file.part" $link
+            if ($LASTEXITCODE -ne 0 -or !(Test-Download "$file.part" $expected)) {
+                throw 'Ban do tai chua du hoac sai ma kiem tra. Hay chay lai.'
+            }
         }
         Move-Item -LiteralPath "$file.part" -Destination $file
     }

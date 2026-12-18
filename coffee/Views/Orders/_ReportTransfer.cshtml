@@ -1,0 +1,6 @@
+@model Order
+<form asp-controller="Orders" asp-action="ReportTransfer" method="post">
+    <input type="hidden" name="id" value="@Model.Id" />
+    <input type="hidden" name="page" value="@ViewData["OrderPage"]" />
+    <button class="pay-btn pay-primary" type="submit" data-confirm="Bạn đã chuyển đủ @Money.Format(Model.TotalAmount)? Quán sẽ kiểm tra sao kê.">Tôi đã chuyển khoản</button>
+</form>

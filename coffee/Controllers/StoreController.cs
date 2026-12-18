@@ -19,11 +19,7 @@ public class StoreController(CafeDbContext db) : Controller
         settings.ShopAddress = settings.ShopAddress?.Trim();
         if (!ModelState.IsValid) return View(settings);
         settings.Id = 1;
-        settings.UseMaps = true;
         db.Update(settings);
-        db.Entry(settings).Property(x => x.Zones).IsModified = false;
-        if (!Request.Form.ContainsKey(nameof(settings.Extras)))
-            db.Entry(settings).Property(x => x.Extras).IsModified = false;
         settings.Revision = Guid.NewGuid();
         try { db.SaveChanges(); TempData["Success"] = "Đã lưu cài đặt bán online."; }
         catch (DbUpdateConcurrencyException) { TempData["Error"] = "Cài đặt đã thay đổi. Vui lòng kiểm tra lại."; }
@@ -47,6 +43,11 @@ public class AddressesController(CafeDbContext db) : Controller
     public IActionResult Save(string? address, string? deliveryPin, bool primary, Guid? id)
     {
         using var tx = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable);
+        if (!MapPin.Valid(deliveryPin) || address?.Trim().Length < 6)
+        {
+            TempData["Error"] = "Nhập địa chỉ đầy đủ và ghim lại điểm giao trước khi lưu.";
+            return RedirectToAction(nameof(Index));
+        }
         var current = Mine.ToList();
         var row = current.Find(a => a.Id == id);
         if (id.HasValue && row == null) return NotFound();
@@ -62,7 +63,7 @@ public class AddressesController(CafeDbContext db) : Controller
             row = new SavedAddress { CustomerId = CustomerIdentity.GetId(User) };
             db.Add(row);
         }
-        row.DeliveryPin = MapPin.Valid(deliveryPin) ? deliveryPin : null;
+        row.DeliveryPin = deliveryPin;
         row.Address = address.Trim();
         row.IsDefault = primary || current.Count == 0 || row.IsDefault;
         db.SaveChanges();

@@ -68,7 +68,7 @@ if ($Online) {
     return
 }
 $testPin = '106.698200,10.772500'
-$null = Invoke-TestSql "UPDATE OnlineSettings SET ShopAddress='Ben Thanh',ShopPin='$testPin',PricePerKm=5000,UseMaps=1"
+$null = Invoke-TestSql "UPDATE OnlineSettings SET ShopAddress='Ben Thanh',ShopPin='$testPin',PricePerKm=5000"
 $quotes = @{}
 $routeWindow = [Diagnostics.Stopwatch]::StartNew()
 function Get-TestRoute($html) {
@@ -136,7 +136,7 @@ if ((Invoke-TestSql $checkStock) -ne '5') { throw 'Stale checkout touched stock'
 $order = Submit-Checkout $requote
 $orderHtml = [Net.WebUtility]::HtmlDecode($order.Content)
 if ($orderHtml -notmatch 'Thanh toán chuyển khoản' -or $orderHtml -notmatch 'Nội dung chuyển khoản' -or
-    $orderHtml -notmatch 'Số tiền</dt><dd>211\.110' -or $orderHtml -match 'ConfirmDemoPayment|Tôi đã chuyển khoản|VietQR') { throw 'Missing order or transfer instructions with payable amount' }
+    $orderHtml -notmatch 'Số tiền</dt><dd>211\.110' -or $orderHtml -match 'ConfirmDemoPayment|VietQR') { throw 'Missing order or transfer instructions with payable amount' }
 if ((Invoke-TestSql $checkStock) -ne '4') { throw 'Checkout failed to deduct stock' }
 $id = Read-Field $order.Content 'id'
 if ($id -notmatch '^[a-f0-9]{32}$') { throw 'Unexpected order identifier' }
@@ -177,6 +177,31 @@ $blocked = Invoke-WebRequest "$base/Orders/Reorder/$id" -Method POST -WebSession
 if ([Net.WebUtility]::HtmlDecode($blocked.Content) -notmatch 'Chỉ có thể đặt lại đơn đã hủy hoặc đã giao hàng') { throw 'Pending order could be reordered' }
 
 $history = Submit '/Orders/Cancel' $order.Content @{ id = $id; page = 1 }
+if (!$Webhook -and !$env:BankTransfer__WebhookApiKey) {
+    if ((Invoke-TestSql $checkStock) -ne '4') { throw 'Unreviewed cancellation released stock' }
+    $customerSession = $client
+    $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+    if ($Guest) {
+        $username = 'review-test'
+        $pwd = 'Smoke-test-only-797a'
+        $null = Submit '/Account/Register' (Get-Page '/Account/Register').Content @{
+            UserName=$username; PhoneNumber='0912345678'; Password=$pwd; ConfirmPassword=$pwd
+        }
+        $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+    }
+    $null = Invoke-TestSql "INSERT INTO AdminAccounts(UserName,PasswordHash) SELECT 'admin',PasswordHash FROM CustomerAccounts WHERE UserName='$username'"
+    $null = Submit '/Account/Login' (Get-Page '/Account/Login').Content @{ UserName='admin'; Password=$pwd }
+    $adminPage = (Get-Page '/AdminOrders').Content
+    $null = Submit '/Orders/ReportTransfer' $adminPage @{id=$id}
+    if ((Invoke-TestSql "SELECT COUNT(*) FROM Orders WHERE Id='$id' AND TransferReportedAtUtc IS NOT NULL") -ne '0') { throw 'Non-owner reported a transfer' }
+    $null = Submit '/AdminOrders/SetStatus' $adminPage @{id=$id; status='Cancelled'}
+    if ((Invoke-TestSql $checkStock) -ne '4') { throw 'Manual reconciliation bypassed' }
+    foreach ($attempt in 1..2) {
+        $null = Submit '/AdminOrders/RejectManualTransfer' $adminPage @{id=$id; checkedStatement='true'; reported='false'}
+    }
+    $client = $customerSession
+    $history = Get-Page '/Orders'
+}
 if ((Invoke-TestSql $checkStock) -ne '5') { throw 'Cancellation failed to restore stock' }
 
 $historyHtml = [Net.WebUtility]::HtmlDecode($history.Content)
@@ -209,11 +234,17 @@ if (!$Webhook -and !$Guest -and !$env:BankTransfer__WebhookApiKey) {
     $placed = Submit-Checkout (Get-Page '/Cart/Checkout')
     $manualId = Read-Field $placed.Content 'id'
     if ($manualId -notmatch '^[0-9a-f]{32}$' -or $placed.Content -notmatch '/Orders/TransferQr') { throw 'Missing real QR' }
+    if ($placed.Content -notmatch 'ReportTransfer') { throw 'Missing report button' }
+    foreach ($n in 1..2) { $null = Submit '/Orders/ReportTransfer' $placed.Content @{id=$manualId} }
+    $null = Submit '/Orders/Cancel' $placed.Content @{id=$manualId}
+    if ((Invoke-TestSql "SELECT COUNT(*) FROM Orders WHERE Id='$manualId' AND TransferReportedAtUtc IS NOT NULL AND TransferConfirmedAtUtc IS NULL AND Status=0") -ne '1') { throw 'Report lost or treated as payment' }
     $null = Invoke-TestSql "UPDATE Orders SET CreatedAtUtc=DATEADD(minute,-21,SYSUTCDATETIME()) WHERE Id='$manualId' AND ManualTransfer=1"
     $null = Invoke-TestSql "INSERT INTO AdminAccounts(UserName,PasswordHash) SELECT 'admin',PasswordHash FROM CustomerAccounts WHERE UserName='$username' AND NOT EXISTS (SELECT 1 FROM AdminAccounts)"
     $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
     $null = Submit '/Account/Login' (Get-Page '/Account/Login').Content @{ UserName='admin'; Password=$pwd }
     $adminHtml = (Get-Page '/AdminOrders').Content
+    if ((Get-Page '/AdminOrders?payment=review').Content -notmatch $manualId) { throw 'Missing statement review' }
+    $null = Submit '/AdminOrders/RejectManualTransfer' $adminHtml @{id=$manualId; reported='false'; checkedStatement='true'}
     if ($adminHtml -notmatch 'ConfirmManualTransfer') { throw 'Missing manual action' }
     foreach ($attempt in 1..2) {
         $null = Submit '/AdminOrders/ConfirmManualTransfer' $adminHtml @{ id=$manualId }

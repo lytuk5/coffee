@@ -11,14 +11,14 @@ public sealed class DeliveryRoutes(HttpClient client, IConfiguration config, IDa
         provider.CreateProtector("CafeDuaHau.OSRM.Quote.v1").ToTimeLimitedDataProtector();
     private record Quote(Guid Revision, Guid Cart, string Address, string Pin, int Meters);
 
-    public int? Read(OnlineSettings settings, Guid cart, string? address, string? pin, string? token)
+    public (int Meters, int RemainingMs)? Read(OnlineSettings settings, Guid cart, string? address, string? pin, string? token)
     {
         if (string.IsNullOrEmpty(token) || token.Length > 5000) return null;
         try
         {
-            var q = JsonSerializer.Deserialize<Quote>(quotes.Unprotect(token));
+            var q = JsonSerializer.Deserialize<Quote>(quotes.Unprotect(token, out var expires));
             return q != null && q.Revision == settings.Revision && q.Cart == cart &&
-                q.Address == address?.Trim() && q.Pin == pin ? q.Meters : null;
+                q.Address == address?.Trim() && q.Pin == pin ? (q.Meters, Math.Max(0, (int)(expires - DateTimeOffset.UtcNow).TotalMilliseconds)) : null;
         }
         catch (Exception e) when (e is CryptographicException or FormatException or JsonException) { return null; }
     }
@@ -36,7 +36,7 @@ public sealed class DeliveryRoutes(HttpClient client, IConfiguration config, IDa
             var url = $"{host}/route/v1/driving/{settings.ShopPin};{pin}?overview=false&radiuses=250;250&steps=false";
             using var response = await client.GetAsync(url, cancellation);
             if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
-                return (null, "Không tìm thấy tuyến đường. Hãy ghim gần đường xe chạy hơn.");
+                return (null, "Không tìm thấy tuyến. Hãy ghim gần đường xe chạy trong vùng bản đồ TP.HCM và lân cận.");
             response.EnsureSuccessStatusCode();
             using var data = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellation);
             if (data == null || !data.RootElement.TryGetProperty("code", out var code) || code.GetString() != "Ok" ||

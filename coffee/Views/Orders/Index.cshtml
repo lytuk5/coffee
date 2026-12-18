@@ -77,6 +77,14 @@
                     {
                         <p>Đơn đã nhận tiền. Vui lòng liên hệ chủ quán nếu cần hủy.</p>
                     }
+                    else if (order.AwaitsTransfer && order.ManualTransfer)
+                    {
+                        @if (!order.TransferReportedAtUtc.HasValue && !order.BankTransferDemo)
+                        {
+                            <partial name="_ReportTransfer" model="order" />
+                        }
+                        <p>Để hủy đơn chuyển khoản, vui lòng liên hệ quán để đối chiếu sao kê.</p>
+                    }
                     else if (isPending)
                     {
                         <form method="post" asp-action="Cancel" class="cancel-order-form">

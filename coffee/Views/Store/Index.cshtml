@@ -25,12 +25,13 @@
                         <label>Miễn phí (km)<input asp-for="FreeKm" type="number" step="0.001" min="0" max="1000" asp-format="{0:0.###}" required /></label>
                     </div>
                     <small>Chỉ tính tiền phần đường vượt mức miễn phí. Khoảng cách theo đường ô tô từ điểm ghim của quán.</small>
+                    <small data-free-alert role="alert" hidden>Đơn giá 0đ sẽ miễn phí mọi tuyến trong phạm vi giao hàng.</small>
                     <div class="store-calc">
                         <label>Thử quãng đường (km)<input type="number" value="5.5" min="0" step="0.001" data-example /></label>
                         <span>Phí dự kiến<output data-sample></output></span>
                     </div>
                     <label>Giao tối đa (km)<input type="number" asp-for="MaxKm" min="0" max="2000" step="0.001" /></label>
-                    <small>Đặt 0 nếu không giới hạn. Hệ thống dùng OSRM để tính quãng đường.</small>
+                    <small>Đặt 0 nếu không giới hạn. OSRM hiện hỗ trợ TP.HCM và vùng lân cận.</small>
                 </section>
             </div>
             <div>

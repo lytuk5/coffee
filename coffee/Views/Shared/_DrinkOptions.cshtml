@@ -1,5 +1,3 @@
-@inject CafeDuaHau.Data.CafeDbContext Db
-@{ var toppings = Db.OnlineSettings.Find(1)!.Toppings; }
 <div class="drink-options">
     @foreach (var (name, label) in new[] { ("sugar", "Đường"), ("ice", "Đá") })
     {
@@ -9,18 +7,6 @@
                 @foreach (var amount in new[] { 0, 25, 50, 75, 100 })
                 {
                     <option value="@amount">@(amount)%</option>
-                }
-            </select>
-        </label>
-    }
-    @if (toppings.Count > 0)
-    {
-        <label>Topping
-            <select name="topping">
-                <option value="">Không thêm</option>
-                @foreach (var (name, price) in toppings)
-                {
-                    <option value="@name" data-fee="@price">@name (+@Money.Format(price))</option>
                 }
             </select>
         </label>

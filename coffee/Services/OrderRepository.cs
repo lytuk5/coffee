@@ -61,6 +61,9 @@ public partial class OrderRepository(CafeDbContext database)
     public OrderDashboard Dashboard(string? keyword, int page, OrderStatus? stage, string? payment)
     {
         var orders = database.Orders.AsNoTracking();
+        var deadline = DateTime.UtcNow.AddMinutes(-Order.PaymentMinutes);
+        var review = AwaitingTransfer(orders).Where(o => o.ManualTransfer &&
+            (o.TransferReportedAtUtc != null || (o.CreatedAtUtc ?? o.CreatedAt.AddHours(-7)) <= deadline));
         var counts = orders.GroupBy(o => 1).Select(g => new OrderCounts(
             g.Count(), g.Count(o => o.Status == OrderStatus.Pending),
             g.Count(o => o.Status == OrderStatus.Pending && o.PaymentMethod == "transfer" && o.TransferConfirmedAtUtc == null),
@@ -68,6 +71,7 @@ public partial class OrderRepository(CafeDbContext database)
         if (stage.HasValue) orders = orders.Where(o => o.Status == stage.Value);
         orders = payment switch
         {
+            "review" => stage is null or OrderStatus.Pending ? review : orders.Where(o => false),
             "waiting" => AwaitingTransfer(orders),
             "transfer" => orders.Where(o => o.PaymentMethod == "transfer"),
             "cash" => orders.Where(o => o.PaymentMethod == "cash" && o.TotalAmount > 0),
@@ -89,7 +93,7 @@ public partial class OrderRepository(CafeDbContext database)
 
         var total = orders.Count();
         var result = GetPage(orders, page, OrderDashboard.PageSize, total);
-        return new(result.Orders, result.Page, result.PageCount, total, counts, keyword?.Trim(), stage, payment);
+        return new(result.Orders, result.Page, result.PageCount, total, counts, keyword?.Trim(), stage, payment) { NeedsReview = review.Count() };
     }
 
     private (List<Order> Orders, int Page, int PageCount) GetPage(IQueryable<Order> orders, int page, int pageSize = 20, int? total = null)
@@ -173,7 +177,7 @@ public partial class OrderRepository(CafeDbContext database)
             var current = database.MenuItems.AsNoTracking().Single(item => item.Id == group.Key);
             foreach (var line in group)
             {
-                if (settings.Price(current.GetUnitPrice(line.Size), line.Topping) != line.Price)
+                if (current.GetUnitPrice(line.Size) != line.Price)
                     return (null, false, true);
 
                 line.StockDeducted = current.StockQuantity.HasValue;
@@ -188,12 +192,30 @@ public partial class OrderRepository(CafeDbContext database)
     }
 
     public OrderStatusUpdateResult Cancel(string orderId, OrderOwner owner) =>
-        Change(ForOwner(owner).Where(o => o.Status == OrderStatus.Pending && o.TransferConfirmedAtUtc == null),
+        Change(ForOwner(owner).Where(o => !o.ManualTransfer && o.Status == OrderStatus.Pending && o.TransferConfirmedAtUtc == null),
             orderId, OrderStatus.Cancelled, "Khách hàng");
 
     private static IQueryable<Order> AwaitingTransfer(IQueryable<Order> orders) =>
         orders.Where(o => o.Status == OrderStatus.Pending && o.PaymentMethod == "transfer" &&
             o.TransferConfirmedAtUtc == null);
+
+    public bool ReportTransfer(string id, OrderOwner owner)
+    {
+        using var tx = database.Database.BeginTransaction();
+        var changed = AwaitingTransfer(ForOwner(owner))
+            .Where(o => o.Id == id && o.ManualTransfer && !o.BankTransferDemo &&
+                o.TotalAmount > 0 && o.TransferReportedAtUtc == null)
+            .ExecuteUpdate(update => update.SetProperty(o => o.TransferReportedAtUtc, DateTime.UtcNow));
+        if (changed != 1) return false;
+        Log(id, "Khách hàng", "Khách báo đã chuyển khoản, chờ quán kiểm tra sao kê");
+        tx.Commit();
+        return true;
+    }
+
+    public OrderStatusUpdateResult RejectManualTransfer(string id, bool reported, string actor) =>
+        Change(AwaitingTransfer(database.Orders).Where(o => o.ManualTransfer &&
+            o.TransferReportedAtUtc.HasValue == reported), id, OrderStatus.Cancelled, actor,
+            "Đã kiểm tra sao kê, chưa nhận tiền. Hủy đơn và hoàn tồn kho.");
 
     public bool ConfirmManualTransfer(string id, string actor)
     {
@@ -221,7 +243,8 @@ public partial class OrderRepository(CafeDbContext database)
         var active = database.Orders.Where(o => o.Status == OrderStatus.Pending ||
             o.Status == OrderStatus.Preparing || o.Status == OrderStatus.Shipping);
         if (status == OrderStatus.Cancelled)
-            return Change(active.Where(o => o.TransferConfirmedAtUtc.HasValue == transferConfirmed),
+            return Change(active.Where(o => (!o.ManualTransfer || o.TransferConfirmedAtUtc.HasValue) &&
+                o.TransferConfirmedAtUtc.HasValue == transferConfirmed),
                 id, status, "Quản trị viên");
 
         OrderStatus? previous = status switch

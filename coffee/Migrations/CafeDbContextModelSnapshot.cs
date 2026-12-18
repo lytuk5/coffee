@@ -443,10 +443,6 @@ namespace do_an_1.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
 
-                    b.Property<string>("Extras")
-                        .HasMaxLength(4000)
-                        .HasColumnType("nvarchar(4000)");
-
                     b.Property<double>("FreeKm")
                         .HasColumnType("float");
 
@@ -474,13 +470,6 @@ namespace do_an_1.Migrations
                         .HasMaxLength(48)
                         .HasColumnType("nvarchar(48)");
 
-                    b.Property<bool>("UseMaps")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Zones")
-                        .HasMaxLength(4000)
-                        .HasColumnType("nvarchar(4000)");
-
                     b.HasKey("Id");
 
                     b.ToTable("OnlineSettings");
@@ -495,8 +484,7 @@ namespace do_an_1.Migrations
                             Opens = new TimeOnly(0, 0, 0),
                             Paused = false,
                             PricePerKm = 0,
-                            Revision = new Guid("00000000-0000-0000-0000-000000000000"),
-                            UseMaps = false
+                            Revision = new Guid("00000000-0000-0000-0000-000000000000")
                         });
                 });
 
@@ -592,6 +580,9 @@ namespace do_an_1.Migrations
                     b.Property<DateTime?>("TransferConfirmedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("TransferReportedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -684,9 +675,6 @@ namespace do_an_1.Migrations
 
                     b.Property<bool>("IsDefault")
                         .HasColumnType("bit");
-
-                    b.Property<string>("Zone")
-                        .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
 

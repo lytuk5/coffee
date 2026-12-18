@@ -24,7 +24,7 @@
     @if (managing && Model.AwaitsTransfer && (Model.ManualTransfer || Model.DeadlineUtc > DateTime.UtcNow))
     {
         <div><dt>Hạn thanh toán</dt><dd>@Model.DeadlineUtc.AddHours(7).ToString("HH:mm:ss dd/MM/yyyy") (giờ Việt Nam)</dd></div>
-        <div><dt>Trạng thái</dt><dd class="payment-pending">Chờ xác nhận tiền về</dd></div>
+        <div><dt>Trạng thái</dt><dd class="payment-pending">@(Model.TransferReportedAtUtc is DateTime reported ? $"Khách báo đã chuyển lúc {reported.AddHours(7):HH:mm dd/MM/yyyy} · Cần đối chiếu" : "Chờ xác nhận tiền về")</dd></div>
         @if (Model.BankTransferRecipient is not null)
         {
             <div><dt>Tài khoản nhận</dt><dd>@Model.BankTransferRecipient</dd></div>

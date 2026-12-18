@@ -7,7 +7,7 @@ $null = Submit '/Account/Login' (Get-Page '/Account/Login').Content @{ UserName=
 function Set-Shop($paused) {
     $html = (Get-Page '/Store').Content
     $saved = Submit '/Store' $html @{
-        Opens='00:00'; Closes='00:00'; ShopAddress='Ben Thanh'; ShopPin='106.698200,10.772500'; PricePerKm='5000'; Extras='Pearl=5000'
+        Opens='00:00'; Closes='00:00'; ShopAddress='Ben Thanh'; ShopPin='106.698200,10.772500'; PricePerKm='5000'
         Coupons='TEST10=10'; Revision=Read-Field $html 'Revision'; Paused=$paused
     }
     if ($saved.Content -notmatch 'Ben Thanh') { throw 'Store settings not saved' }
@@ -29,11 +29,11 @@ $client = $customer
 $book = Submit '/Addresses/Save' (Get-Page '/Addresses').Content @{ address='Test street'; deliveryPin='106.698200,10.772500'; primary='true' }
 if ($book.Content -notmatch 'Test street') { throw 'Saved address missing' }
 $page = Submit '/Cart/Add' $detail.Content @{ itemId=$item; size=$size; quantity=1; sugar='25'; ice='0'; topping='Pearl'; buyNow='true' }
-if ($page.Content -notmatch 'Test street' -or $page.Content -notmatch 'Pearl') { throw 'Missing default address or topping' }
+if ($page.Content -notmatch 'Test street' -or $page.Content -match 'Pearl') { throw 'Missing default address or retired topping still visible' }
 $fields = @{
     CheckoutToken=Read-Field $page.Content 'CheckoutToken'
     RecipientName='Test'; RecipientPhone='0912345678'; Address='Test street'; PaymentMethod='cash'
-    DeliveryPin='106.698200,10.772500'; Voucher='test10'; QuotedFee='0'; QuotedVoucher='11611'
+    DeliveryPin='106.698200,10.772500'; Voucher='test10'; QuotedFee='0'; QuotedVoucher='11111'
 }
 function Reject-Checkout {
     $null = Submit '/Cart/Checkout' $page.Content $fields
@@ -55,12 +55,12 @@ $fields.QuotedFee = '100'
 Reject-Checkout
 $fields.preview = 'true'
 $preview = Submit '/Cart/Checkout' $page.Content $fields
-if ((Read-Field $preview.Content 'QuotedFee') -ne '0' -or (Read-Field $preview.Content 'QuotedVoucher') -ne '11611') { throw 'Incorrect preview' }
+if ((Read-Field $preview.Content 'QuotedFee') -ne '0' -or (Read-Field $preview.Content 'QuotedVoucher') -ne '11111') { throw 'Incorrect preview' }
 $fields.Remove('preview')
 $fields.QuotedFee='0'
 $result = Submit '/Cart/Checkout' $page.Content $fields
-$id = Invoke-TestSql "SELECT Id FROM Orders WHERE TotalAmount=104499 AND VoucherDiscount=11611 AND DeliveryFee=0"
-if ($id -notmatch '^[a-f0-9]{32}$' -or $result.Content -notmatch 'Pearl') { throw 'Incorrect online order' }
+$id = Invoke-TestSql "SELECT Id FROM Orders WHERE TotalAmount=99999 AND VoucherDiscount=11111 AND DeliveryFee=0"
+if ($id -notmatch '^[a-f0-9]{32}$' -or $result.Content -match 'Pearl') { throw 'Incorrect online order' }
 if ((Get-Page "/Orders/Stages?ids=$id").Content -notmatch $id) { throw 'Owner stage missing' }
 $client = $admin
 if ((Get-Page '/Store/Latest').Content -notmatch $id) { throw 'New order missing' }

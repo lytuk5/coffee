@@ -26,6 +26,17 @@ public partial class AdminOrdersController(OrderRepository orders, CafeDbContext
     }
 
     [HttpPost]
+    public IActionResult RejectManualTransfer(string id, bool? reported, bool checkedStatement, int page = 1)
+    {
+        if (ModelState.IsValid && checkedStatement && reported.HasValue &&
+            orders.RejectManualTransfer(id, reported.Value, User.Identity?.Name ?? "Admin") == OrderStatusUpdateResult.Updated)
+            TempData["Success"] = "Đã hủy đơn sau khi đối chiếu sao kê và hoàn tồn kho.";
+        else
+            TempData["Error"] = "Chưa thể hủy. Hãy tải lại đơn và kiểm tra sao kê.";
+        return RedirectToAction(nameof(Index), new { page });
+    }
+
+    [HttpPost]
     public IActionResult ConfirmManualTransfer(string id, string? q, OrderStatus? stage, string? payment, int page = 1)
     {
         if (ModelState.IsValid && orders.ConfirmManualTransfer(id, User.Identity?.Name ?? "Admin"))

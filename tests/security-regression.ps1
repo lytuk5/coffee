@@ -125,7 +125,14 @@ $item = Query-Fixture "SELECT TOP 1 MenuItemId FROM MenuSizes ORDER BY MenuItemI
 $size = Query-Fixture "SELECT TOP 1 Label FROM MenuSizes WHERE MenuItemId='$item' ORDER BY Label"
 $null = Query-Fixture "UPDATE MenuItems SET StockQuantity=3, IsSoldOut=0, IsPaused=0, DiscountPercent=0 WHERE Id='$item'; UPDATE MenuSizes SET Price=42000 WHERE MenuItemId='$item'"
 $checkout = Send-Form '/Cart/Add' (Read-Page "/Menu/Details/$item") @{itemId=$item;size=$size;quantity=1;buyNow='true'}
+$pin = '106.698200,10.772500'
+$null = Query-Fixture "UPDATE OnlineSettings SET ShopAddress='Ben Thanh',ShopPin='$pin',PricePerKm=5000"
+$quote = Send-Form '/Cart/Shipping' $checkout @{
+    CheckoutToken=Find-Field $checkout 'CheckoutToken'
+    DeliveryPin=$pin; Address='Test address'
+}
 $placed = Send-Form '/Cart/Checkout' $checkout @{
+    DeliveryPin=$pin; RouteToken=($quote.Content | ConvertFrom-Json).token
     CheckoutToken = Find-Field $checkout 'CheckoutToken'
     QuotedLoyaltyPercent = Find-Field $checkout 'QuotedLoyaltyPercent'
     RecipientName='Test'; RecipientPhone='0912345678'; Address='Test address'; PaymentMethod='transfer'

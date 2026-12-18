@@ -13,14 +13,18 @@
         </button>
         <small>Đặt lúc @((Model.CreatedAtUtc?.AddHours(7) ?? Model.CreatedAt).ToString("HH:mm · dd/MM/yyyy"))</small>
     </div>
-    @if (Model.AwaitsTransfer && !expired) { <span class="status-pending">Chờ chuyển khoản</span> }
+    @if (Model.AwaitsTransfer && !expired && !Model.TransferReportedAtUtc.HasValue) { <span class="status-pending">Chờ chuyển khoản</span> }
     <span class="status-@Model.Status.ToString().ToLowerInvariant()">@Model.Status.Label()</span>
 </div>
 @if (Model.AwaitsTransfer)
 {
     <section class="pay-callout @(expired ? "" : "transfer-payment")" data-payment-status="@Model.Id" data-seconds="@Math.Max(0, (int)Math.Ceiling((Model.DeadlineUtc - DateTime.UtcNow).TotalSeconds))">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h3"/></svg>
-        @if (expired)
+        @if (Model.TransferReportedAtUtc.HasValue)
+        {
+            <strong>Đã báo chuyển khoản. Quán đang kiểm tra sao kê, vui lòng không chuyển lại.</strong>
+        }
+        else if (expired)
         {
             <strong>@(Model.ManualTransfer ? "Mã QR đã hết hạn. Quán đang chờ đối chiếu sao kê. Vui lòng không chuyển thêm tiền." : "Đã hết hạn chuyển khoản. Hệ thống chờ đối soát thêm tối đa 5 phút. Vui lòng không chuyển tiền.")</strong>
         }
