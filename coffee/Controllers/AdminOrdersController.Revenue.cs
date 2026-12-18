@@ -26,11 +26,11 @@ public partial class AdminOrdersController
             .Where(o => o.Status == OrderStatus.Delivered &&
                 ((o.DeliveredAtUtc >= utcStart && o.DeliveredAtUtc < utcEnd) ||
                  (o.DeliveredAtUtc == null && o.UpdatedAt >= previous && o.UpdatedAt < until)))
-            .Select(o => new { o.Id, o.DeliveredAtUtc, o.UpdatedAt, o.TotalAmount, o.PaymentMethod, o.Items })
+            .Select(o => new { o.Id, o.DeliveredAtUtc, o.UpdatedAt, o.TotalAmount, o.DeliveryFee, o.PaymentMethod, o.Items })
             .ToListAsync(token);
         var all = rows.Select(o => new Sale(o.Id, o.DeliveredAtUtc?.AddHours(7) ?? o.UpdatedAt,
             o.TotalAmount == 0 ? "Miễn phí" : o.PaymentMethod == "transfer" ? "Chuyển khoản" : "Tiền mặt",
-            o.TotalAmount, o.Items)).OrderByDescending(s => s.At).ToList();
+            o.TotalAmount, o.DeliveryFee, o.Items)).OrderByDescending(s => s.At).ToList();
         var report = new RevenueReport(start,end,all.Where(s=>s.At>=start).ToList(),all.Where(s=>s.At<start).ToList());
         if (export=="excel")
             return File(report.Excel(),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

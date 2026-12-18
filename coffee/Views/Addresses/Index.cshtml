@@ -1,0 +1,25 @@
+@model List<SavedAddress>
+@inject CafeDuaHau.Data.CafeDbContext Db
+@{ ViewData["Title"] = "Sổ địa chỉ"; var config = Db.OnlineSettings.Single(); }
+<section class="shop-panel">
+    <a asp-controller="Cart" asp-action="Checkout">← Quay lại thanh toán</a>
+    <h1>Sổ địa chỉ</h1>
+    <partial name="_MapAssets" />
+    <p>Nhập địa chỉ đầy đủ và ghim điểm giao để dùng lại khi thanh toán.</p>
+    @foreach (var row in Model.Append(new SavedAddress()))
+    {
+        var added = row.Id != Guid.Empty;
+        if (!added && Model.Count >= 10) break;
+        <form asp-action="Save" method="post">
+            <strong>@(row.IsDefault ? "Địa chỉ mặc định" : added ? "Địa chỉ đã lưu" : "Thêm địa chỉ")</strong>
+            @if (added) { <input type="hidden" name="id" value="@row.Id" /> }
+            <input name="address" aria-label="Địa chỉ" required maxlength="400" value="@row.Address" placeholder="Số nhà, đường, phường/xã" />
+            <partial name="_MapPicker" model='@(("DeliveryPin", row.DeliveryPin, config.ShopPin))' />
+            <label><input type="checkbox" name="primary" value="true" checked="@row.IsDefault" disabled="@row.IsDefault" /> Dùng làm mặc định</label>
+            <div class="shop-pair">
+                <button class="btn-primary">Lưu địa chỉ</button>
+                @if (added) { <button class="btn-secondary" asp-action="Delete" formnovalidate>Xóa</button> }
+            </div>
+        </form>
+    }
+</section>

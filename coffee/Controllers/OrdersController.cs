@@ -10,6 +10,10 @@ namespace CafeDuaHau.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class OrdersController(OrderRepository orders, CafeDbContext database, CartService cart, BankTransfer bankTransfer, IWebHostEnvironment environment) : Controller
 {
+    [HttpGet]
+    public IActionResult Stages([FromQuery] string[] ids) =>
+        Json(orders.Stages(OrderOwner.From(HttpContext), ids.Take(OrderRepository.HistoryPageSize).ToArray()));
+
     public IActionResult Index(int page = 1)
     {
         var owner = OrderOwner.From(HttpContext);
@@ -85,6 +89,7 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
         var menu = database.MenuItems.AsNoTracking().Where(item => ids.Contains(item.Id))
             .ToDictionary(item => item.Id);
         var cartItems = cart.GetItems();
+        var settings = database.OnlineSettings.Single();
         var added = 0;
         var unavailable = new HashSet<string>();
         foreach (var line in order.Items)
@@ -95,7 +100,7 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
                 continue;
             }
 
-            if (item.GetUnitPrice(line.Size) is not int price)
+            if (settings.Price(item.GetUnitPrice(line.Size), line.Topping) is not int price)
             {
                 unavailable.Add(line.Name);
                 continue;
@@ -108,6 +113,9 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
                 Price = price,
                 Size = line.Size,
                 Note = line.Note,
+                Sugar = line.Sugar,
+                Ice = line.Ice,
+                Topping = line.Topping,
                 ImageUrl = item.ImageUrl
             };
             var existing = cartItems.Find(entry => entry.Key == newLine.Key);

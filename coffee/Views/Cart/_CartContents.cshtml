@@ -40,6 +40,7 @@
                              data-menu-fallback />
                         <div class="cart-item-details">
                             <h4 class="cart-item-name">@(item.Size != null ? $"{item.Name} ({item.Size})" : item.Name)</h4>
+                            <small>@DrinkLabel.Format(item.Sugar, item.Ice, item.Topping)</small>
                             @if (!string.IsNullOrEmpty(item.Note))
                             {
                                 <p class="cart-item-note">Ghi chú: @item.Note</p>

@@ -3,10 +3,17 @@
 @inject CafeDuaHau.Services.CartService Cart
 @{
     ViewData["Title"] = "Thực đơn";
+    var (cartCount, cartTotal) = Cart.GetSummary();
     var keywordRoute = string.IsNullOrEmpty(Model.Keyword) ? null : Model.Keyword;
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
 }
 
+@inject CafeDuaHau.Data.CafeDbContext Db
+@{ var shop = Db.OnlineSettings.Find(1)!; }
+@if (!shop.TakingOrders || shop.Opens != shop.Closes)
+{
+    <p class="shop-hours">@(shop.TakingOrders ? "Đang nhận đơn" : "Tạm ngừng nhận đơn") @if (!shop.Paused) { <span> · @shop.Opens.ToString("HH:mm") – @shop.Closes.ToString("HH:mm") hằng ngày</span> }</p>
+}
 <section class="coffee-hero" aria-labelledby="coffee-hero-title">
     <div class="coffee-hero-copy">
         <span class="hero-tag">Khám phá thực đơn đặc trưng của chúng tôi</span>
@@ -163,9 +170,9 @@
             }
         </footer>
     }
-    <a class="catalog-cart" asp-controller="Cart" asp-action="Index" hidden="@(Cart.Count == 0)" data-cart-summary>
+    <a class="catalog-cart" asp-controller="Cart" asp-action="Index" hidden="@(cartCount == 0)" data-cart-summary>
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h3l3 13h11l3-9H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>
-        <span>Giỏ hàng (@Cart.Count) · @Money.Format(Cart.Total)</span>
+        <span>Giỏ hàng (@cartCount) · @Money.Format(cartTotal)</span>
     </a>
 </section>
 
@@ -200,6 +207,7 @@
             <button type="button" class="qty-btn" aria-label="Tăng số lượng" data-qty="1">+</button>
         </div>
 
+        <partial name="_DrinkOptions" />
         <textarea name="note" aria-label="Ghi chú món" class="modal-note-textarea" maxlength="200"
                   placeholder="Ghi chú thêm (VD: ít đá, không đường...)"></textarea>
 

@@ -2,6 +2,69 @@
 
 Website đặt món và quản lý quán cà phê. Khách có thể xem thực đơn, đặt món và theo dõi đơn hàng. Chủ quán có trang quản lý riêng để cập nhật món, xử lý đơn và trả lời tin nhắn của khách.
 
+## Giao hàng theo đường đi với Leaflet, OpenStreetMap và OSRM
+
+Trong **Đơn hàng → Cài đặt bán online**, nhập địa chỉ, ghim vị trí quán và lưu đơn giá, km miễn phí, km tối đa (0 nghĩa là không giới hạn). Mọi đơn mới cần báo giá OSRM hợp lệ. Đơn giá 0 đồng vẫn yêu cầu tuyến hợp lệ.
+
+Khách nhập địa chỉ và ghim lối vào gần đường xe chạy, hoặc cấp quyền vị trí trên HTTPS/localhost. Có thể lưu ghim trong sổ địa chỉ. Địa chỉ dùng cho người giao hàng, tọa độ dùng để định tuyến. Không tự chuyển văn bản thành tọa độ. Bản đồ nền tải qua Internet từ OpenStreetMap, Leaflet nằm trong wwwroot. Không cần khóa API hay thẻ ngân hàng.
+
+Máy chủ hỏi OSRM theo hồ sơ ô tô, tìm đường trong phạm vi 250 m quanh mỗi ghim và kiểm tra giới hạn trước khi làm tròn đến mét. Phí bằng `max(0, km đường đi − km miễn phí) × đơn giá`, làm tròn đến đồng. Với 2.562 m, miễn 1 km và 5.000đ/km, phí là 7.810đ. Voucher tính trên tiền món sau ưu đãi điểm. Báo giá được bảo vệ trong 10 phút, gắn với giỏ, cấu hình, địa chỉ và ghim. Máy chủ tính lại phí từ số mét đã xác thực. Khi OSRM mất kết nối, báo giá hợp lệ còn hạn vẫn dùng được, không cấp báo giá mới.
+
+### Chạy trên Windows với Docker Desktop
+
+Mở Docker Desktop ở D:\Docker\App và chờ `docker info` trả về thông tin máy chủ Linux. Nếu container đã có, chỉ cần chạy các lệnh PowerShell sau. Cấu hình `unless-stopped` khởi động lại cùng Docker trừ khi đã chủ động dừng container.
+
+```powershell
+docker start coffee-osrm
+docker logs --tail 8 coffee-osrm
+$r = Invoke-RestMethod 'http://127.0.0.1:5050/route/v1/driving/106.698200,10.772500;106.705600,10.787800?overview=false&radiuses=250;250'
+$r.code
+$r.routes[0].distance
+```
+
+Đợi log báo `running and waiting for requests`. Kết quả mong đợi là `Ok` và khoảng cách tính bằng mét. Bản TP.HCM và vùng lân cận lưu ở D:\OSRM\hcm, giới hạn kinh độ 106.1–107.35 và vĩ độ 10.25–11.4. Tuyến sát biên có thể thiếu đường. Với quán ngoài vùng này, mở rộng hoặc thay vùng cắt rồi xử lý lại.
+
+### Tạo mới dữ liệu khi chưa có container
+
+Đặt tệp Việt Nam tại D:\OSRM\data\vn.osm.pbf. Dùng thư mục đích trống và cùng phiên bản image cho cả bốn lệnh OSRM. Nếu đã có bộ hcm, chọn tên thư mục khác để tránh ghi đè. Không ghép các tệp của hai lần xử lý.
+
+```powershell
+$img = 'ghcr.io/project-osrm/osrm-backend@sha256:e1929ae2818226284d7ef007329098a30851c11528ab3712bc9c8d68da78278b'
+$dir = 'D:\OSRM\hcm'
+New-Item -ItemType Directory -Path $dir -ErrorAction Stop
+docker run --rm -v D:\OSRM\data:/source:ro -v "${dir}:/data" $img sh -c 'apt-get update && apt-get install -y --no-install-recommends osmium-tool && osmium extract -s complete_ways -b 106.1,10.25,107.35,11.4 /source/vn.osm.pbf -o /data/hcm.osm.pbf'
+if ($LASTEXITCODE) { throw 'osmium' }
+docker run --rm -v "${dir}:/data" $img osrm-extract -t 3 -p /opt/car.lua /data/hcm.osm.pbf
+if ($LASTEXITCODE) { throw 'extract' }
+foreach ($step in 'osrm-partition','osrm-customize') {
+    docker run --rm -v "${dir}:/data" $img $step -t 3 /data/hcm.osrm
+    if ($LASTEXITCODE) { throw $step }
+}
+docker run -d --name coffee-osrm --restart unless-stopped -p 127.0.0.1:5050:5000 -v "${dir}:/data:ro" $img osrm-routed --algorithm mld /data/hcm.osrm
+```
+
+### Triển khai trên VPS
+
+1. Sao lưu SQL Server và khóa Data Protection. Khi khởi động, ứng dụng tự chạy EF migrations tới LocalRouting. Kiểm tra trước trên bản sao, đặc biệt nếu từng lưu khóa bản đồ cũ vì migration bỏ cột ProtectedMapsKey.
+2. Chép toàn bộ `hcm.osrm*` lên VPS vào /srv/osrm. Dùng lệnh docker run cuối ở trên với volume `/srv/osrm:/data:ro` và đúng image theo digest. Chạy lại kiểm tra tuyến ngay trên VPS. Không cần máy Windows cá nhân hoạt động.
+3. Nếu web chạy trực tiếp trên VPS, giữ `Osrm__BaseUrl=http://127.0.0.1:5050`. Nếu cả hai cùng chạy Docker, nối chung mạng Docker riêng, bỏ phần -p và đặt `Osrm__BaseUrl=http://coffee-osrm:5000` trong container web. Không mở cổng định tuyến ra Internet.
+4. Chạy `dotnet publish coffee/do_an_1.csproj -c Release -o publish`. Cài ASP.NET Core 10 trên máy chủ và cấu hình `ConnectionStrings__CafeDatabase` trỏ đến SQL Server thay cho LocalDB. Bật HTTPS cho Kestrel, kể cả kết nối từ reverse proxy nếu dùng cấu hình hiện tại. Giữ thư mục khóa Data Protection bền vững và giới hạn truy cập nhật ký vì URL OSRM có tọa độ.
+5. Kiểm tra đăng nhập, lưu ghim, báo phí, tổng tiền và đặt đơn trước khi mở nhận đơn. Với lưu lượng lớn, bố trí máy chủ bản đồ nền phù hợp và giữ ghi công OpenStreetMap. Dịch vụ định tuyến và máy chủ ảnh bản đồ hoạt động độc lập.
+
+### Kiểm thử định tuyến
+
+Dùng PowerShell 7 và quy trình tạo database thử ở cuối README. Trên mỗi database thử mới, thay tham số kiểm thử bằng `-Routing` để so sánh /Cart/Shipping với OSRM thật, thử sửa phí và ghim, kiểm tra voucher, giới hạn và đơn COD. Lần khác đặt `Osrm__BaseUrl=http://127.0.0.1:5059` (cổng trống) trước khi khởi động web thử, dùng `-RoutingOffline` để kiểm tra chặn đơn. Không chạy bộ thử trên dữ liệu bán hàng.
+
+## Bán online
+
+Vào **Đơn hàng → Cài đặt bán online** bằng tài khoản quản trị. Nhập mã giảm giá mỗi dòng một mã, ví dụ `DUAHAU10=10`. Giờ bán dùng giờ Việt Nam, hỗ trợ ca qua đêm. Tạm ngừng nhận đơn vẫn cho phép xem món và giữ giỏ hàng.
+
+Giá mỗi phần gồm giá món sau khuyến mãi và tối đa một topping. Điểm thân thiết được trừ trước mã giảm giá. Mã áp dụng nhiều lần, mỗi đơn một mã, đến khi quản trị viên gỡ mã. Phí giao cộng cuối cùng. Trong báo cáo, tổng thu bao gồm tiền giao hàng, doanh thu theo từng món loại trừ khoản này.
+
+Khách đăng nhập mở **Đơn của tôi → Sổ địa chỉ** để lưu tối đa 10 địa chỉ. Khi đổi mã, bấm **Cập nhật tiền** trước khi xác nhận. Trang lịch sử kiểm tra trạng thái đơn đang xử lý mỗi 5 giây khi tab hiển thị. Quản trị viên nhận thông báo trong trang qua SignalR. Nhấn **Bật chuông** trong trang Đơn hàng để nghe âm báo trong lần mở trang đó.
+
+Chạy `./tests/checkout-regression.ps1 -Database CafeDuaHauTest_Online -Online` trên cơ sở dữ liệu thử mới theo hướng dẫn bên dưới để kiểm tra quy trình bán online.
+
 ## Tính năng
 
 | Khách hàng | Chủ quán |
@@ -125,6 +188,8 @@ Nếu số tiền hoặc thông tin chuyển khoản không khớp, đơn vẫn 
 - NuGet kiểm tra cả thư viện gián tiếp khi restore. Dependabot được cấu hình đề xuất cập nhật hằng tuần trên GitHub sau khi đưa cấu hình lên nhánh mặc định.
 
 ### Chạy kiểm thử hồi quy đặt hàng
+
+Khởi động OSRM với dữ liệu TP.HCM trước khi thử đặt đơn.
 
 Cần PowerShell 7, `sqlcmd` và SQL Server LocalDB. Từ thư mục repo, khởi động một phiên riêng dùng cơ sở dữ liệu thử có tên bắt đầu bằng `CafeDuaHauTest_`:
 

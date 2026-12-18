@@ -74,6 +74,8 @@ Assert-Value (Invoke-TestSql $checkStock) $initialStock 'Late payment stock'
 'PASS expiry, unpaid status guard, mismatched amount, late payment, inventory and points.'
 $null = Invoke-TestSql "UPDATE MenuItems SET StockQuantity=1,IsSoldOut=0 WHERE Id='$item'"
 $before = [int](Invoke-TestSql 'SELECT COUNT(*) FROM Orders')
+# Start the six parallel buyers in a fresh shipping rate-limit window.
+if ($routeWindow.Elapsed.TotalSeconds -lt 65) { Start-Sleep -Seconds (65 - $routeWindow.Elapsed.TotalSeconds) }
 $requests = foreach ($n in 1..6) {
     $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
     $html = (New-TestCheckout).Content
@@ -85,6 +87,8 @@ $requests = foreach ($n in 1..6) {
     foreach ($field in 'CheckoutToken','QuotedLoyaltyPercent','__RequestVerificationToken') {
         $data.Add($field,(Read-Field $html $field))
     }
+    $data.Add('DeliveryPin',$testPin)
+    $data.Add('RouteToken',(Get-TestRoute $html))
     $data.Add('RecipientName',"Race $n")
     $data.Add('RecipientPhone','0912345678')
     $data.Add('Address','Regression Address')

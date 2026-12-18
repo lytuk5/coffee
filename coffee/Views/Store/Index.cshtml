@@ -1,0 +1,55 @@
+@model OnlineSettings
+@{ ViewData["Title"] = "Cài đặt bán online"; }
+<link rel="stylesheet" href="~/css/store.css" asp-append-version="true" />
+<section class="store-config">
+    <a asp-controller="AdminOrders" asp-action="Index">← Quản lý đơn hàng</a>
+    <h1>Cài đặt bán online</h1>
+    <form method="post" asp-action="Index" autocomplete="off">
+        <input type="hidden" asp-for="Revision" />
+        <div asp-validation-summary="All" role="alert"></div>
+        <label class="store-bar">
+            <span><b>Tạm ngừng nhận đơn</b><small>Khách vẫn có thể xem món và giữ giỏ hàng.</small></span>
+            <span><strong data-pause></strong> <input asp-for="Paused" role="switch" /></span>
+        </label>
+        <div class="store-grid">
+            <div>
+                <section>
+                    <h2><svg viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Địa chỉ và phí giao hàng</h2>
+                    <label>Địa chỉ quán
+                        <input asp-for="ShopAddress" required placeholder="Số nhà, tên đường, phường/xã, tỉnh/thành phố" />
+                    </label>
+                    <partial name="_MapAssets" />
+                    <partial name="_MapPicker" model='@(("ShopPin", Model.ShopPin, (string?)null))' />
+                    <div class="store-pair">
+                        <label>Đơn giá (đ/km)<input asp-for="PricePerKm" type="number" min="0" max="1000000" required /></label>
+                        <label>Miễn phí (km)<input asp-for="FreeKm" type="number" step="0.001" min="0" max="1000" asp-format="{0:0.###}" required /></label>
+                    </div>
+                    <small>Chỉ tính tiền phần đường vượt mức miễn phí. Khoảng cách theo đường ô tô từ điểm ghim của quán.</small>
+                    <div class="store-calc">
+                        <label>Thử quãng đường (km)<input type="number" value="5.5" min="0" step="0.001" data-example /></label>
+                        <span>Phí dự kiến<output data-sample></output></span>
+                    </div>
+                    <label>Giao tối đa (km)<input type="number" asp-for="MaxKm" min="0" max="2000" step="0.001" /></label>
+                    <small>Đặt 0 nếu không giới hạn. Hệ thống dùng OSRM để tính quãng đường.</small>
+                </section>
+            </div>
+            <div>
+                <section>
+                    <h2><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Giờ nhận đơn</h2>
+                    <div class="store-pair">
+                        <label>Mở cửa<input type="time" asp-for="Opens" required /></label>
+                        <label>Đóng cửa<input type="time" asp-for="Closes" required /></label>
+                    </div>
+                    <small>Giờ Việt Nam, áp dụng hằng ngày. Hai mốc bằng nhau là mở cả ngày. Có thể bán qua đêm.</small>
+                </section>
+                <section>
+                    <h2><svg viewBox="0 0 24 24"><path d="M4 4h16v5a3 3 0 0 0 0 6v5H4v-5a3 3 0 0 0 0-6Z M9 15l6-6M9 9h.1m6 6h.1"/></svg>Mã giảm giá</h2>
+                    <label>Mã và mức giảm (%)<textarea asp-for="Coupons" rows="2" placeholder="DUAHAU10=10"></textarea></label>
+                    <small>Mỗi dòng một mã, từ 1 đến 100%. Mỗi đơn dùng một mã sau ưu đãi điểm. Phí giao giữ nguyên.</small>
+                </section>
+                <footer><a asp-controller="AdminOrders" asp-action="Index">Hủy</a><button type="submit">Lưu cài đặt</button></footer>
+            </div>
+        </div>
+    </form>
+</section>
+<script src="~/js/store.js" asp-append-version="true" defer></script>

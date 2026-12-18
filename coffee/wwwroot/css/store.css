@@ -1,0 +1,35 @@
+.store-config {width:min(100%,1040px);margin:20px auto 70px;color:#193d37;line-height:1.45}
+.store-config * {box-sizing:border-box}
+.store-config a,.store-config summary {color:#096c58;font-size:14px;font-weight:600;cursor:pointer}
+.store-config h1 {font-size:clamp(24px,4vw,32px);letter-spacing:-.6px;margin:8px 0 20px}
+.store-config h2 {font-size:18px;display:flex;gap:9px;align-items:center;margin:0 0 16px}
+.store-config svg {width:23px;height:23px;fill:none;stroke:#0b8467;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.store-grid,.store-pair {display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:18px}
+.store-grid section {background:white;border:1px solid #e1e5dd;box-shadow:0 3px 10px #30432b06;border-radius:18px;padding:22px}
+.store-grid section+section {margin-top:16px}
+.store-config label,.store-calc {display:block;font-weight:600;font-size:14px}
+.store-config small {display:block;color:#596b65;font-size:13px;line-height:1.55;font-weight:400;margin-top:7px}
+.store-config :is(input:not([type=checkbox]),textarea) {display:block;width:100%;min-width:0;padding:11px 12px;border:1px solid #cad7d0;border-radius:10px;background:#fff;color:#182f29;margin-top:6px;font-weight:400;line-height:1.4;font-family:inherit;font-size:15px;resize:vertical}
+.store-config :is(input,textarea):focus-visible {outline:3px solid #b8e2d6;border-color:#198265}
+.store-config .store-bar,.store-config footer,.store-calc {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.store-config .store-bar {background:#fff4dd;padding:15px 20px;border:1px solid #f4d398;color:#77450c;border-radius:16px;margin-bottom:18px;cursor:pointer}
+.store-bar small {margin:2px 0 0}
+.store-bar span+span {display:flex;align-items:center;gap:12px;white-space:nowrap}
+.store-config input[type=checkbox] {appearance:none;cursor:pointer;background:#a7b3b0;border-radius:16px;width:46px;height:26px;padding:3px;flex:none;margin:0}
+.store-config input[type=checkbox]::before {content:"";display:block;background:white;width:20px;height:20px;border-radius:50%;box-shadow:0 1px 3px #0002}
+.store-config input:checked {background:#08765d}
+.store-config .store-bar input:checked {background:#c66b0f}
+.store-config input:checked::before {transform:translateX(20px)}
+.store-config details {border-top:1px solid #e5ebe6;margin-top:16px;padding-top:14px}
+.store-config summary {margin-bottom:8px}
+.store-calc {background:#eaf6f0;padding:14px;border-radius:12px;margin:16px 0}
+.store-calc label {width:54%}
+.store-calc span {text-align:right;font-size:13px}
+.store-calc output {display:block;font-size:22px;color:#066951}
+.store-config footer {margin-top:12px;justify-content:flex-end;gap:6px}
+.store-config footer a {padding:10px 14px}
+.store-config footer button {font-size:14px;padding:9px 16px;min-height:42px}
+.store-config button {border:none;border-radius:10px;color:white;background:#08755c;font:inherit;font-weight:600;padding:11px 24px;cursor:pointer}
+.store-config button:hover {background:#055440}
+.store-config .validation-summary-errors {color:#a62923;padding:12px 22px;background:#fff1ec;margin-bottom:14px}
+@media(max-width:760px){.store-grid{grid-template-columns:minmax(0,1fr)}.store-grid section{padding:16px}.store-bar strong{display:none}.store-pair{gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}.store-config input[type=time]{padding:8px}}

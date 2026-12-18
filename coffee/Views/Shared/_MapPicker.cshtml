@@ -1,0 +1,19 @@
+@model (string Field, string? Pin, string? Origin)
+@{ var shop = Model.Field == "ShopPin"; }
+<div class="pin-picker" data-origin="@Model.Origin">
+    <input type="hidden" name="@Model.Field" value="@Model.Pin" />
+    <div class="pin-head">
+        <b>@(shop ? "Ghim vị trí quán" : "Ghim điểm giao")</b>
+        <button type="button" data-locate>Vị trí của tôi</button>
+    </div>
+    <div class="pin-map" aria-label="Bản đồ chọn vị trí"></div>
+    <small role="status">Chạm vào bản đồ để đặt ghim hoặc kéo ghim đến đúng vị trí.</small>
+    <details>
+        <summary>Nhập tọa độ</summary>
+        <div class="pin-head">
+            <input type="text" inputmode="decimal" placeholder="Vĩ độ" aria-label="Vĩ độ" />
+            <input type="text" inputmode="decimal" placeholder="Kinh độ" aria-label="Kinh độ" />
+            <button type="button" data-place>Ghim</button>
+        </div>
+    </details>
+</div>

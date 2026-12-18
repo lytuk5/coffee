@@ -16,7 +16,7 @@
     var end=Model.End.ToString("yyyy-MM-dd");
     var peak=Model.Sales.GroupBy(s=>s.At.Hour).OrderByDescending(g=>g.Count()).FirstOrDefault();
     var cards=new[]{
-        ("Tổng doanh thu",Money.Format(total),total,Model.PreviousTotal,"Sau khi trừ ưu đãi","M3 6h18v14H3z M3 6l14-3v3 M21 11h-6v5h6"),
+        ("Tổng doanh thu",Money.Format(total),total,Model.PreviousTotal,$"Gồm {Money.Format(Model.Sales.Sum(s => s.DeliveryFee))} phí giao","M3 6h18v14H3z M3 6l14-3v3 M21 11h-6v5h6"),
         ("Đơn đã giao",Num(count), (long)count,(long)Model.PreviousCount,count>0 ? $"Trung bình {Money.Format(total/count)}/đơn" : "Chưa có đơn hoàn tất","M4 7h16v14H4z M8 10V6a4 4 0 0 1 8 0v4"),
         ("Sản phẩm đã bán",Num(units)+" phần",units,Model.PreviousUnits,Model.Products.FirstOrDefault()?.Name ?? "Chưa có món bán ra","M3 7h14v6a7 7 0 0 1-14 0z M17 8h2a3 3 0 0 1 0 6h-2 M7 2v2m5-2v2"),
         ("Doanh thu trung bình / ngày",Money.Format(avg),total,Model.PreviousTotal,peak==null ? $"Trong {Model.Days} ngày" : $"Giao nhiều nhất lúc {peak.Key:00}h–{peak.Key+1:00}h","M12 2a10 10 0 1 0 .01 0 M12 6v6l4 2")

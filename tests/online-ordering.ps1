@@ -1,0 +1,68 @@
+# Run via checkout-regression.ps1 -Online against a new test database.
+if ($Database -notmatch '^CafeDuaHauTest_[A-Za-z0-9_]+$' -or $Guest -or !$Online) { throw 'Requires isolated customer checkout test' }
+$customer = $client
+$null = Invoke-TestSql "INSERT INTO AdminAccounts(UserName,PasswordHash) SELECT 'admin',PasswordHash FROM CustomerAccounts WHERE UserName='$username' AND NOT EXISTS (SELECT 1 FROM AdminAccounts)"
+$admin = $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+$null = Submit '/Account/Login' (Get-Page '/Account/Login').Content @{ UserName='admin'; Password=$pwd }
+function Set-Shop($paused) {
+    $html = (Get-Page '/Store').Content
+    $saved = Submit '/Store' $html @{
+        Opens='00:00'; Closes='00:00'; ShopAddress='Ben Thanh'; ShopPin='106.698200,10.772500'; PricePerKm='5000'; Extras='Pearl=5000'
+        Coupons='TEST10=10'; Revision=Read-Field $html 'Revision'; Paused=$paused
+    }
+    if ($saved.Content -notmatch 'Ben Thanh') { throw 'Store settings not saved' }
+}
+Set-Shop 'true'
+$storePage = (Get-Page '/Store').Content
+foreach ($field in 'ShopAddress','ShopPin','PricePerKm','FreeKm') {
+    if (!$storePage.Contains('name="' + $field + '"')) { throw "Missing shipping field $field" }
+}
+$invalidConfig = Submit '/Store' $storePage @{
+    Revision=Read-Field $storePage 'Revision'
+    UseMaps='true'; PricePerKm='-1'; FreeKm='-2'; ShopAddress=''
+}
+if ($invalidConfig.Content -notmatch 'validation-summary-errors' -or
+    (Invoke-TestSql 'SELECT PricePerKm FROM OnlineSettings WHERE Id=1') -ne '5000') {
+    throw 'Invalid shipping configuration accepted'
+}
+$client = $customer
+$book = Submit '/Addresses/Save' (Get-Page '/Addresses').Content @{ address='Test street'; deliveryPin='106.698200,10.772500'; primary='true' }
+if ($book.Content -notmatch 'Test street') { throw 'Saved address missing' }
+$page = Submit '/Cart/Add' $detail.Content @{ itemId=$item; size=$size; quantity=1; sugar='25'; ice='0'; topping='Pearl'; buyNow='true' }
+if ($page.Content -notmatch 'Test street' -or $page.Content -notmatch 'Pearl') { throw 'Missing default address or topping' }
+$fields = @{
+    CheckoutToken=Read-Field $page.Content 'CheckoutToken'
+    RecipientName='Test'; RecipientPhone='0912345678'; Address='Test street'; PaymentMethod='cash'
+    DeliveryPin='106.698200,10.772500'; Voucher='test10'; QuotedFee='0'; QuotedVoucher='11611'
+}
+function Reject-Checkout {
+    $null = Submit '/Cart/Checkout' $page.Content $fields
+    if ((Invoke-TestSql 'SELECT COUNT(*) FROM Orders') -ne '0') { throw 'Unexpected order accepted' }
+}
+Reject-Checkout
+$client = $admin
+Set-Shop 'false'
+$client = $customer
+$fields.Zone = 'Legacy'
+Reject-Checkout
+$quote = Submit '/Cart/Shipping' $page.Content $fields
+$fields.RouteToken = ($quote.Content | ConvertFrom-Json).token
+$fields.QuotedFee = '0'
+$fields.Voucher = 'unsupported'
+Reject-Checkout
+$fields.Voucher = 'test10'
+$fields.QuotedFee = '100'
+Reject-Checkout
+$fields.preview = 'true'
+$preview = Submit '/Cart/Checkout' $page.Content $fields
+if ((Read-Field $preview.Content 'QuotedFee') -ne '0' -or (Read-Field $preview.Content 'QuotedVoucher') -ne '11611') { throw 'Incorrect preview' }
+$fields.Remove('preview')
+$fields.QuotedFee='0'
+$result = Submit '/Cart/Checkout' $page.Content $fields
+$id = Invoke-TestSql "SELECT Id FROM Orders WHERE TotalAmount=104499 AND VoucherDiscount=11611 AND DeliveryFee=0"
+if ($id -notmatch '^[a-f0-9]{32}$' -or $result.Content -notmatch 'Pearl') { throw 'Incorrect online order' }
+if ((Get-Page "/Orders/Stages?ids=$id").Content -notmatch $id) { throw 'Owner stage missing' }
+$client = $admin
+if ((Get-Page '/Store/Latest').Content -notmatch $id) { throw 'New order missing' }
+if ((Get-Page "/Orders/Stages?ids=$id").Content -match $id) { throw 'Stage visible to other session' }
+'PASS online settings, pause, mandatory routing, addresses, drink options, voucher, quote, order total and status ownership.'

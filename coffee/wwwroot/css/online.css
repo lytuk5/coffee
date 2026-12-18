@@ -1,0 +1,20 @@
+.shop-panel { width:min(100%,680px); margin:24px auto 72px; color:#183e35 }
+.shop-panel h1 { margin:16px 0; font-size:clamp(24px,5vw,34px) }
+.shop-panel form { display:grid; gap:14px; padding:clamp(16px,4vw,30px); background:white; border:1px solid #dce6df; border-radius:20px; margin:16px 0 }
+.shop-panel label,.drink-options label { font-size:14px; font-weight:600; min-width:0 }
+.shop-panel :is(input:not([type=checkbox]),select,textarea),.drink-options select { width:100%; padding:10px; font:inherit; font-weight:400; color:#183e35; background:#f7faf8; border:1px solid #ccdcd4; border-radius:10px; margin-top:5px; box-sizing:border-box }
+.shop-panel small { color:#4d665e; line-height:1.55 }
+.shop-panel .validation-summary-errors { color:#a22632 }
+.shop-pair,.drink-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+.drink-options { margin:12px 0 }
+.drink-options label:nth-child(3) { grid-column:1/-1 }
+.shop-hours { background:#fff3d9; color:#643810; text-align:center; padding:10px; border-radius:12px }
+.order-alert:not([hidden]) { position:fixed; right:20px; bottom:104px; z-index:9999; padding:16px 22px; border-radius:16px; color:white; background:#125943; box-shadow:0 5px 24px #0003 }
+#item-modal .modal-box,.checkout-dialog { max-height:90dvh; overflow-y:auto }
+.checkout-dialog button:disabled { opacity:.55; cursor:not-allowed }
+.checkout-dialog .shop-pair button { padding:8px }
+.od .od-heading { flex-wrap:wrap }
+.route-quote {display:grid;gap:8px;background:#eef7f2;padding:12px;border-radius:12px;margin-top:8px}
+.route-quote output {font-weight:600;color:#165f4f}
+.route-quote small {color:#466158;line-height:1.4}
+.route-quote button {justify-self:start}

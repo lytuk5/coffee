@@ -5,11 +5,7 @@
 }
 <section class="view payment-settings">
     <div class="view-header"><h2>Cài đặt chuyển khoản</h2></div>
-    @if (BankTransfer.Demo)
-    {
-        <p class="admin-notice"><strong>Chế độ demo</strong> @(BankTransfer.HasWebhook ? "Mã QR của tài khoản đã lưu có thể chuyển tiền thật." : "Đơn mới dùng mã QR thật của tài khoản đã lưu. Hãy kiểm tra sao kê và xác nhận tiền vào trong Đơn hàng.") Bản chính có thể lấy thông tin này làm bản nháp khi chưa có tài khoản.</p>
-    }
-    else if (ViewData["DemoDraft"] is true)
+    @if (!BankTransfer.Demo && ViewData["DemoDraft"] is true)
     {
         <p class="admin-notice"><strong>Bản nháp từ Demo · Chưa lưu</strong> Kiểm tra ngân hàng, số tài khoản và tên chủ tài khoản rồi nhấn Lưu tài khoản để dùng cho bản chính. Thay đổi sau này trên Demo sẽ không ghi đè tài khoản đã lưu.</p>
     }

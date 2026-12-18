@@ -88,30 +88,22 @@ builder.Services.AddRateLimiter(options =>
         response.ContentType = "text/plain; charset=utf-8";
         await response.WriteAsync("Bạn đã gửi quá nhiều yêu cầu. Vui lòng đợi vài phút rồi thử lại.", cancellationToken);
     };
-    foreach (var (name, limit) in new[] { ("registration", 5), ("checkout", 20) })
+    foreach (var (name, limit, minutes) in new[]
+    {
+        ("registration", 5, 1),
+        ("checkout", 20, 1),
+        ("shipping", 12, 1),
+        ("account-login", 10, 1),
+        ("password-reset-send", 5, 5),
+        ("password-reset-check", 5, 5)
+    })
+    {
         options.AddPolicy(name, context =>
             RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress, _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = limit, Window = TimeSpan.FromMinutes(1)
+                PermitLimit = limit, Window = TimeSpan.FromMinutes(minutes)
             }));
-    options.AddPolicy("account-login", context =>
-        RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress, _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 10,
-            Window = TimeSpan.FromMinutes(1)
-        }));
-    options.AddPolicy("password-reset-send", context =>
-        RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress, _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 5,
-            Window = TimeSpan.FromMinutes(5)
-        }));
-    options.AddPolicy("password-reset-check", context =>
-        RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress, _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 5,
-            Window = TimeSpan.FromMinutes(5)
-        }));
+    }
 });
 builder.Services.AddSingleton<ChatGuard>();
 builder.Services.AddSignalR(o => o.AddFilter<ChatGuard>());
@@ -138,6 +130,9 @@ builder.Services.AddSession(options =>
 
 builder.Services.AddSingleton(builder.Configuration.GetSection("BankTransfer").Get<BankTransfer>() ?? new BankTransfer());
 builder.Services.AddScoped<CartService>();
+builder.Services.AddHttpClient<DeliveryRoutes>(client => client.Timeout = TimeSpan.FromSeconds(8))
+    .RemoveAllLoggers() // Route URLs contain customer coordinates.
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddDbContext<CafeDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("CafeDatabase")));
 builder.Services.AddScoped<OrderRepository>();

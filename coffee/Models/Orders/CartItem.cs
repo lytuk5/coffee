@@ -1,4 +1,4 @@
-﻿namespace CafeDuaHau.Models;
+namespace CafeDuaHau.Models;
 
 public class CartItem
 {
@@ -6,12 +6,15 @@ public class CartItem
     public string Name { get; set; } = "";
     public int Price { get; set; }
     public string ImageUrl { get; set; } = "";
+    public string? Topping { get; set; }
+    public int? Sugar { get; set; }
+    public int? Ice { get; set; }
     public string Note { get; set; } = "";
     public string? Size { get; set; }
     public int Quantity { get; set; }
 
     /// <summary>Hai dòng cùng món + cùng size + cùng ghi chú sẽ được gộp làm một.</summary>
-    public string Key => $"{ItemId}::{Size}::{Note}";
+    public string Key => $"{ItemId}::{Size}::{Sugar}::{Ice}::{Topping?.Length ?? 0}:{Topping}::{Note}";
 
     public long LineTotal => (long)Price * Quantity;
 }

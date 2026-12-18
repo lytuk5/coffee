@@ -50,6 +50,8 @@
         <script src="~/js/customer-orders.js" asp-append-version="true" defer></script>
     }
     <script src="~/js/ui-events.js" asp-append-version="true"></script>
+    <link rel="stylesheet" href="~/css/online.css" asp-append-version="true" />
+    <script src="~/js/online.js" asp-append-version="true" defer></script>
 </head>
 <body class="@(menuIndex ? "coffee-redesign" : dishPage ? "dish-page" : "")">
 
@@ -172,6 +174,10 @@
         }
     }
 
+    @if (isAdmin)
+    {
+        <a class="order-alert" role="status" hidden data-latest="@Url.Action("Latest", "Store")" asp-controller="AdminOrders" asp-action="Index"></a>
+    }
     <script src="~/js/site.js" asp-append-version="true"></script>
     @if (isAdmin || User.IsInRole("Customer"))
     {

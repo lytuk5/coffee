@@ -28,6 +28,9 @@ public partial class OrderRepository(CafeDbContext database)
             : database.Orders.Where(order => false);
     }
 
+    public Dictionary<string, OrderStatus> Stages(OrderOwner owner, string[] ids) =>
+        ForOwner(owner).Where(o => ids.Contains(o.Id)).ToDictionary(o => o.Id, o => o.Status);
+
     public List<string> WaitingIds(OrderOwner owner, string[] ids) =>
         AwaitingTransfer(ForOwner(owner)).Where(o => ids.Contains(o.Id)).Select(o => o.Id).ToList();
 
@@ -127,7 +130,7 @@ public partial class OrderRepository(CafeDbContext database)
                 ? -order.LoyaltyOrdersUsed
                 : order.Status == OrderStatus.Delivered ? 1L : 0L);
 
-    public (string? UnavailableItem, bool DiscountChanged, bool MenuChanged) Add(Order order, int quotedDiscountPercent)
+    public (string? UnavailableItem, bool DiscountChanged, bool MenuChanged) Add(Order order, int quotedDiscountPercent, Guid revision)
     {
         using var transaction = database.Database.BeginTransaction();
         var owner = new OrderOwner(order.CustomerAccountId, order.CustomerKey);
@@ -141,6 +144,10 @@ public partial class OrderRepository(CafeDbContext database)
         if (Exists(order.Id, owner))
             return (null, false, false);
 
+        var settings = database.OnlineSettings.FromSqlRaw("SELECT * FROM OnlineSettings WITH (HOLDLOCK)")
+            .AsNoTracking().Single();
+        if (settings.Revision != revision || !settings.TakingOrders) return (null, true, false);
+
         var offer = order.TotalAmount > 0 ? GetLoyaltyOffer(order.CustomerAccountId) : default;
         if (offer.DiscountPercent != quotedDiscountPercent)
             return (null, true, false);
@@ -148,7 +155,7 @@ public partial class OrderRepository(CafeDbContext database)
         order.LoyaltyOrdersUsed = offer.OrdersToReset;
         order.LoyaltyDiscountPercent = offer.DiscountPercent;
         order.LoyaltyDiscountAmount = Order.CalculateLoyaltyDiscount(order.TotalAmount, offer.DiscountPercent);
-        order.TotalAmount -= order.LoyaltyDiscountAmount;
+        order.TotalAmount = checked(order.TotalAmount - order.LoyaltyDiscountAmount - order.VoucherDiscount + order.DeliveryFee);
 
         foreach (var group in order.Items.GroupBy(item => item.ItemId).OrderBy(group => group.Key))
         {
@@ -166,7 +173,7 @@ public partial class OrderRepository(CafeDbContext database)
             var current = database.MenuItems.AsNoTracking().Single(item => item.Id == group.Key);
             foreach (var line in group)
             {
-                if (current.GetUnitPrice(line.Size) != line.Price)
+                if (settings.Price(current.GetUnitPrice(line.Size), line.Topping) != line.Price)
                     return (null, false, true);
 
                 line.StockDeducted = current.StockQuantity.HasValue;

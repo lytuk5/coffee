@@ -3,6 +3,9 @@ param(
     [int] $Port = 5579,
     [switch] $Guest,
     [switch] $Operations,
+    [switch] $Online,
+    [switch] $Routing,
+    [switch] $RoutingOffline,
     [switch] $Webhook
 )
 
@@ -56,11 +59,55 @@ $size = Invoke-TestSql "SELECT TOP (1) Label FROM MenuSizes WHERE MenuItemId=N'$
 if ($size -notmatch '^[A-Z]+$') { throw 'Unexpected seed size' }
 $null = Invoke-TestSql "UPDATE MenuItems SET StockQuantity=5, IsSoldOut=0, DiscountPercent=10, Price=123456 WHERE Id=N'$item'; UPDATE MenuSizes SET Price=123456 WHERE MenuItemId=N'$item';"
 $detail = Get-Page "/Menu/Details/$item"
+if ($Routing -or $RoutingOffline) {
+    & "$PSScriptRoot/routing.ps1"
+    return
+}
+if ($Online) {
+    & "$PSScriptRoot/online-ordering.ps1"
+    return
+}
+$testPin = '106.698200,10.772500'
+$null = Invoke-TestSql "UPDATE OnlineSettings SET ShopAddress='Ben Thanh',ShopPin='$testPin',PricePerKm=5000,UseMaps=1"
+$quotes = @{}
+$routeWindow = [Diagnostics.Stopwatch]::StartNew()
+function Get-TestRoute($html) {
+    $key = Read-Field $html 'CheckoutToken'
+    if (!$quotes.ContainsKey($key)) {
+        $result = Submit '/Cart/Shipping' $html @{CheckoutToken=$key; DeliveryPin=$testPin; Address='Regression Address'}
+        $quotes[$key] = ($result.Content | ConvertFrom-Json).token
+    }
+    $quotes[$key]
+}
 foreach ($invalid in 0, -1, 100, 'bad') {
     $null = Submit '/Cart/Add' $detail.Content @{ itemId = $item; size = $size; quantity = $invalid; note = 'invalid quantity' }
 }
 if ((Get-Page '/Cart').Content -match 'invalid quantity') { throw 'Invalid quantity changed the cart' }
 
+# Exercise inline cart updates before creating the checkout quote.
+$null = Submit '/Cart/Add' $detail.Content @{ itemId = $item; size = $size; quantity = 1 }
+$html = (Get-Page '/Cart').Content
+$key = Read-Field $html 'key'
+function Assert-CartQuantity($action, $fields, $expected) {
+    $fields.key = $key
+    $fields.__RequestVerificationToken = Read-Field $html '__RequestVerificationToken'
+    $response = Invoke-WebRequest "$base/Cart/$action" -Method POST -WebSession $client -Body $fields -Headers @{ 'X-Cart-Update' = '1' }
+    if ($expected -eq 0) {
+        if ($response.Content -match 'name="key"') { throw 'Last cart line was not removed' }
+    } elseif ((Read-Field $response.Content 'quantity') -ne "$expected") {
+        throw "$action expected quantity $expected"
+    }
+}
+Assert-CartQuantity Update @{ delta = 9 } 2
+Assert-CartQuantity SetQuantity @{ quantity = 5 } 5
+Assert-CartQuantity Update @{ delta = 1 } 5
+Assert-CartQuantity SetQuantity @{ quantity = 6 } 5
+Assert-CartQuantity SetQuantity @{ quantity = 0 } 5
+$null = Invoke-TestSql "UPDATE MenuItems SET StockQuantity=1 WHERE Id=N'$item'"
+Assert-CartQuantity ReduceToStock @{} 1
+Assert-CartQuantity Update @{ delta = -1 } 0
+$null = Invoke-TestSql "UPDATE MenuItems SET StockQuantity=5 WHERE Id=N'$item'"
+'PASS inline cart updates, quantity limits, stock reduction and last line removal.'
 $checkout = Submit '/Cart/Add' $detail.Content @{ itemId = $item; size = $size; quantity = 1; note = 'regression item'; buyNow = 'true' }
 if ($checkout.Content -notmatch '<option value="transfer"' -or $checkout.Content -notmatch 'id="transfer-help"') {
     throw 'Checkout did not offer configured bank transfer with payment instructions'
@@ -68,6 +115,8 @@ if ($checkout.Content -notmatch '<option value="transfer"' -or $checkout.Content
 if ($checkout.Content -match 'name="PointsUserName"') { throw 'Non-admin checkout offered assisted points' }
 function Submit-Checkout($page) {
     Submit '/Cart/Checkout' $page.Content @{
+        DeliveryPin = $testPin
+        RouteToken = Get-TestRoute $page.Content
         CheckoutToken = Read-Field $page.Content 'CheckoutToken'
         QuotedLoyaltyPercent = Read-Field $page.Content 'QuotedLoyaltyPercent'
         RecipientName = 'Regression Receiver'

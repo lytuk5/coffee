@@ -1,18 +1,17 @@
 (() => {
-    document.querySelectorAll("[data-copy]").forEach(button => {
-        const label = button.querySelector("span");
-        const original = label.textContent;
-        let reset;
-        button.addEventListener("click", async () => {
+    document.addEventListener("click", async event => {
+            const button = event.target.closest("[data-copy]");
+            if (!button) return;
+            const label = button.querySelector("span");
+            const original = label.dataset.original ??= label.textContent;
             try {
                 await navigator.clipboard.writeText(button.dataset.copy);
                 label.textContent = "Đã chép";
             } catch {
                 window.prompt("Sao chép nội dung này", button.dataset.copy);
             }
-            clearTimeout(reset);
-            reset = setTimeout(() => label.textContent = original, 1600);
-        });
+            clearTimeout(button.copyTimer);
+            button.copyTimer = setTimeout(() => label.textContent = original, 1600);
     });
 
     const sheet = document.querySelector(".pay-sheet");

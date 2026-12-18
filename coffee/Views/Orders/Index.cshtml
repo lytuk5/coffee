@@ -8,6 +8,7 @@
 
 <section class="my-history">
     <h1>Đơn hàng của tôi</h1>
+    @if (User.IsInRole("Customer")) { <a asp-controller="Addresses" asp-action="Index">Sổ địa chỉ</a> }
     <p>Theo dõi trạng thái và lịch sử mua hàng</p>
 
     @if (Model.Count == 0)
@@ -20,12 +21,12 @@
     }
     else
     {
-        <div class="orders-list" data-status-url="@Url.Action("PaymentStatuses")">
+        <div class="orders-list" data-stages="@Url.Action("Stages")" data-status-url="@Url.Action("PaymentStatuses")">
             @foreach (var order in Model)
             {
                 var isPending = order.Status == OrderStatus.Pending;
 
-                <div class="history-card" id="order-@order.Id">
+                <div class="history-card" data-live="@(order.CanReorder ? "" : order.Id)" data-stage="@((int)order.Status)" id="order-@order.Id">
                     <partial name="_OrderHeading" model="order" />
                     <partial name="_OrderDetails" model="order" />
 

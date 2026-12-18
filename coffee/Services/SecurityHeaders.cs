@@ -18,10 +18,10 @@ public sealed class SecurityHeaders(RequestDelegate next)
             headers["X-Content-Type-Options"] = "nosniff";
             headers["X-Frame-Options"] = "DENY";
             headers["Referrer-Policy"] = "no-referrer";
-            headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+            headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)";
             headers["Content-Security-Policy"] =
                 $"default-src 'self'; script-src 'self' 'nonce-{nonce}'; object-src 'none'; base-uri 'self'; " +
-                "frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; " +
+                "frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; " +
                 "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; " +
                 $"connect-src 'self' {socketSource}";
             if (context.GetRouteValue("controller") is "Admin" or "AdminOrders" or "Orders" or "Account"

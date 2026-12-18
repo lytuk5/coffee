@@ -1,38 +1,5 @@
 namespace CafeDuaHau.Models;
 
-public enum OrderStatus
-{
-    Pending,    // Đã đặt
-    Cancelled,  // Đã hủy
-    Delivered,  // Đã giao hàng
-    Preparing,
-    Shipping
-}
-
-public static class OrderStatusDisplay
-{
-    public static string Label(this OrderStatus status) => status switch
-    {
-        OrderStatus.Pending => "Đã đặt",
-        OrderStatus.Cancelled => "Đã hủy",
-        OrderStatus.Delivered => "Đã giao hàng",
-        OrderStatus.Preparing => "Đang pha chế",
-        OrderStatus.Shipping => "Đang giao hàng",
-        _ => "Không xác định"
-    };
-}
-
-public class OrderItem
-{
-    public string ItemId { get; set; } = "";
-    public string Name { get; set; } = "";
-    public int Price { get; set; }
-    public int Quantity { get; set; }
-    public bool StockDeducted { get; set; }
-    public string Note { get; set; } = "";
-    public string? Size { get; set; }
-}
-
 public class Order
 {
     public string Id { get; set; } = "";
@@ -48,6 +15,12 @@ public class Order
     public string CustomerPhone { get; set; } = "";
     public string DeliveryAddress { get; set; } = "";
     public List<OrderItem> Items { get; set; } = new();
+    public string? DeliveryPin { get; set; }
+    public int? RouteMeters { get; set; }
+    public string? Zone { get; set; }
+    public int DeliveryFee { get; set; }
+    public string? Voucher { get; set; }
+    public int VoucherDiscount { get; set; }
     public int TotalAmount { get; set; }
     public int LoyaltyDiscountPercent { get; set; }
     public int LoyaltyDiscountAmount { get; set; }

@@ -42,10 +42,9 @@
     });
 
     // ---------- Xác nhận trước khi hủy đơn ----------
-    document.querySelectorAll("[data-confirm]").forEach((btn) => {
-        btn.addEventListener("click", (e) => {
-            if (!window.confirm(btn.dataset.confirm)) e.preventDefault();
-        });
+    document.addEventListener("click", event => {
+        const button = event.target.closest("[data-confirm]");
+        if (button && !window.confirm(button.dataset.confirm)) event.preventDefault();
     });
 
     document.addEventListener("click", (event) => {
@@ -395,6 +394,7 @@
         document.querySelectorAll("form[aria-busy]").forEach(form => form.removeAttribute("aria-busy"));
     });
 
+    const toppingFee = form => Number(form.elements.topping?.selectedOptions[0]?.dataset.fee || 0);
     const orderForm = document.querySelector(".dish-order");
     if (orderForm) {
         const quantity = orderForm.elements.quantity;
@@ -406,7 +406,7 @@
             const original = document.querySelector("[data-list-price]");
             if (original) original.textContent = formatCurrency(choice.dataset.list);
             orderForm.querySelector("[data-order-size-price]").textContent = quantity.validity.valid
-                ? "Tạm tính: " + formatCurrency(price * n) : "Nhập số lượng từ 1 đến 99";
+                ? "Tạm tính: " + formatCurrency((price + toppingFee(orderForm)) * n) : "Nhập số lượng từ 1 đến 99";
             orderForm.querySelector("[data-order-line]").textContent = quantity.validity.valid
                 ? n + " × " + orderForm.dataset.dishName + " (Size " + choice.value + ")" : "";
             for (const button of orderForm.querySelectorAll("[data-step]"))
@@ -436,7 +436,7 @@
     function updatePrice() {
         const checked = form.querySelector('input[name="size"]:checked');
         const price = checked ? Number(checked.dataset.price) : null;
-        byId("modal-price").textContent = quantityInput.validity.valid ? "Tạm tính " + formatCurrency(price * quantityInput.valueAsNumber) : "Nhập số lượng từ 1 đến 99";
+        byId("modal-price").textContent = quantityInput.validity.valid ? "Tạm tính " + formatCurrency((price + toppingFee(form)) * quantityInput.valueAsNumber) : "Nhập số lượng từ 1 đến 99";
     }
 
     function openModal(button) {
@@ -447,6 +447,7 @@
         field("itemId").value = button.dataset.id;
         field("buyNow").value = isBuyNow ? "true" : "false";
         field("note").value = "";
+        for (const select of form.querySelectorAll(".drink-options select")) select.selectedIndex = 0;
 
         byId("modal-title").textContent = isBuyNow ? "Mua ngay" : "Thêm vào giỏ hàng";
         byId("modal-confirm").textContent = isBuyNow ? "Tiếp tục" : "Thêm vào giỏ";
@@ -500,6 +501,7 @@
         btn.addEventListener("click", () => openModal(btn));
     });
 
+    form.elements.topping?.addEventListener("change", updatePrice);
     quantityInput.addEventListener("input", updatePrice);
     modal.querySelectorAll("[data-qty]").forEach((btn) => {
         btn.addEventListener("click", () => {

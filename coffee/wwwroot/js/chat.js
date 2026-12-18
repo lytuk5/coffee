@@ -287,6 +287,7 @@
         });
     }
 
+    connection.on("NewOrder", id => window.dispatchEvent(new CustomEvent("order-arrived", { detail: id })));
     connection.on("MessageReceived", (message, senderName) => {
         const inCurrentChat = !isAdmin || selected === message.customerAccountId;
         const isIncoming = message.fromAdmin !== isAdmin;

@@ -2,14 +2,6 @@ using ClosedXML.Excel;
 
 namespace CafeDuaHau.Models;
 
-public record SalesDay(DateTime Date, long Cash, long Transfer, int Count);
-public record SalesProduct(string Id, string Name, long Units, long Amount);
-public record Sale(string Id, DateTime At, string Method, long Amount, List<OrderItem> Lines)
-{
-    public long Units => Lines.Sum(l => (long)l.Quantity);
-    public string Items => string.Join(", ", Lines.Select(l => $"{l.Quantity} × {l.Name}"));
-}
-
 public class RevenueReport(DateTime start, DateTime end, List<Sale> sales, List<Sale> prior)
 {
     public DateTime Start => start;
@@ -50,7 +42,7 @@ public class RevenueReport(DateTime start, DateTime end, List<Sale> sales, List<
             foreach (var line in sale.Lines)
             {
                 sum += (long)line.Quantity * line.Price;
-                var target = gross == 0 ? 0 : (long)Math.Round((decimal)sum * sale.Amount / gross);
+                var target = gross == 0 ? 0 : (long)Math.Round((decimal)sum * (sale.Amount - sale.DeliveryFee) / gross);
                 yield return new(line.ItemId, line.Name, line.Quantity, target - allocated);
                 allocated = target;
             }
@@ -75,9 +67,9 @@ public class RevenueReport(DateTime start, DateTime end, List<Sale> sales, List<
         Row(products,1,"Tên món","Số phần","Doanh thu sau giảm (đ)");
         r=2;
         foreach (var p in Products) Row(products,r++,p.Name,p.Units,p.Amount);
-        Row(orders,1,"Mã đơn","Thời gian giao","Sản phẩm","Thanh toán","Tổng tiền (đ)");
+        Row(orders,1,"Mã đơn","Thời gian giao","Sản phẩm","Thanh toán","Tổng tiền (đ)","Trong đó phí giao (đ)");
         r=2;
-        foreach (var s in Sales) Row(orders,r++,s.Id,s.At,s.Items,s.Method,s.Amount);
+        foreach (var s in Sales) Row(orders,r++,s.Id,s.At,s.Items,s.Method,s.Amount,s.DeliveryFee);
         foreach (var sheet in book.Worksheets)
         {
             var header=sheet.FirstRowUsed()!.RowUsed()!;

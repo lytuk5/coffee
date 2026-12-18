@@ -4,27 +4,23 @@ using CafeDuaHau.Models;
 namespace CafeDuaHau.Services;
 
 /// <summary>Giỏ hàng lưu trong Session của người dùng.</summary>
-public class CartService
+public class CartService(IHttpContextAccessor http)
 {
     private const string SessionKey = "cart";
     private const string VersionKey = "cart-version";
-    private readonly IHttpContextAccessor _http;
-
-    public CartService(IHttpContextAccessor http) => _http = http;
-
-    private ISession Session => _http.HttpContext!.Session;
+    private ISession Session => http.HttpContext!.Session;
 
     public List<CartItem> GetItems()
     {
         var json = Session.GetString(SessionKey);
-        if (string.IsNullOrEmpty(json)) return new List<CartItem>();
+        if (string.IsNullOrEmpty(json)) return [];
         try
         {
-            return JsonSerializer.Deserialize<List<CartItem>>(json) ?? new List<CartItem>();
+            return JsonSerializer.Deserialize<List<CartItem>>(json) ?? [];
         }
         catch (JsonException)
         {
-            return new List<CartItem>();
+            return [];
         }
     }
 
@@ -49,7 +45,12 @@ public class CartService
     }
 
     public int Count => GetItems().Sum(i => i.Quantity);
-    public long Total => GetItems().Sum(i => i.LineTotal);
+
+    public (int Count, long Total) GetSummary()
+    {
+        var items = GetItems();
+        return (items.Sum(i => i.Quantity), items.Sum(i => i.LineTotal));
+    }
 
     public bool TryAdd(CartItem newItem, int? stockQuantity)
     {
@@ -70,17 +71,6 @@ public class CartService
         else items.Add(newItem);
         Save(items);
         return true;
-    }
-
-    public void ChangeQuantity(string key, int delta)
-    {
-        var items = GetItems();
-        var target = items.FirstOrDefault(i => i.Key == key);
-        if (target == null) return;
-
-        target.Quantity = Math.Min(99, target.Quantity + delta);
-        if (target.Quantity <= 0) items.Remove(target);
-        Save(items);
     }
 
     public void Remove(string key)
