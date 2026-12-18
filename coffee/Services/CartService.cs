@@ -1,12 +1,17 @@
 using System.Security.Claims;
 using System.Text.Json;
 using CafeDuaHau.Models;
+using CafeDuaHau.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace CafeDuaHau.Services;
 
-/// <summary>Giỏ hàng lưu trong Session của người dùng.</summary>
-public class CartService(IHttpContextAccessor http)
+/// <summary>Giỏ thành viên theo tài khoản, giỏ khách và quản trị viên theo phiên.</summary>
+public class CartService(IHttpContextAccessor http, CafeDbContext database)
 {
+    private Guid? CustomerId => http.HttpContext!.User.IsInRole("Customer")
+        ? CustomerIdentity.GetId(http.HttpContext.User) : null;
+
     private string SessionKey
     {
         get
@@ -24,7 +29,9 @@ public class CartService(IHttpContextAccessor http)
 
     public List<CartItem> GetItems()
     {
-        var json = Session.GetString(SessionKey);
+        var json = CustomerId is Guid id
+            ? database.CustomerCarts.Find(id)?.ItemsJson
+            : Session.GetString(SessionKey);
         if (string.IsNullOrEmpty(json)) return [];
         try
         {
@@ -39,6 +46,24 @@ public class CartService(IHttpContextAccessor http)
     public void Save(List<CartItem> items)
     {
         var json = JsonSerializer.Serialize(items);
+        if (CustomerId is Guid id)
+        {
+            var row = database.CustomerCarts.Find(id);
+            if (row == null)
+            {
+                if (items.Count == 0) return;
+                database.CustomerCarts.Add(new CustomerCart { CustomerId = id, ItemsJson = json });
+            }
+            else
+            {
+                if (row.ItemsJson == json) return;
+                row.ItemsJson = json;
+                row.Revision = Guid.NewGuid();
+            }
+            database.SaveChanges();
+            return;
+        }
+
         if (Session.GetString(SessionKey) == json)
             return;
 
@@ -48,6 +73,7 @@ public class CartService(IHttpContextAccessor http)
 
     public Guid GetVersion()
     {
+        if (CustomerId is Guid id) return database.CustomerCarts.Find(id)?.Revision ?? Guid.Empty;
         if (Guid.TryParseExact(Session.GetString(VersionKey), "N", out var version))
             return version;
 
@@ -61,7 +87,11 @@ public class CartService(IHttpContextAccessor http)
     public (int Count, long Total) GetSummary()
     {
         var items = GetItems();
-        return (items.Sum(i => i.Quantity), items.Sum(i => i.LineTotal));
+        if (items.Count == 0) return (0, 0);
+        var ids = items.Select(i => i.ItemId).Distinct().ToList();
+        var menu = database.MenuItems.AsNoTracking().Where(m => ids.Contains(m.Id)).ToDictionary(m => m.Id);
+        long total = items.Sum(i => (long)(menu.GetValueOrDefault(i.ItemId)?.GetUnitPrice(i.Size) ?? i.Price) * i.Quantity);
+        return (items.Sum(i => i.Quantity), total);
     }
 
     public bool TryAdd(CartItem newItem, int? stockQuantity)
@@ -92,7 +122,7 @@ public class CartService(IHttpContextAccessor http)
         Save(items);
     }
 
-    public void Clear()
+    public void ClearSessionCart()
     {
         Session.Remove(SessionKey);
         Session.Remove(VersionKey);

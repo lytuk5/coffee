@@ -220,3 +220,11 @@ dotnet run --project ./coffee/do_an_1.csproj --no-launch-profile --urls http://1
 Mở terminal khác và chạy `./tests/checkout-regression.ps1 -Database CafeDuaHauTest_Checkout`. Thêm `-Guest` để kiểm thử đặt hàng không đăng nhập và kiểm tra trình duyệt khác không thể xem hoặc hủy đơn. Kịch bản tạo tài khoản, đặt đơn và sửa dữ liệu món mẫu trong cơ sở dữ liệu thử.
 
 Để mô phỏng tự xác nhận chuyển khoản, dùng bộ dữ liệu giả ở trên. Trước khi chạy ứng dụng, đặt thêm `BankTransfer__WebhookApiKey` bằng một khóa ngẫu nhiên dành riêng cho phiên thử. Trong terminal kiểm thử, đặt `BankTransfer__WebhookApiKey`, `BankTransfer__BankCode` và `BankTransfer__AccountNumber` cùng giá trị như ở terminal chạy ứng dụng. Chạy lệnh kiểm thử với tham số `-Webhook` (có thể kết hợp -Guest). Kịch bản gửi giao dịch JSON thử vào localhost và kiểm tra kết quả trong LocalDB.
+
+### Giỏ hàng, đồng bộ và tra cứu đơn
+
+Khi khởi động, EF Core tự tạo bảng `CustomerCarts` qua migration cùng tên. Giỏ thành viên được lưu theo tài khoản trên SQL Server và dùng lại được khi đăng nhập trên thiết bị khác. Giỏ khách và giỏ quản trị viên vẫn tách riêng theo phiên. Khi kết nối trở lại, website đọc lại giỏ từ máy chủ. Thao tác chưa gửi được khi mất mạng cần thực hiện lại sau khi kiểm tra giỏ và đơn đã đặt.
+
+Khách chưa đăng nhập vào **Đơn của tôi → Tra cứu đơn hàng**, nhập mã 6 ký tự hoặc mã đầy đủ đã sao chép cùng số điện thoại của đơn. Khi trùng mã ngắn, hãy dùng mã đầy đủ. Kết quả chỉ gồm mã ngắn, trạng thái, thời gian và tổng tiền. Giới hạn 6 lượt mỗi phút trên mỗi IP.
+
+Đơn thành viên đã giao được cộng 1 điểm nếu không dùng điểm giảm giá. Khi đơn dùng điểm bị hủy, ưu đãi được hoàn lại.

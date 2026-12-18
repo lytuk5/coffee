@@ -14,6 +14,32 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
     public IActionResult Stages([FromQuery] string[] ids) =>
         Json(orders.Stages(OrderOwner.From(HttpContext), ids.Take(OrderRepository.HistoryPageSize).ToArray()));
 
+    [HttpPost]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("order-lookup")]
+    public async Task<IActionResult> Lookup(string? code, string? phone)
+    {
+        if (User.Identity?.IsAuthenticated == true) return RedirectToAction(nameof(Index));
+        code = code?.Trim().TrimStart('#').ToLowerInvariant() ?? "";
+        phone = phone?.Trim() ?? "";
+        ViewData["LookupFailed"] = true;
+        if (code.Length is 6 or 32 && code.All(Uri.IsHexDigit) &&
+            phone.Length == 10 && phone.StartsWith('0') && phone.All(char.IsAsciiDigit))
+        {
+            var query = database.Orders.AsNoTracking()
+                .Where(o => o.CustomerAccountId == null && o.AssistedCustomerId == null && o.CustomerPhone == phone);
+            query = code.Length == 6 ? query.Where(o => o.Id.EndsWith(code)) : query.Where(o => o.Id == code);
+            var matches = await query.Select(o => new { o.Status, o.CreatedAtUtc, o.CreatedAt, o.TotalAmount })
+                .Take(2).ToListAsync();
+            if (matches.Count == 1)
+            {
+                var order = matches[0];
+                ViewData["LookupFailed"] = false;
+                ViewData["LookupResult"] = $"Đơn #{code[^6..].ToUpperInvariant()} · {order.Status.Label()} · {(order.CreatedAtUtc?.AddHours(7) ?? order.CreatedAt):HH:mm dd/MM/yyyy} · {Helpers.Money.Format(order.TotalAmount)}";
+            }
+        }
+        return Index();
+    }
+
     public IActionResult Index(int page = 1)
     {
         var owner = OrderOwner.From(HttpContext);
@@ -34,7 +60,7 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
         ViewData["OwnReviews"] = deliveredIds.Count == 0 ? new Dictionary<string, MenuReview>() : database.MenuReviews.AsNoTracking()
             .Where(review => review.CustomerAccountId == owner.AccountId && deliveredIds.Contains(review.MenuItemId))
             .ToDictionary(review => review.MenuItemId);
-        return View(history);
+        return View("Index", history);
     }
 
     [HttpGet]
@@ -76,6 +102,11 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
     [HttpPost]
     public IActionResult Reorder(string id)
     {
+        if (!database.OnlineSettings.Find(1)!.TakingOrders)
+        {
+            TempData["Error"] = "Quán đang tạm ngừng nhận đơn.";
+            return RedirectToAction(nameof(Index));
+        }
         var order = orders.Find(id, OrderOwner.From(HttpContext));
         if (order == null)
             return NotFound();
@@ -112,8 +143,8 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
                 Price = price,
                 Size = line.Size,
                 Note = line.Note,
-                Sugar = line.Sugar,
-                Ice = line.Ice,
+                Sugar = item.HasDrinkOptions ? line.Sugar : null,
+                Ice = item.HasDrinkOptions ? line.Ice : null,
                 ImageUrl = item.ImageUrl
             };
             var existing = cartItems.Find(entry => entry.Key == newLine.Key);

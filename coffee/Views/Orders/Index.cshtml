@@ -11,11 +11,26 @@
     @if (User.IsInRole("Customer")) { <a asp-controller="Addresses" asp-action="Index">Sổ địa chỉ</a> }
     <p>Theo dõi trạng thái và lịch sử mua hàng</p>
 
-    @if (Model.Count == 0)
+    @if (User.Identity?.IsAuthenticated != true)
+    {
+        <form method="post" asp-action="Lookup" class="shop-panel order-lookup">
+            <h2>Tra cứu đơn hàng</h2>
+            <p>Với đơn đặt khi chưa đăng nhập, dùng mã 6 ký tự hoặc mã đầy đủ đã sao chép.</p>
+            <div>
+                <label>Mã đơn hàng<input name="code" required maxlength="33" placeholder="Ví dụ: A12B34" /></label>
+                <label>Số điện thoại đặt hàng<input type="tel" name="phone" required pattern="0[0-9]{9}" maxlength="10" placeholder="10 chữ số" /></label>
+                <button class="btn-primary" type="submit">Tra cứu</button>
+            </div>
+            @if (ViewData["LookupResult"] is string result) { <strong role="status">@result</strong> }
+            else if (ViewData["LookupFailed"] is true) { <p role="alert">Không tìm thấy đơn phù hợp. Hãy kiểm tra số điện thoại và thử dùng mã đơn đầy đủ.</p> }
+        </form>
+    }
+
+    @if (Model.Count == 0 && ViewData["LookupResult"] == null)
     {
         <div class="empty-state">
             <div class="empty-state-icon">📦</div>
-            <p>Bạn chưa có đơn hàng nào.</p>
+            <p>@(User.Identity?.IsAuthenticated == true ? "Bạn chưa có đơn hàng nào." : "Chưa có đơn hàng lưu trên trình duyệt này.")</p>
             <a class="btn-primary" style="margin-top:16px;" asp-controller="Menu" asp-action="Index">Đặt món ngay</a>
         </div>
     }
@@ -29,6 +44,14 @@
                 <div class="history-card" data-live="@(order.CanReorder ? "" : order.Id)" data-stage="@((int)order.Status)" id="order-@order.Id">
                     <partial name="_OrderHeading" model="order" />
                     <partial name="_OrderDetails" model="order" />
+                    @if (order.Status == OrderStatus.Delivered && User.IsInRole("Customer"))
+                    {
+                        <p class="order-points" role="status">
+                            @(order.LoyaltyOrdersUsed > 0
+                                ? $"Đã dùng {order.LoyaltyOrdersUsed} điểm để giảm giá. Đơn này không cộng thêm điểm."
+                                : "Đã cộng 1 điểm thân thiết khi giao hàng thành công.")
+                        </p>
+                    }
 
                     <div class="history-actions">
                     <strong>Tổng tiền: @Money.Format(order.TotalAmount)</strong>

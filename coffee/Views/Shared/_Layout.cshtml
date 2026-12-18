@@ -178,6 +178,7 @@
     {
         <a class="order-alert" role="status" hidden data-latest="@Url.Action("Latest", "Store")" asp-controller="AdminOrders" asp-action="Index"></a>
     }
+    <div id="network-notice" role="status" hidden data-summary="@Url.Action("Summary", "Cart")"></div>
     <script src="~/js/site.js" asp-append-version="true"></script>
     @if (isAdmin || User.IsInRole("Customer"))
     {

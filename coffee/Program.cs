@@ -91,6 +91,7 @@ builder.Services.AddRateLimiter(options =>
     foreach (var (name, limit, minutes) in new[]
     {
         ("registration", 5, 1),
+        ("order-lookup", 6, 1),
         ("checkout", 20, 1),
         ("shipping", 12, 1),
         ("account-login", 10, 1),
@@ -118,7 +119,7 @@ builder.Services.AddControllersWithViews(options =>
 
 builder.Services.AddHttpContextAccessor();
 
-// Giỏ hàng lưu trong Session (bộ nhớ của máy chủ)
+// Session giữ giỏ khách vãng lai và quản trị viên.
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddSession(options =>
 {
@@ -197,24 +198,26 @@ app.Use(async (context, next) =>
 
 app.UseRouting();
 app.UseRateLimiter();
+app.UseAuthentication();
 // Session commits on the way out, so keep it inside the lock for cart requests.
 var cartLocks = Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 app.Use(async (context, next) =>
 {
-    if (context.GetRouteValue("controller") is not ("Cart" or "Orders" or "Account") ||
-        !context.Request.Cookies.TryGetValue(sessionCookieName, out var sessionCookie))
+    var cartOwner = context.User.IsInRole("Customer")
+        ? context.User.FindFirstValue(ClaimTypes.NameIdentifier)
+        : context.Request.Cookies[sessionCookieName];
+    if (cartOwner == null || context.GetRouteValue("controller") is not ("Cart" or "Orders" or "Account"))
     {
         await next(context);
         return;
     }
 
-    var gate = cartLocks[(uint)StringComparer.Ordinal.GetHashCode(sessionCookie) % (uint)cartLocks.Length];
+    var gate = cartLocks[(uint)StringComparer.Ordinal.GetHashCode(cartOwner) % (uint)cartLocks.Length];
     await gate.WaitAsync(context.RequestAborted);
     try { await next(context); }
     finally { gate.Release(); }
 });
 app.UseSession();
-app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapHub<CafeChatHub>("/cafe-chat", options => options.CloseOnAuthenticationExpiration = true);

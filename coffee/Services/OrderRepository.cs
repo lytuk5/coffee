@@ -134,7 +134,7 @@ public partial class OrderRepository(CafeDbContext database)
                 ? -order.LoyaltyOrdersUsed
                 : order.Status == OrderStatus.Delivered ? 1L : 0L);
 
-    public (string? UnavailableItem, bool DiscountChanged, bool MenuChanged) Add(Order order, int quotedDiscountPercent, Guid revision)
+    public (string? UnavailableItem, bool DiscountChanged, bool MenuChanged) Add(Order order, int quotedDiscountPercent, Guid revision, Guid cartRevision)
     {
         using var transaction = database.Database.BeginTransaction();
         var owner = new OrderOwner(order.CustomerAccountId, order.CustomerKey);
@@ -183,6 +183,11 @@ public partial class OrderRepository(CafeDbContext database)
                 line.StockDeducted = current.StockQuantity.HasValue;
             }
         }
+
+        // Roll back inventory and the cart together if another device changed the order.
+        if (order.CustomerAccountId is Guid id &&
+            database.CustomerCarts.Where(c => c.CustomerId == id && c.Revision == cartRevision).ExecuteDelete() != 1)
+            return (null, false, true);
 
         database.Orders.Add(order);
         database.SaveChanges();

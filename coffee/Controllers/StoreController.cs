@@ -74,7 +74,14 @@ public class AddressesController(CafeDbContext db) : Controller
     [HttpPost]
     public IActionResult Delete(Guid id)
     {
-        Mine.Where(a => a.Id == id).ExecuteDelete();
+        using var tx = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable);
+        if (Mine.Where(a => a.Id == id).ExecuteDelete() > 0 && !Mine.Any(a => a.IsDefault))
+        {
+            var next = Mine.OrderBy(a => a.Id).FirstOrDefault();
+            if (next != null) next.IsDefault = true;
+            db.SaveChanges();
+        }
+        tx.Commit();
         return RedirectToAction(nameof(Index));
     }
 }

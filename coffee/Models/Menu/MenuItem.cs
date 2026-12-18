@@ -6,6 +6,7 @@ public class MenuItem
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";
     public string CategoryId { get; set; } = "";
+    public bool HasDrinkOptions => CategoryId != "banh";
 
     /// <summary>Giá (VNĐ) khi món không có size.</summary>
     public int Price { get; set; }

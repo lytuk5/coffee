@@ -165,6 +165,24 @@ namespace do_an_1.Migrations
                     b.ToTable("CustomerAccounts");
                 });
 
+            modelBuilder.Entity("CafeDuaHau.Models.CustomerCart", b =>
+                {
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ItemsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CustomerId");
+
+                    b.ToTable("CustomerCarts");
+                });
+
             modelBuilder.Entity("CafeDuaHau.Models.LoyaltySettings", b =>
                 {
                     b.Property<int>("Id")
@@ -690,6 +708,15 @@ namespace do_an_1.Migrations
                     b.HasOne("CafeDuaHau.Models.CustomerAccount", null)
                         .WithMany()
                         .HasForeignKey("CustomerAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CafeDuaHau.Models.CustomerCart", b =>
+                {
+                    b.HasOne("CafeDuaHau.Models.CustomerAccount", null)
+                        .WithOne()
+                        .HasForeignKey("CafeDuaHau.Models.CustomerCart", "CustomerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

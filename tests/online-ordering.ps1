@@ -28,6 +28,11 @@ if ($invalidConfig.Content -notmatch 'validation-summary-errors' -or
 $client = $customer
 $book = Submit '/Addresses/Save' (Get-Page '/Addresses').Content @{ address='Test street'; deliveryPin='106.698200,10.772500'; primary='true' }
 if ($book.Content -notmatch 'Test street') { throw 'Saved address missing' }
+$null = Submit '/Cart/Add' $detail.Content @{itemId=$item;size=$size;quantity=1}
+if ((Get-Page '/Cart').Content -match 'class="cart-item-name"') { throw 'Paused shop accepted a new item' }
+$client = $admin
+Set-Shop 'false'
+$client = $customer
 $page = Submit '/Cart/Add' $detail.Content @{ itemId=$item; size=$size; quantity=1; sugar='25'; ice='0'; topping='Pearl'; buyNow='true' }
 if ($page.Content -notmatch 'Test street' -or $page.Content -match 'Pearl') { throw 'Missing default address or retired topping still visible' }
 $fields = @{
@@ -39,6 +44,9 @@ function Reject-Checkout {
     $null = Submit '/Cart/Checkout' $page.Content $fields
     if ((Invoke-TestSql 'SELECT COUNT(*) FROM Orders') -ne '0') { throw 'Unexpected order accepted' }
 }
+$client = $admin
+Set-Shop 'true'
+$client = $customer
 Reject-Checkout
 $client = $admin
 Set-Shop 'false'
@@ -59,6 +67,7 @@ if ((Read-Field $preview.Content 'QuotedFee') -ne '0' -or (Read-Field $preview.C
 $fields.Remove('preview')
 $fields.QuotedFee='0'
 $result = Submit '/Cart/Checkout' $page.Content $fields
+if ((Invoke-TestSql 'SELECT COUNT(*) FROM CustomerCarts') -ne '0') { throw 'Checkout did not clear member cart' }
 $id = Invoke-TestSql "SELECT Id FROM Orders WHERE TotalAmount=99999 AND VoucherDiscount=11111 AND DeliveryFee=0"
 if ($id -notmatch '^[a-f0-9]{32}$' -or $result.Content -match 'Pearl') { throw 'Incorrect online order' }
 if ((Get-Page "/Orders/Stages?ids=$id").Content -notmatch $id) { throw 'Owner stage missing' }

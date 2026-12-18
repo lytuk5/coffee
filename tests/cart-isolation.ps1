@@ -29,13 +29,23 @@ foreach ($n in 1,2) {
     Sign-OutTest
     Assert-Cart 'CART-GUEST'
 }
+$guestSession = $client
+$client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+$null = Submit '/Account/Login' (Get-Page '/Account/Login').Content @{UserName='shopper1';Password=$pwd}
+Assert-Cart 'CART-USER'
+$client = $guestSession
+Assert-Cart 'CART-GUEST'
 $null = Invoke-TestSql "INSERT INTO AdminAccounts(UserName,PasswordHash) SELECT 'admin',PasswordHash FROM CustomerAccounts WHERE UserName='shopper1'"
 foreach ($login in 'admin','shopper2') {
     $signed = Submit '/Account/Login' (Get-Page '/Account/Login').Content @{UserName=$login;Password=$pwd}
     if ($signed.Content -notmatch '/Account/Logout') { throw 'Login failed' }
-    Assert-Cart ''
-    Add-Line 'CART-PRIVATE'
-    Assert-Cart 'CART-PRIVATE'
+    if ($login -eq 'admin') {
+        Assert-Cart ''
+        Add-Line 'CART-PRIVATE'
+        Assert-Cart 'CART-PRIVATE'
+    } else {
+        Assert-Cart 'CART-USER'
+    }
     Sign-OutTest
     Assert-Cart 'CART-GUEST'
 }
@@ -55,3 +65,17 @@ $null=Submit '/Cart/Checkout' $html $fields
 if ((Invoke-TestSql "SELECT COUNT(*) FROM Orders WHERE CustomerAccountId IS NULL AND DeliveryFee=0 AND TotalAmount=111110 AND RouteMeters=$($quote.meters)") -ne '1') { throw 'Missing guest order' }
 Assert-Cart ''
 "PASS guest, two customers, admin isolation and 331 QL1A guest COD ($($quote.meters) m)"
+
+# Start without the original browser cookies.
+$client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+$id = Invoke-TestSql "SELECT TOP 1 Id FROM Orders WHERE CustomerPhone='0912345678' AND CustomerAccountId IS NULL"
+$short = $id.Substring($id.Length - 6).ToUpperInvariant()
+foreach ($code in "#$short", $id) {
+    $lookup = Submit '/Orders/Lookup' (Get-Page '/Orders').Content @{code=$code;phone='0912345678'}
+    if (!$lookup.Content.Contains("#$short") -or $lookup.Content.Contains('Test Guest') -or $lookup.Content.Contains('331 ')) {
+        throw 'Guest lookup missing or leaking private details'
+    }
+}
+$wrong = Submit '/Orders/Lookup' (Get-Page '/Orders').Content @{code=$id;phone='0912345679'}
+if ($wrong.Content.Contains("#$short")) { throw 'Wrong phone accepted' }
+"PASS short and full guest codes, privacy and wrong phone rejection"

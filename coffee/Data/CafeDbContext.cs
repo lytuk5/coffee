@@ -6,6 +6,7 @@ namespace CafeDuaHau.Data;
 public class CafeDbContext(DbContextOptions<CafeDbContext> options) : DbContext(options)
 {
     public DbSet<OnlineSettings> OnlineSettings => Set<OnlineSettings>();
+    public DbSet<CustomerCart> CustomerCarts => Set<CustomerCart>();
     public DbSet<SavedAddress> SavedAddresses => Set<SavedAddress>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<PaymentSettings> PaymentSettings => Set<PaymentSettings>();
@@ -26,6 +27,7 @@ public class CafeDbContext(DbContextOptions<CafeDbContext> options) : DbContext(
     {
         modelBuilder.Entity<OnlineSettings>().Property(s => s.Id).ValueGeneratedNever();
         modelBuilder.Entity<OnlineSettings>().HasData(new OnlineSettings());
+        modelBuilder.Entity<CustomerCart>().HasOne<CustomerAccount>().WithOne().HasForeignKey<CustomerCart>(c => c.CustomerId);
         modelBuilder.Entity<SavedAddress>().HasOne<CustomerAccount>().WithMany().HasForeignKey(a => a.CustomerId);
         modelBuilder.Entity<SavedAddress>().HasIndex(a => a.CustomerId).IsUnique().HasFilter("[IsDefault] = 1");
         modelBuilder.Entity<PaymentSettings>(settings =>

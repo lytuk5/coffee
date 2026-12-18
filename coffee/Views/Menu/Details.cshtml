@@ -1,4 +1,5 @@
 @model MenuDetailsViewModel
+@inject CafeDuaHau.Data.CafeDbContext Db
 @{
     var item = Model.Item;
     ViewData["Title"] = item.Name;
@@ -44,7 +45,11 @@
                 <strong data-unit-price>@Money.Format(item.SalePrice(sizes[0].Price))</strong>
                 @if (item.DiscountPercent > 0) { <s data-list-price>@Money.Format(sizes[0].Price)</s> }
             </div>
-            @if (item.IsAvailable)
+            @if (!Db.OnlineSettings.Find(1)!.TakingOrders)
+            {
+                <p class="shop-hours">Quán đang tạm ngừng nhận đơn.</p>
+            }
+            else if (item.IsAvailable)
             {
                 <form class="menu-detail-form dish-order" method="post" asp-controller="Cart" asp-action="Add" data-dish-name="@item.Name">
                     <input type="hidden" name="itemId" value="@item.Id" />
@@ -71,7 +76,7 @@
                         </div>
                     </div>
                     <div>
-                        <partial name="_DrinkOptions" />
+                        @if (item.HasDrinkOptions) { <partial name="_DrinkOptions" /> }
                         <label for="note">Ghi chú món</label>
                         <textarea id="note" name="note" rows="2" maxlength="200" placeholder="Thêm ghi chú (ví dụ: ít ngọt, nhiều bọt…)"></textarea>
                     </div>

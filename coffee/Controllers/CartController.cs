@@ -11,6 +11,13 @@ namespace CafeDuaHau.Controllers;
 public class CartController(CartService cart, OrderRepository orders, CafeDbContext database,
     DeliveryRoutes routes, AddressLookup lookup, IHubContext<CafeChatHub> hub, ILogger<CartController> logger, BankTransfer transferSettings, IHostEnvironment environment) : Controller
 {
+    [HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult Summary()
+    {
+        var (count, total) = cart.GetSummary();
+        return Json(new { count, total, revision = count > 0 ? cart.GetVersion() : Guid.Empty });
+    }
+
     // GET /Cart
     public IActionResult Index()
     {
@@ -25,6 +32,11 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
     public IActionResult Add(string itemId, string? size, int quantity, string? note, bool buyNow, string? returnUrl,
         int? sugar, int? ice)
     {
+        if (!database.OnlineSettings.Find(1)!.TakingOrders)
+        {
+            TempData["Error"] = "Quán đang tạm ngừng nhận đơn.";
+            return RedirectBack(returnUrl);
+        }
         var item = database.MenuItems.AsNoTracking().SingleOrDefault(item => item.Id == itemId);
         if (item == null || !item.IsAvailable)
         {
@@ -53,6 +65,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             return RedirectBack(returnUrl);
         }
 
+        if (!item.HasDrinkOptions) sugar = ice = null;
         var unitPrice = item.SalePrice(price);
         if (sugar is not (null or 0 or 25 or 50 or 75 or 100) || ice is not (null or 0 or 25 or 50 or 75 or 100))
         {
@@ -175,6 +188,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
     [HttpGet]
     public IActionResult Checkout()
     {
+        if (!database.OnlineSettings.Find(1)!.TakingOrders) return RedirectToAction(nameof(Index));
         var items = cart.GetItems();
         if (items.Count == 0) return RedirectToAction(nameof(Index));
 
@@ -342,7 +356,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             UpdatedAt = utcNow.AddHours(7)
         };
 
-        var (unavailableItem, discountChanged, menuChanged) = orders.Add(order, model.QuotedLoyaltyPercent, settings.Revision);
+        var (unavailableItem, discountChanged, menuChanged) = orders.Add(order, model.QuotedLoyaltyPercent, settings.Revision, model.CheckoutToken);
         if (discountChanged)
         {
             ModelState.AddModelError("", "Ưu đãi đã thay đổi. Vui lòng kiểm tra tổng tiền và xác nhận lại.");
@@ -361,7 +375,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             TempData["Error"] = $"Món {unavailableItem} đã hết hàng hoặc không đủ số lượng. Vui lòng kiểm tra lại giỏ hàng.";
             return RedirectToAction(nameof(Index));
         }
-        cart.Clear();
+        if (owner.AccountId == null) cart.ClearSessionCart();
         try
         {
             var version = await database.AdminAccounts.Select(a => (long?)a.LoginVersion).SingleOrDefaultAsync();
@@ -430,7 +444,19 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
 
     private void PrepareCart(List<CartItem> items)
     {
-        ViewData["CartStock"] = GetCartStock(items);
+        ViewData["Paused"] = !database.OnlineSettings.Find(1)!.TakingOrders;
+        var ids = items.Select(i => i.ItemId).Distinct().ToList();
+        var menu = database.MenuItems.AsNoTracking().Where(m => ids.Contains(m.Id)).ToDictionary(m => m.Id);
+        foreach (var line in items)
+        {
+            if (!menu.TryGetValue(line.ItemId, out var item) || item.GetUnitPrice(line.Size) is not int price) continue;
+            if (line.Price != price) ViewData["PriceChanged"] = true;
+            line.Price = price;
+            line.Name = item.Name;
+        }
+        if (items.Count > 0) cart.Save(items);
+        ViewData["CartStock"] = ids.ToDictionary(id => id,
+            id => menu.TryGetValue(id, out var m) && m.IsAvailable ? m.StockQuantity : 0);
         if (items.Count > 0 && OrderOwner.From(HttpContext).AccountId is Guid customer)
             ViewData["CartPercent"] = orders.GetLoyaltyOffer(customer).DiscountPercent;
     }

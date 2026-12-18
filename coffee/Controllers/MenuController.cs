@@ -106,7 +106,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
         CancellationToken cancellationToken = default)
     {
         var active = string.IsNullOrWhiteSpace(category) ? "all" : category;
-        var keyword = q?.Trim() ?? "";
+        var keyword = System.Text.RegularExpressions.Regex.Replace(q?.Trim() ?? "", @"\s+", " ");
 
         var items = database.MenuItems.AsNoTracking();
 
@@ -114,7 +114,10 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
             items = items.Where(item => EF.Functions.Collate(item.CategoryId, "Latin1_General_100_BIN2") == active);
 
         if (keyword.Length > 0)
-            items = items.Where(item => EF.Functions.Collate(item.Name, "Latin1_General_100_CI_AI").Contains(keyword));
+        {
+            var search = System.Text.RegularExpressions.Regex.Replace(keyword, @"(?i)\bcaf[eé]\b", "ca phe");
+            items = items.Where(item => EF.Functions.Collate(item.Name, "Latin1_General_100_CI_AI").Contains(search));
+        }
 
         const int pageSize = MenuIndexViewModel.PageSize;
         sort = sort is "low" or "high" or "name" ? sort : "popular";

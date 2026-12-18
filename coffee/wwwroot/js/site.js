@@ -297,6 +297,46 @@
     }
 
     const cart = document.querySelector(".view-cart");
+    const cartChannel = "BroadcastChannel" in window ? new BroadcastChannel("coffee-cart") : null;
+    const notice = document.getElementById("network-notice");
+    function networkMessage(text) {
+        const parent = document.querySelector("dialog[open]") || document.body;
+        if (notice.parentElement !== parent) parent.prepend(notice);
+        notice.textContent = text;
+        notice.hidden = !text;
+    }
+    function offline() {
+        networkMessage("Mất kết nối mạng. Giỏ hàng sẽ được đồng bộ khi có mạng trở lại.");
+    }
+    async function syncCart() {
+        if (!navigator.onLine) return offline();
+        if (cart?.inert) return setTimeout(syncCart, 400);
+        try {
+            const response = await fetch(notice.dataset.summary, {cache:"no-store"});
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            networkMessage("");
+            updateBadge(data.count);
+            if (checkoutDialog) {
+                const token = checkoutDialog.querySelector("[name=CheckoutToken]").value;
+                if (data.revision !== token) networkMessage("Giỏ hàng đã thay đổi. Hãy quay lại giỏ để kiểm tra trước khi đặt.");
+                return;
+            }
+            if (cart) return location.reload();
+            const summary = document.querySelector("[data-cart-summary]");
+            if (summary) {
+                summary.hidden = !data.count;
+                summary.querySelector("span").textContent = "Giỏ hàng (" + data.count + ") · " + formatCurrency(data.total);
+            }
+        } catch {
+            networkMessage("Chưa kết nối được với quán. Đang thử đồng bộ lại giỏ hàng…");
+            setTimeout(syncCart, 5000);
+        }
+    }
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", syncCart);
+    if (!navigator.onLine) offline();
+    if (cartChannel) cartChannel.onmessage = syncCart;
     if (cart && !checkoutDialog) {
         const checkout = () => cart.querySelector("[data-cart-checkout]");
         cart.addEventListener("input", event => {
@@ -333,6 +373,7 @@
                 cart.replaceChildren(...next.childNodes);
                 cart.dataset.count = next.dataset.count;
                 updateBadge(next.dataset.count);
+                cartChannel?.postMessage("changed");
                 if (next.dataset.error) notify(next.dataset.error, true);
                 cart.inert = false;
                 const rows = cart.querySelectorAll(".cart-item-row");
@@ -369,6 +410,7 @@
         try {
             const result = await (await sendCart(form, event.submitter)).json();
             updateBadge(result.count);
+            if (!result.error) cartChannel?.postMessage("changed");
             const summary = document.querySelector("[data-cart-summary]");
             if (summary && result.total != null) {
                 summary.hidden = !result.count;
@@ -440,6 +482,8 @@
 
     function openModal(button) {
         const isBuyNow = button.dataset.mode === "buyNow";
+        const options = form.querySelector(".drink-options");
+        options.style.display = button.dataset.drink === "no" ? "none" : "";
         const sizes = JSON.parse(button.dataset.sizes || "[]");
         if (sizes.length === 0) sizes.push({ label: "M", price: Number(button.dataset.price) });
 
