@@ -1,12 +1,14 @@
 # Dưa Hấu Coffee
 
+[Trạng thái dự án, kết quả kiểm thử và việc cần tiếp tục](docs/PROJECT-STATUS.md)
+
 Website đặt món và quản lý quán cà phê. Khách có thể xem thực đơn, đặt món và theo dõi đơn hàng. Chủ quán có trang quản lý riêng để cập nhật món, xử lý đơn và trả lời tin nhắn của khách.
 
 ## Giao hàng theo đường đi với Leaflet, OpenStreetMap và OSRM
 
 Trong **Đơn hàng → Cài đặt bán online**, nhập địa chỉ, ghim vị trí quán và lưu đơn giá, km miễn phí, km tối đa (0 nghĩa là không giới hạn). Mọi đơn mới cần báo giá OSRM hợp lệ. Đơn giá 0 đồng vẫn yêu cầu tuyến hợp lệ.
 
-Khách nhập số nhà và tên đường hoặc tên địa điểm, ví dụ “287 Phan Văn Hớn, Quận 12” hoặc “Bến xe An Sương”. Hóa đơn dưới mã giảm giá tự cập nhật. Máy chủ tra địa chỉ cục bộ từ dữ liệu OpenStreetMap và tính đường bằng OSRM. Không cần đăng nhập để xem hóa đơn và đặt hàng. Khi không tìm thấy địa chỉ, khách có thể dùng vị trí hiện tại nếu đang ở điểm nhận (cần HTTPS hoặc localhost và quyền định vị). Khách có tài khoản cũng có thể chọn địa chỉ đã lưu. Cấu hình Osrm:AddressAliases liên kết địa chỉ cũ của địa điểm công cộng với tên trong dữ liệu OSM. Giỏ khách vãng lai và giỏ của từng tài khoản dùng khóa phiên riêng. Đăng xuất xóa giỏ của tài khoản đang đăng nhập và trở lại giỏ khách vãng lai. Không tự lấy tâm đường để tính phí.
+Khách nhập số nhà và tên đường hoặc tên địa điểm, ví dụ “287 Phan Văn Hớn, Quận 12” hoặc “Bến xe An Sương”. Hóa đơn dưới mã giảm giá tự cập nhật. Máy chủ tra địa chỉ cục bộ từ dữ liệu OpenStreetMap và tính đường bằng OSRM. Không cần đăng nhập để xem hóa đơn và đặt hàng. Khi không tìm thấy địa chỉ, khách có thể dùng vị trí hiện tại nếu đang ở điểm nhận (cần HTTPS hoặc localhost và quyền định vị). Khách có tài khoản cũng có thể chọn địa chỉ đã lưu. Cấu hình Osrm:AddressAliases liên kết địa chỉ cũ của địa điểm công cộng với tên trong dữ liệu OSM. Giỏ thành viên được lưu theo tài khoản trong SQL Server. Khi đăng xuất, website giữ giỏ thành viên và hiển thị lại giỏ khách vãng lai của phiên hiện tại. Không tự lấy tâm đường để tính phí.
 
 Máy chủ hỏi OSRM theo hồ sơ ô tô, tìm đường trong phạm vi 250 m quanh mỗi ghim và kiểm tra giới hạn trước khi làm tròn đến mét. Phí bằng `max(0, km đường đi − km miễn phí) × đơn giá`, làm tròn đến đồng. Với 2.562 m, miễn 1 km và 5.000đ/km, phí là 7.810đ. Voucher tính trên tiền món sau ưu đãi điểm. Sửa địa chỉ sẽ xóa ghim cũ. Trang thanh toán tự làm mới báo giá khi gần hết hạn và nhắc khách kiểm tra lại tổng tiền. Báo giá được bảo vệ trong 10 phút, gắn với giỏ, cấu hình, địa chỉ và ghim. Máy chủ tính lại phí từ số mét đã xác thực. Khi OSRM mất kết nối, báo giá hợp lệ còn hạn vẫn dùng được, không cấp báo giá mới.
 
