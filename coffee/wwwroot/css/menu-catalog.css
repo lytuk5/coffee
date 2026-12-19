@@ -115,3 +115,11 @@ body.coffee-redesign {
     .coffee-menu .menu-item-actions .menu-card-action {min-height:30px}
     .catalog-footer {margin-top:16px}
 }
+.coffee-menu .catalog-sort-field { min-width: 0; }
+.coffee-menu .catalog-sort-field label, .coffee-menu .coffee-menu-category label { display:block; font-size:14px; font-weight:600; margin-bottom:6px; }
+.coffee-menu .catalog-sort { width:100%; }
+.coffee-menu .menu-item-card { scroll-margin-top: 82px; }
+@media(max-width:650px) {
+    .coffee-menu .menu-toolbar { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .coffee-menu :is(.menu-search-input,.coffee-category-select,.catalog-sort), .coffee-menu .coffee-menu-search-controls .btn-primary { min-height:44px; }
+}

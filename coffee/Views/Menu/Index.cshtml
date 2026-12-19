@@ -58,7 +58,7 @@
 <section id="thuc-don" class="view view-menu coffee-menu">
     <div class="view-header">
         <h2>Thực đơn</h2>
-        @if (Model.ActiveCategory != "all" || !string.IsNullOrEmpty(Model.Keyword))
+        @if (Model.ActiveCategory != "all" || !string.IsNullOrEmpty(Model.Keyword) || Model.Sort != "popular")
         {
             <a class="reset-menu" asp-action="Index" asp-fragment="thuc-don">Xóa bộ lọc ×</a>
         }
@@ -84,12 +84,15 @@
                 <button type="submit" class="btn-primary"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Tìm kiếm</button>
             </div>
         </div>
-        <select name="sort" class="catalog-sort" aria-label="Sắp xếp món" data-auto-submit>
-            <option value="popular" selected="@(Model.Sort == "popular")">Sắp xếp: Phổ biến nhất</option>
+        <div class="catalog-sort-field">
+            <label for="menu-sort">Sắp xếp</label>
+            <select id="menu-sort" name="sort" class="catalog-sort" aria-label="Sắp xếp món" data-auto-submit>
+            <option value="popular" selected="@(Model.Sort == "popular")">Phổ biến nhất</option>
             <option value="low" selected="@(Model.Sort == "low")">Giá thấp đến cao</option>
             <option value="high" selected="@(Model.Sort == "high")">Giá cao đến thấp</option>
             <option value="name" selected="@(Model.Sort == "name")">Tên món A–Z</option>
-        </select>
+            </select>
+        </div>
     </form>
 
     <div class="menu-grid">
@@ -107,8 +110,8 @@
             var sizesJson = JsonSerializer.Serialize(item.Sizes.Select(s => new { label = s.Label, price = item.SalePrice(s.Price) }));
             var cardImage = Model.CardImages.GetValueOrDefault(item.Id, item.ImageUrl);
 
-            <div class="menu-item-card @(!item.IsAvailable ? "is-sold-out" : "")">
-                <a class="menu-item-image menu-detail-link" asp-action="Details" asp-route-id="@item.Id">
+            <div id="mon-@item.Id" class="menu-item-card @(!item.IsAvailable ? "is-sold-out" : "")">
+                <a class="menu-item-image menu-detail-link" asp-action="Details" asp-route-id="@item.Id" asp-route-category="@Model.ActiveCategory" asp-route-sort="@Model.Sort" asp-route-q="@keywordRoute" asp-route-menuPage="@Model.Page">
                     <img src="@cardImage" alt="@item.Name" loading="lazy"
                          data-menu-fallback />
                     <partial name="_Badges" model="item" />
@@ -118,7 +121,7 @@
                     }
                 </a>
                 <div class="menu-item-info">
-                    <h3 class="menu-item-name"><a class="menu-detail-link" asp-action="Details" asp-route-id="@item.Id">@item.Name</a></h3>
+                    <h3 class="menu-item-name"><a class="menu-detail-link" asp-action="Details" asp-route-id="@item.Id" asp-route-category="@Model.ActiveCategory" asp-route-sort="@Model.Sort" asp-route-q="@keywordRoute" asp-route-menuPage="@Model.Page">@item.Name</a></h3>
                     @{
                         var sold = Model.SoldQuantities.GetValueOrDefault(item.Id);
                         var soldText = sold < 1000 ? sold.ToString() :
@@ -127,7 +130,7 @@
                     @if (sold > 0) {
                         <small class="menu-sold-count">Đã bán @soldText</small>
                     }
-                    <p class="menu-item-desc"><a asp-action="Details" asp-route-id="@item.Id">@item.Description</a></p>
+                    <p class="menu-item-desc"><a asp-action="Details" asp-route-id="@item.Id" asp-route-category="@Model.ActiveCategory" asp-route-sort="@Model.Sort" asp-route-q="@keywordRoute" asp-route-menuPage="@Model.Page">@item.Description</a></p>
                     <div class="menu-item-footer">
                         <partial name="_Price" model="@((item.BasePrice, item.SalePrice(item.BasePrice), ""))" />
                         <div class="menu-item-actions">
@@ -185,8 +188,9 @@
 
         <h3 id="modal-title">Thêm vào giỏ hàng</h3>
 
+        <p data-existing-cart hidden></p>
         <div class="modal-item-preview">
-            <img id="modal-image" src="/images/menu/placeholder.svg" alt=""
+            <img id="modal-image" src="/images/Menu/placeholder.svg" alt=""
                  style="width:64px; height:64px; border-radius:var(--radius-sm); object-fit:cover;" />
             <div>
                 <div id="modal-name" style="font-weight:600; font-size:14px;"></div>

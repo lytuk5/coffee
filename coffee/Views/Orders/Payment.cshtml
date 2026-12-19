@@ -30,6 +30,10 @@
     {
         <p class="pay-demo">Bản Demo · Mã QR này dùng tài khoản thật. Nếu chỉ kiểm tra mã, hãy dừng trước khi xác nhận trong ứng dụng ngân hàng.</p>
     }
+    @if (Model.ManualTransfer)
+    {
+        <partial name="_TransferContact" model="Model" />
+    }
     <div class="pay-columns">
         @if (hasQr)
         {

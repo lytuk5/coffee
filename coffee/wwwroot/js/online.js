@@ -3,8 +3,12 @@
     if (form) {
         const preview = form.querySelector("[data-preview]");
         const route = form.querySelector("[data-route]");
+        const state = form.querySelector("#checkout-state");
         let voucherDirty = false;
         const changed = () => {
+            state.classList.remove("high-fee");
+            state.textContent = "Bấm Cập nhật tiền để kiểm tra mã giảm giá.";
+            form.dataset.quoteDirty = "true";
             preview.textContent = "Cập nhật tiền";
             form.querySelector(".checkout-dialog-total strong").textContent = "Cần cập nhật";
             form.querySelector("[data-checkout-submit]").disabled = true;
@@ -15,18 +19,24 @@
             const fields = form.elements;
             const address = fields.Address;
             const distance = route.querySelector("[data-distance]");
-            const output = route.querySelector("output");
+            const output = form.querySelector(".delivery-result");
             const submit = form.querySelector("[data-checkout-submit]");
             const feeLabel = form.querySelector("[data-fee-label]");
             const total = form.querySelector(".checkout-dialog-total strong");
             const money = amount => amount.toLocaleString("vi-VN") + "đ";
-            const locate = route.querySelector("[data-fallback-location]");
-            let pending, timer, usingGps = false;
-            let revision = 0;
+            function showQuote(fee, amount) {
+                const high = fee > Number(route.dataset.subtotal);
+                state.classList.toggle("high-fee", high);
+                state.textContent = (high ? "Phí giao cao hơn tiền món. " : "") +
+                    "Giao " + money(fee) + " · Tổng " + state.dataset.count + " phần " + money(amount);
+            }
+            let pending, timer;
             function invalidate() {
-                revision++;
-                locate.hidden = true;
                 pending?.abort();
+                state.classList.remove("high-fee");
+                state.textContent = address.value.trim() ? "Đang tính phí giao…" : "Nhập địa chỉ để tính phí và đặt hàng.";
+                form.dataset.quoteDirty = "true";
+                form.querySelector("[data-transfer-summary]")?.setAttribute("hidden", "");
                 clearTimeout(timer);
                 fields.RouteToken.value = "";
                 fields.QuotedFee.value = "0";
@@ -48,28 +58,27 @@
                 const destination = address.value.trim();
                 if (destination.length < 6) {
                     feeLabel.textContent = "—";
-                    output.textContent = destination ? "Nhập địa chỉ đầy đủ để tính phí." : "Nhập địa chỉ để xem phí giao hàng.";
+                    state.textContent = destination ? "Nhập địa chỉ đầy đủ để tính phí." : "Nhập địa chỉ để xem phí giao hàng.";
                     return;
                 }
                 const controller = pending = new AbortController();
-                output.textContent = "Đang tính quãng đường…";
+                state.textContent = "Đang tính quãng đường…";
                 try {
                     const body = new URLSearchParams({
-                        address: destination, useCurrentLocation: usingGps, deliveryPin: fields.DeliveryPin.value, checkoutToken: fields.CheckoutToken.value,
+                        address: destination, deliveryPin: fields.DeliveryPin.value, checkoutToken: fields.CheckoutToken.value,
                         __RequestVerificationToken: fields.__RequestVerificationToken.value
                     });
                     const response = await fetch(route.dataset.route, { method: "POST", body, signal: controller.signal });
                     if (response.status === 429) throw new Error("Vui lòng chờ một phút trước khi thử lại.");
                     const result = await response.json();
                     if (controller.signal.aborted || address.value.trim() !== destination) return;
-                    locate.hidden = !result.canLocate;
                     if (!response.ok || !result.token) throw new Error(result.error || "Không tìm thấy đường đi.");
                     fields.RouteToken.value = result.token;
                     fields.QuotedFee.value = result.fee;
                     const amount = Number(route.dataset.base) + result.fee;
                     fields.DeliveryPin.value = result.deliveryPin;
-                    distance.textContent = "· " + (result.meters / 1000).toLocaleString("vi-VN") + " km";
-                    output.textContent = result.location || "";
+                    distance.textContent = "· " + (result.meters < 1000 ? result.meters + " m" : (result.meters / 1000).toLocaleString("vi-VN") + " km");
+                    output.textContent = [result.location, distance.textContent.slice(2)].filter(Boolean).join(" · ");
                     feeLabel.textContent = result.fee ? money(result.fee) : "Miễn phí";
                     if (!voucherDirty) {
                         total.textContent = money(amount);
@@ -80,36 +89,21 @@
                         if (transfer) form.querySelector("#transfer-help").textContent = amount
                             ? "Chọn chuyển khoản để xem thông tin sau khi đặt đơn." : "Đơn này không có số tiền cần chuyển.";
                         if (!amount) fields.PaymentMethod.value = "cash";
+                        delete form.dataset.quoteDirty;
                         fields.PaymentMethod.dispatchEvent(new Event("change"));
+                        showQuote(result.fee, amount);
                         submit.disabled = false;
                     } else changed();
                     if (renew) output.textContent += " Đã tính lại phí. Kiểm tra tổng tiền trước khi xác nhận.";
                     scheduleRefresh(result.remainingMs);
                 } catch (error) {
                     if (controller.signal.aborted) return;
+                    state.textContent = "Chưa có phí giao. Xem thông báo ở ô địa chỉ.";
                     feeLabel.textContent = "—";
                     output.textContent = error.constructor === Error ? error.message : "Chưa tính được phí. Vui lòng thử lại.";
                 }
             }
-            locate.addEventListener("click", () => {
-                const request = ++revision;
-                locate.hidden = true;
-                output.textContent = "Đang lấy vị trí nhận hàng…";
-                const failed = () => {
-                    if (request !== revision) return;
-                    locate.hidden = false;
-                    output.textContent = "Không lấy được vị trí. Cho phép định vị hoặc nhập tên địa điểm nhận hàng.";
-                };
-                if (!navigator.geolocation) return failed();
-                navigator.geolocation.getCurrentPosition(({coords}) => {
-                    if (request !== revision) return;
-                    fields.DeliveryPin.value = coords.longitude.toFixed(6) + "," + coords.latitude.toFixed(6);
-                    usingGps = true;
-                    calculate();
-                }, failed, {enableHighAccuracy:true, timeout:10000});
-            });
             address.addEventListener("input", () => {
-                usingGps = false;
                 const book = form.querySelector("[data-address-book]");
                 if (book) book.selectedIndex = 0;
                 fields.DeliveryPin.value = "";
@@ -117,14 +111,17 @@
                 timer = setTimeout(calculate, 800);
             });
             form.querySelector("[data-address-book]")?.addEventListener("change", event => {
-                usingGps = false;
                 const selected = event.target.selectedOptions[0];
                 address.value = selected.value;
                 fields.DeliveryPin.value = selected.dataset.pin || "";
                 calculate();
             });
             if (!fields.RouteToken.value) calculate();
-            else scheduleRefresh(route.dataset.remainingMs);
+            else {
+                const fee = Number(fields.QuotedFee.value);
+                showQuote(fee, Number(route.dataset.base) + fee);
+                scheduleRefresh(route.dataset.remainingMs);
+            }
         }
     }
 

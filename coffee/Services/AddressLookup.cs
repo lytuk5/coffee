@@ -3,13 +3,13 @@ using System.Text.RegularExpressions;
 
 namespace CafeDuaHau.Services;
 
-public sealed class AddressLookup(IConfiguration configuration)
+public sealed class AddressLookup(IConfiguration configuration, ILogger<AddressLookup> logger)
 {
     private record Place(string Pin, string Label);
     private readonly object gate = new();
     private Dictionary<string, List<Place>>? index;
     private readonly string path = configuration["Osrm:AddressIndex"] ?? Path.Combine(
-        Directory.Exists(@"D:\") ? @"D:\OSRM" : Path.Combine(
+        !OperatingSystem.IsWindows() ? Path.Combine(AppContext.BaseDirectory, "App_Data", "OSRM") : Directory.Exists(@"D:\") ? @"D:\OSRM" : Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OSRM"),
         "hcm", "addresses.tsv");
 
@@ -72,6 +72,7 @@ public sealed class AddressLookup(IConfiguration configuration)
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            logger.LogWarning(e, "Cannot read delivery address index {Path}", path);
             return (null, null, "Tạm thời không thể tra địa chỉ. Vui lòng thử lại sau.");
         }
         var key = Key(address);
@@ -85,9 +86,9 @@ public sealed class AddressLookup(IConfiguration configuration)
             }
         }
         if (matches == null || matches.Count == 0)
-            return (null, null, "Chưa tìm thấy địa chỉ. Thử thêm quận, tên địa điểm hoặc dùng vị trí hiện tại nếu bạn đang ở nơi nhận hàng.");
+            return (null, null, "Chưa tìm thấy địa chỉ. Thử thêm quận hoặc nhập tên địa điểm nhận hàng.");
         if (matches.Select(p => p.Pin).Distinct().Count() > 1)
-            return (null, null, "Có nhiều địa điểm trùng tên. Thêm quận sau dấu phẩy hoặc chọn địa chỉ đã lưu.");
+            return (null, null, "Có nhiều địa điểm trùng tên. Thêm quận sau dấu phẩy để xác định điểm giao.");
         return (matches[0].Pin, matches[0].Label, null);
     }
 }

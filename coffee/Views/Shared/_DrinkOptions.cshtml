@@ -3,7 +3,7 @@
     {
         <label>@label
             <select name="@name">
-                <option value="">Mặc định</option>
+                <option value="">Theo quán</option>
                 @foreach (var amount in new[] { 0, 25, 50, 75, 100 })
                 {
                     <option value="@amount">@(amount)%</option>
@@ -11,4 +11,5 @@
             </select>
         </label>
     }
+    <small>“Theo quán” dùng lượng đường và đá theo công thức của món.</small>
 </div>

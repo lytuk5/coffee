@@ -26,7 +26,10 @@ if ($invalidConfig.Content -notmatch 'validation-summary-errors' -or
     throw 'Invalid shipping configuration accepted'
 }
 $client = $customer
-$book = Submit '/Addresses/Save' (Get-Page '/Addresses').Content @{ address='Test street'; deliveryPin='106.698200,10.772500'; primary='true' }
+$invalid = Submit '/Addresses/Save' (Get-Page '/Addresses').Content @{ address='Unknown test address'; primary='true' }
+if ($invalid.Content -notmatch 'value="Unknown test address"' -or
+    (Invoke-TestSql 'SELECT COUNT(*) FROM SavedAddresses') -ne '0') { throw 'Address draft lost or inserted' }
+$book = Submit '/Addresses/Save' (Get-Page '/Addresses').Content @{ address='Test street'; primary='true' }
 if ($book.Content -notmatch 'Test street') { throw 'Saved address missing' }
 $null = Submit '/Cart/Add' $detail.Content @{itemId=$item;size=$size;quantity=1}
 if ((Get-Page '/Cart').Content -match 'class="cart-item-name"') { throw 'Paused shop accepted a new item' }
@@ -59,6 +62,12 @@ $fields.QuotedFee = '0'
 $fields.Voucher = 'unsupported'
 Reject-Checkout
 $fields.Voucher = 'test10'
+$fields.Note = 'n' * 501
+Reject-Checkout
+$fields.Remove('Note')
+$fields.RecipientName = 'x' * 101
+Reject-Checkout
+$fields.RecipientName = 'Test'
 $fields.QuotedFee = '100'
 Reject-Checkout
 $fields.preview = 'true'

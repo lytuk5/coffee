@@ -1,0 +1,45 @@
+const {chromium}=require("playwright-core"), assert=require("assert");
+(async()=>{
+assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.ASPNETCORE_URLS));
+const b=await chromium.launch({channel:'chrome',headless:true});
+try{
+for(const width of [390,1440]){
+const p=await b.newPage({viewport:{width,height:844}});p.setDefaultTimeout(5500)
+let errors=[];p.on("pageerror",e=>{errors.push(e.message);console.log(e.message)})
+await p.goto(process.env.ASPNETCORE_URLS+"/Menu")
+await p.locator('[data-mode=cart]').nth(1).click()
+await p.click('#modal-confirm')
+await p.waitForSelector('[data-cart-summary]:not([hidden])')
+await p.locator('[data-mode=buyNow]').first().click()
+assert.match(await p.innerText('[data-existing-cart]'), /1 phần/)
+const size=p.locator('#modal-size-list span').last()
+await size.click()
+const rect=await size.boundingBox()
+console.log(width,rect)
+assert(rect.height>=44)
+await p.locator('#modal-confirm').click()
+await p.waitForSelector('#checkout-state')
+assert.match(await p.innerText('#checkout-state'), /Nhập địa chỉ/)
+assert.equal(await p.getAttribute('#checkout-state','data-count'),'2')
+assert(await p.isDisabled('[data-checkout-submit]'))
+await p.locator('[name=Address]').fill('Test street')
+await p.waitForFunction(()=>document.querySelector('[name=RouteToken]')?.value)
+await p.selectOption('[name=PaymentMethod]','transfer')
+assert(await p.isVisible('[data-transfer-summary]'))
+await p.fill('[name=Address]','abc')
+assert(await p.isDisabled('[data-checkout-submit]'))
+assert(!await p.isVisible('[data-transfer-summary]'))
+assert.equal(await p.inputValue('[name=RouteToken]'),'')
+await p.fill('[name=Address]','Test street')
+await p.waitForSelector('[data-transfer-summary]:visible')
+assert.match(await p.innerText('#checkout-state'), /Tổng 2 phần/)
+await p.fill('[name=Voucher]','ABC')
+await p.selectOption('[name=PaymentMethod]','cash')
+await p.selectOption('[name=PaymentMethod]','transfer')
+assert(!await p.isVisible('[data-transfer-summary]'))
+assert(await p.isDisabled('[data-checkout-submit]'))
+assert(!errors.length)
+console.log('PASS',width,'size, route, voucher, payment')
+}
+}finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

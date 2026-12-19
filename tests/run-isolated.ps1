@@ -1,0 +1,67 @@
+param([string[]]$Cases=@('Routing','RoutingOffline','Online','CartIsolation','Guest','Member','Operations','Security'),[switch]$Browser, [switch]$RealOsrm, [string]$AddressIndex)
+$ErrorActionPreference='Stop'
+$root=Split-Path $PSScriptRoot
+$dir=Join-Path $root coffee
+$fixture=Join-Path $PSScriptRoot 'addresses-test.tsv'
+if ($AddressIndex) { $AddressIndex=(Resolve-Path -LiteralPath $AddressIndex).Path }
+$env:ASPNETCORE_ENVIRONMENT='Development'
+$env:BankTransfer__BankCode='MB'
+$env:BankTransfer__BankName='Test bank'
+$env:BankTransfer__AccountNumber='0000000000'
+$env:BankTransfer__AccountName='TEST ONLY'
+$env:Logging__LogLevel__Default='Error'
+$mock=$null
+if (!$RealOsrm) {
+    $mock=Start-Process node -ArgumentList 'mock-route.cjs' -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -PassThru
+}
+$failed=@()
+try {
+    foreach($case in $Cases){
+        $db='CafeDuaHauTest_'+[guid]::NewGuid().ToString('N')
+        $env:ConnectionStrings__CafeDatabase="Server=(localdb)\MSSQLLocalDB;Database=$db;Trusted_Connection=True;TrustServerCertificate=True"
+        $port=Get-Random -Minimum 20000 -Maximum 40000
+        $env:ASPNETCORE_URLS="http://127.0.0.1:$port"
+        $env:Osrm__BaseUrl=if($case -eq 'RoutingOffline'){'http://127.0.0.1:1'}elseif($RealOsrm){'http://127.0.0.1:5050'}else{'http://127.0.0.1:5898'}
+        $env:Osrm__AddressIndex=if($AddressIndex -and $case -notin 'Online','Routing','RoutingOffline'){$AddressIndex}else{$fixture}
+        "Running $case"
+        if($case -eq 'Operations'){$env:BankTransfer__WebhookApiKey=[guid]::NewGuid().ToString('N')}else{$env:BankTransfer__WebhookApiKey=''}
+        $probe="$env:ASPNETCORE_URLS/Menu"
+        $env:ASPNETCORE_ENVIRONMENT='Development'
+        if ($case -eq 'Security') {
+            $httpsPort=Get-Random -Minimum 40001 -Maximum 50000
+            $env:ASPNETCORE_ENVIRONMENT='Production'
+            $env:ASPNETCORE_URLS+=";https://localhost:$httpsPort"
+            $probe="https://localhost:$httpsPort/Menu"
+        }
+        $app=Start-Process dotnet -ArgumentList 'bin/Release/net10.0/do_an_1.dll' -WorkingDirectory $dir -WindowStyle Hidden -PassThru
+        try{
+            for($i=0;$i -lt 60;$i++){
+                if($app.HasExited -or $mock.HasExited){throw 'Server failed'}
+                try{$null=Invoke-WebRequest $probe -SkipCertificateCheck -TimeoutSec 5;break}catch{Start-Sleep -Milliseconds 350}
+            }
+            if($i -ge 60 -or $app.HasExited){throw 'Startup failed'}
+            if ($case -eq 'Security') {
+                & "$PSScriptRoot/security-regression.ps1" -Database $db -Port $httpsPort -HttpPort $port -BuildDir "$dir/bin/Release/net10.0"
+                continue
+            }
+            if((Invoke-WebRequest "$env:ASPNETCORE_URLS/Cart/Add" -Method Post -SkipHttpErrorCheck).StatusCode -ne 400){throw 'Expected 400'}
+            if((Invoke-WebRequest "$env:ASPNETCORE_URLS/missing-test" -SkipHttpErrorCheck).StatusCode -ne 404){throw 'Expected 404'}
+            $argsCase=@{}
+            if($case -eq 'CartIsolation'){$argsCase.Guest=$true}
+            if($case -eq 'Operations'){$argsCase.Webhook=$true}
+            if($case -ne 'Member'){$argsCase[$case]=$true}
+            & "$PSScriptRoot/checkout-regression.ps1" -Database $db -Port $port @argsCase
+            if($Browser -and $case -eq 'Online'){
+                node "$PSScriptRoot/browser-checkout.cjs"
+                if($LASTEXITCODE){throw 'Browser checkout failed'}
+            }
+        }catch{$failed+=$case;Write-Warning "$case $_ $($_.ScriptStackTrace)"}
+        finally{
+            if(!$app.HasExited){$app.Kill();$app.WaitForExit()}
+            sqlcmd -S '(localdb)\MSSQLLocalDB' -E -b -Q "IF DB_ID('$db') IS NOT NULL DROP DATABASE [$db]"
+        }
+    }
+} finally {
+    if($mock -and !$mock.HasExited){$mock.Kill()}
+}
+if($failed){throw "Failed $failed"}

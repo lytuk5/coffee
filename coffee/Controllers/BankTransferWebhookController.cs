@@ -14,6 +14,7 @@ public partial class BankTransferWebhookController(
     BankTransfer bankTransfer, OrderRepository orders) : ControllerBase
 {
     [HttpPost]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("bank-webhook")]
     [IgnoreAntiforgeryToken]
     [RequestSizeLimit(16384)]
     public IActionResult Receive([FromBody] SePayTransfer transfer)

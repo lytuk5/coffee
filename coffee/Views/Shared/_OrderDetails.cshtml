@@ -50,7 +50,7 @@
             <td>
                 @if (!managing && ViewData["Images"] is Dictionary<string, string> images)
                 {
-                    <img src="@(images.GetValueOrDefault(item.ItemId) ?? "/images/menu/placeholder.svg")" data-menu-fallback width="32" height="32" alt="" />
+                    <img src="@(images.GetValueOrDefault(item.ItemId) ?? "/images/Menu/placeholder.svg")" data-menu-fallback width="32" height="32" alt="" />
                 }
                 @item.Name@(item.Size is not null ? $" ({item.Size})" : "")
                 <small>@DrinkLabel.Format(item.Sugar, item.Ice, item.Topping)</small>
@@ -69,7 +69,7 @@
 
 @if (Model.RouteMeters is int meters)
 {
-    <p>Quãng đường @((meters / 1000m).ToString("0.###")) km · Phí giao @Money.Format(Model.DeliveryFee)</p>
+    <p>Quãng đường @(meters < 1000 ? $"{meters} m" : (meters / 1000m).ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) + " km") · Phí giao @Money.Format(Model.DeliveryFee)</p>
     @if (!Model.CanReorder && MapPin.Valid(Model.DeliveryPin))
     {
         var coordinates = Model.DeliveryPin!.Split(',');
@@ -85,7 +85,7 @@ else if (Model.DeliveryFee > 0) { <p>Phí giao hàng @Money.Format(Model.Deliver
 }
 @if (Model.LoyaltyOrdersUsed > 0)
 {
-    <p class="points-note">@(Model.Status == OrderStatus.Cancelled ? "Đã hoàn" : "Đã dùng") @Model.LoyaltyOrdersUsed điểm thân thiết</p>
+    <p class="points-note">@(Model.Status == OrderStatus.Cancelled ? "Đã hoàn" : "Đã dùng") @Model.LoyaltyOrdersUsed điểm thân thiết@(Model.Status == OrderStatus.Delivered ? ". Đơn này không cộng thêm điểm." : "")</p>
 }
 else if (Model.CustomerAccountId.HasValue && Model.Status != OrderStatus.Cancelled)
 {

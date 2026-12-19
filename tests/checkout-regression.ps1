@@ -89,6 +89,23 @@ foreach ($invalid in 0, -1, 100, 'bad') {
 }
 if ((Get-Page '/Cart').Content -match 'invalid quantity') { throw 'Invalid quantity changed the cart' }
 
+if ($Guest) {
+    # Fill a separate session and verify that merging an existing line is still allowed.
+    $originalClient = $client
+    $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+    $token = Read-Field (Get-Page "/Menu/Details/$item").Content '__RequestVerificationToken'
+    $null = Invoke-TestSql "UPDATE MenuItems SET StockQuantity=99 WHERE Id=N'$item'"
+    foreach ($n in (1..51 + 1)) {
+        $data = @{ itemId=$item; size=$size; quantity=1; note="line-$n"; __RequestVerificationToken=$token }
+        $reply = Invoke-RestMethod "$base/Cart/Add" -Method POST -WebSession $client -Body $data -Headers @{'X-Cart-Update'='1'}
+        if ($n -eq 51 -and (!$reply.error -or $reply.count -ne 50)) { throw 'Cart row limit failed' }
+        if ($n -ne 51 -and $reply.error) { throw "Unexpected reject $n" }
+    }
+    if ($reply.count -ne 51) { throw 'Existing line merge failed' }
+    $null = Invoke-TestSql "UPDATE MenuItems SET StockQuantity=5 WHERE Id=N'$item'"
+    $client = $originalClient
+    'PASS 50 cart rows, refused row 51 and merged existing row'
+}
 # Exercise inline cart updates before creating the checkout quote.
 $null = Submit '/Cart/Add' $detail.Content @{ itemId = $item; size = $size; quantity = 1 }
 $html = (Get-Page '/Cart').Content
@@ -97,6 +114,10 @@ function Assert-CartQuantity($action, $fields, $expected) {
     $fields.key = $key
     $fields.__RequestVerificationToken = Read-Field $html '__RequestVerificationToken'
     $response = Invoke-WebRequest "$base/Cart/$action" -Method POST -WebSession $client -Body $fields -Headers @{ 'X-Cart-Update' = '1' }
+    if ($fields.quantity -eq 6) {
+        if ($response.Content -notmatch 'data-error="[^"]+"') { throw 'Missing inline stock error' }
+        if ((Get-Page '/Cart').Content -match 'data-error="[^"]+"') { throw 'Repeated inline error' }
+    }
     if ($expected -eq 0) {
         if ($response.Content -match 'name="key"') { throw 'Last cart line was not removed' }
     } elseif ((Read-Field $response.Content 'quantity') -ne "$expected") {

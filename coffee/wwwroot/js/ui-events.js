@@ -13,6 +13,6 @@ document.addEventListener("error", event => {
     const image = event.target;
     if (image instanceof HTMLImageElement && image.hasAttribute("data-menu-fallback")) {
         image.removeAttribute("data-menu-fallback");
-        image.src = "/images/menu/placeholder.svg";
+        image.src = "/images/Menu/placeholder.svg";
     }
 }, true);

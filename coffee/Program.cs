@@ -43,7 +43,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         {
             if (context.Principal?.IsInRole("Admin") == true)
                 context.ShouldRenew = context.Request.RouteValues["controller"] != null &&
-                    context.Request.RouteValues["action"]?.ToString() is not ("PaymentStatus" or "PaymentStatuses");
+                    context.Request.RouteValues["action"]?.ToString() is not ("PaymentStatus" or "PaymentStatuses" or "Latest" or "Stages");
             return Task.CompletedTask;
         };
         options.Events.OnValidatePrincipal = async context =>
@@ -94,6 +94,7 @@ builder.Services.AddRateLimiter(options =>
         ("order-lookup", 6, 1),
         ("checkout", 20, 1),
         ("shipping", 12, 1),
+        ("bank-webhook", 120, 1),
         ("account-login", 10, 1),
         ("password-reset-send", 5, 5),
         ("password-reset-check", 5, 5)
@@ -169,6 +170,12 @@ if (!app.Environment.IsDevelopment())
 app.UseCookiePolicy();
 app.UseMiddleware<SecurityHeaders>();
 app.UseStatusCodePagesWithReExecute("/Home/Error{0}");
+app.Use(async (context, next) =>
+{
+    await next();
+    if (context.Response.StatusCode != 404 && context.Features.Get<Microsoft.AspNetCore.Diagnostics.IStatusCodePagesFeature>() is { } pages)
+        pages.Enabled = false;
+});
 
 app.UseStaticFiles(new StaticFileOptions
 {

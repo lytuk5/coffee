@@ -21,6 +21,8 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
         if (User.Identity?.IsAuthenticated == true) return RedirectToAction(nameof(Index));
         code = code?.Trim().TrimStart('#').ToLowerInvariant() ?? "";
         phone = phone?.Trim() ?? "";
+        ViewData["LookupCode"] = code.Length <= 32 ? code.ToUpperInvariant() : "";
+        ViewData["LookupPhone"] = phone.Length <= 10 ? phone : "";
         ViewData["LookupFailed"] = true;
         if (code.Length is 6 or 32 && code.All(Uri.IsHexDigit) &&
             phone.Length == 10 && phone.StartsWith('0') && phone.All(char.IsAsciiDigit))

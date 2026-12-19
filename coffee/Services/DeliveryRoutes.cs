@@ -8,7 +8,7 @@ namespace CafeDuaHau.Services;
 public sealed class DeliveryRoutes(HttpClient client, IConfiguration config, IDataProtectionProvider provider)
 {
     private readonly ITimeLimitedDataProtector quotes =
-        provider.CreateProtector("CafeDuaHau.OSRM.Quote.v1").ToTimeLimitedDataProtector();
+        provider.CreateProtector("CafeDuaHau.OSRM.Quote.v2").ToTimeLimitedDataProtector();
     private record Quote(Guid Revision, Guid Cart, string Address, string Pin, int Meters);
 
     public (int Meters, int RemainingMs)? Read(OnlineSettings settings, Guid cart, string? address, string? pin, string? token)

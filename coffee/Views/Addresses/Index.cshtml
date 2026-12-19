@@ -1,24 +1,39 @@
 @model List<SavedAddress>
-@inject CafeDuaHau.Data.CafeDbContext Db
-@{ ViewData["Title"] = "Sổ địa chỉ"; var config = Db.OnlineSettings.Single(); }
+@inject CafeDuaHau.Services.CartService Cart
+@{ ViewData["Title"] = "Sổ địa chỉ"; }
 <section class="shop-panel">
-    <a asp-controller="Cart" asp-action="Checkout">← Quay lại thanh toán</a>
+    @if (Cart.Count > 0)
+    {
+        <a asp-controller="Cart" asp-action="Checkout">← Quay lại thanh toán</a>
+    }
+    else
+    {
+        <a asp-controller="Menu" asp-action="Index">← Xem thực đơn</a>
+    }
     <h1>Sổ địa chỉ</h1>
-    <partial name="_MapAssets" />
-    <p>Nhập địa chỉ đầy đủ và ghim điểm giao để dùng lại khi thanh toán.</p>
+    <p>Nhập số nhà và tên đường hoặc tên địa điểm. Quán tự tìm điểm giao khi bạn lưu.</p>
     @foreach (var row in Model.Append(new SavedAddress()))
     {
         var added = row.Id != Guid.Empty;
         if (!added && Model.Count >= 10) break;
+        var retry = ViewData["DraftId"] is Guid draft && draft == row.Id;
         <form asp-action="Save" method="post">
             <strong>@(row.IsDefault ? "Địa chỉ mặc định" : added ? "Địa chỉ đã lưu" : "Thêm địa chỉ")</strong>
             @if (added) { <input type="hidden" name="id" value="@row.Id" /> }
-            <input name="address" aria-label="Địa chỉ" required maxlength="400" value="@row.Address" placeholder="Số nhà, đường, phường/xã" />
-            <partial name="_MapPicker" model='@(("DeliveryPin", row.DeliveryPin, config.ShopPin))' />
-            <label><input type="checkbox" name="primary" value="true" checked="@row.IsDefault" disabled="@row.IsDefault" /> Dùng làm mặc định</label>
+            <input name="address" aria-label="Địa chỉ" required maxlength="400" autofocus="@retry" aria-invalid="@(retry ? "true" : "false")" value="@(retry ? ViewData["DraftText"] : row.Address)" placeholder="Số nhà, đường, phường/xã" />
+            @if (retry)
+            {
+                <span role="alert" class="field-validation-error">@ViewData["AddressError"]</span>
+            }
+            else if (added && MapPin.Valid(row.DeliveryPin))
+            {
+                var pin = row.DeliveryPin!.Split(',');
+                <a href="https://www.openstreetmap.org/?mlat=@pin[1]&amp;mlon=@pin[0]#map=18/@pin[1]/@pin[0]" target="_blank" rel="noreferrer">Xem điểm giao trên bản đồ ↗</a>
+            }
+            <label><input type="checkbox" name="primary" value="true" checked="@(row.IsDefault || (retry && ViewData["DraftPrimary"] is true))" disabled="@row.IsDefault" /> Dùng làm mặc định</label>
             <div class="shop-pair">
                 <button class="btn-primary">Lưu địa chỉ</button>
-                @if (added) { <button class="btn-secondary" asp-action="Delete" formnovalidate>Xóa</button> }
+                @if (added) { <button class="btn-secondary" asp-action="Delete" formnovalidate data-confirm="Xóa địa chỉ này khỏi sổ địa chỉ?">Xóa</button> }
             </div>
         </form>
     }

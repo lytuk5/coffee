@@ -49,7 +49,7 @@ public partial class OrderRepository
             _ when order.TotalAmount != amount => "Sai số tiền",
             _ => null
         };
-        if (reason != null)
+        void QueueReview(string reason)
         {
             database.Database.ExecuteSqlInterpolated($"""
                 IF NOT EXISTS (SELECT 1 FROM TransferReviews WHERE TransactionId={transactionId})
@@ -57,6 +57,10 @@ public partial class OrderRepository
                     VALUES({transactionId},{id},{amount},{order?.TotalAmount},{reason})
                 """);
             tx.Commit();
+        }
+        if (reason != null)
+        {
+            QueueReview(reason);
             return;
         }
 
@@ -64,8 +68,17 @@ public partial class OrderRepository
         if (order!.Status == OrderStatus.Pending && order.TransferConfirmedAtUtc == null &&
             order.PlacedUtc.AddMinutes(Order.PaymentMinutes) <= paid)
         {
-            if (ApplyChange(AwaitingTransfer(database.Orders), id!, OrderStatus.Cancelled, "Hệ thống",
-                "Đã hủy do quá hạn chuyển khoản") != OrderStatusUpdateResult.Updated)
+            // Keep the transaction lock while undoing any partial stock restoration.
+            database.Database.ExecuteSqlRaw("SAVE TRANSACTION BeforeExpiry");
+            var released = ApplyChange(AwaitingTransfer(database.Orders), id!, OrderStatus.Cancelled, "Hệ thống",
+                "Đã hủy do quá hạn chuyển khoản");
+            if (released == OrderStatusUpdateResult.StockLimitExceeded)
+            {
+                database.Database.ExecuteSqlRaw("ROLLBACK TRANSACTION BeforeExpiry");
+                QueueReview("Thanh toán trễ, vượt giới hạn hoàn tồn kho");
+                return;
+            }
+            if (released != OrderStatusUpdateResult.Updated)
                 throw new InvalidOperationException("Cannot release expired reservation.");
         }
         database.Orders.Where(o => o.Id == id).ExecuteUpdate(update => update

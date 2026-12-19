@@ -76,7 +76,7 @@
             @foreach(var item in Model.Products.Take(5))
             {
                 <div class="rev-product">
-                    <img alt="" src="@(Model.Images.GetValueOrDefault(item.Id) ?? "/images/menu/placeholder.svg")" data-menu-fallback/>
+                    <img alt="" src="@(Model.Images.GetValueOrDefault(item.Id) ?? "/images/Menu/placeholder.svg")" data-menu-fallback/>
                     <div><b>@item.Name</b><p>@Num(item.Units) phần · @Money.Format(item.Amount)</p></div>
                     <strong title="Tỷ trọng số phần đã bán">@Rate(item.Units,units)</strong>
                 </div>

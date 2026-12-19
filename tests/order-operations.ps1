@@ -68,6 +68,17 @@ $payment.content = "DH-$lateId"
 $payment.id = [Random]::Shared.NextInt64(1,[long]::MaxValue)
 $payment.transferAmount = [int](Invoke-TestSql "SELECT TotalAmount FROM Orders WHERE Id='$lateId'")
 $null = Invoke-TestSql "UPDATE Orders SET CreatedAtUtc=DATEADD(minute,-16,SYSUTCDATETIME()) WHERE Id='$lateId'"
+# A late transfer must remain visible for reconciliation even if restoring stock would overflow.
+$beforeOverflow = Invoke-TestSql $checkStock
+$null = Invoke-TestSql "UPDATE MenuItems SET StockQuantity=2147483647 WHERE Id='$item'"
+foreach ($attempt in 1..2) {
+    Assert-Value (Send-Transfer $payment).StatusCode 200 'Overflow callback'
+}
+Assert-Value (Invoke-TestSql "SELECT COUNT(*) FROM TransferReviews WHERE TransactionId=$($payment.id)") 1 'Single review'
+Assert-Value (Invoke-TestSql "SELECT COUNT(*) FROM Orders WHERE Id='$lateId' AND Status=0 AND BankTransferTransactionId IS NULL") 1 'Rollback expiry'
+Assert-Value (Invoke-TestSql $checkStock) 2147483647 'Rollback stock'
+$null = Invoke-TestSql "UPDATE MenuItems SET StockQuantity=$beforeOverflow WHERE Id='$item'"
+$payment.id = [Random]::Shared.NextInt64(1,[long]::MaxValue)
 $null = Send-Transfer $payment
 Assert-Value (Invoke-TestSql "SELECT COUNT(*) FROM Orders WHERE Id='$lateId' AND Status=1 AND BankTransferTransactionId=$($payment.id)") 1 'Expired webhook'
 Assert-Value (Invoke-TestSql $checkStock) $initialStock 'Late payment stock'

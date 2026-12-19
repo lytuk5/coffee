@@ -5,7 +5,7 @@
 (function () {
     "use strict";
 
-    const PLACEHOLDER = "/images/menu/placeholder.svg";
+    const PLACEHOLDER = "/images/Menu/placeholder.svg";
     const formatCurrency = (n) => Number(n).toLocaleString("vi-VN") + "đ";
 
     // ---------- Toast: tự ẩn sau 3 giây ----------
@@ -194,7 +194,7 @@
         if (method && summary && submit) {
             const updatePayment = () => {
                 const transfer = method.value === "transfer";
-                summary.hidden = !transfer;
+                summary.hidden = !transfer || !!method.form.dataset.quoteDirty;
                 submit.textContent = transfer && summary.dataset.qr === "yes" ? "Xác nhận và xem mã QR" : "Xác nhận đặt hàng";
             };
             method.addEventListener("change", updatePayment);
@@ -488,6 +488,12 @@
         if (sizes.length === 0) sizes.push({ label: "M", price: Number(button.dataset.price) });
 
         field("itemId").value = button.dataset.id;
+        const existingCart = modal.querySelector("[data-existing-cart]");
+        if (existingCart) {
+            const badge = document.querySelector("[data-cart-link] .badge:not([hidden])");
+            existingCart.hidden = !isBuyNow || !badge;
+            existingCart.textContent = badge ? "Đơn này sẽ gồm cả " + badge.textContent.trim() + " phần đang có trong giỏ." : "";
+        }
         field("buyNow").value = isBuyNow ? "true" : "false";
         field("note").value = "";
         for (const select of form.querySelectorAll(".drink-options select")) select.selectedIndex = 0;

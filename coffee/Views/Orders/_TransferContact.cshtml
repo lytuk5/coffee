@@ -1,0 +1,28 @@
+@model Order
+@inject IConfiguration Config
+@{
+    var code = Model.Id[^6..].ToUpperInvariant();
+    var phone = Config["Shop:SupportPhone"]?.Trim();
+    var zalo = Config["Shop:ZaloUrl"]?.Trim();
+    var canCall = !string.IsNullOrEmpty(phone) && System.Text.RegularExpressions.Regex.IsMatch(phone, @"^(0|\+84)[0-9]{9,10}$");
+    var canMessage = Uri.TryCreate(zalo, UriKind.Absolute, out var link) && link.Scheme == "https" && link.Host == "zalo.me";
+}
+<div class="transfer-contact">
+    <span>Cần hủy đơn? Báo mã <strong>#@code</strong> để quán đối chiếu sao kê.</span>
+    @if (User.IsInRole("Customer"))
+    {
+        <button type="button" class="pay-btn" data-contact-order="@code">Nhắn quán</button>
+    }
+    @if (canCall)
+    {
+        <a class="pay-btn" href="tel:@phone">Gọi @phone</a>
+    }
+    @if (canMessage)
+    {
+        <a class="pay-btn" href="@zalo" target="_blank" rel="noopener noreferrer">Chat Zalo</a>
+    }
+    @if (!canCall && !canMessage && User.Identity?.IsAuthenticated != true)
+    {
+        <span>Lưu mã đơn rồi <a asp-controller="Account" asp-action="Login">đăng nhập</a> để nhắn quán.</span>
+    }
+</div>

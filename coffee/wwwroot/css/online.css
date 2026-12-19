@@ -49,3 +49,18 @@
     text-align:center; background:#fff1cf; color:#804710;
 }
 dialog #network-notice { position:sticky; top:0; left:auto; transform:none; width:100%; }
+.drink-options small { grid-column: 1 / -1; color: #456259; line-height: 1.4; }
+.checkout-dialog { scroll-padding-bottom: 120px; }
+.checkout-dialog .modal-actions { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; }
+.checkout-dialog .modal-actions #checkout-state { grid-column: 1 / -1; padding: 0; color: #075d45; font-size: 14px; font-weight: 600; line-height: 1.4; }
+.checkout-dialog .modal-actions #checkout-state.high-fee { color: #93400b; }
+.checkout-dialog [data-checkout-submit]:disabled { opacity: 1; background: #e2ebe6; color: #476058; }
+.delivery-rate, .delivery-result { display: block; font-size: 13px; line-height: 1.5; margin-top: 4px; }
+.delivery-result { color: #075d45; font-weight: 600; }
+.checkout-payment #transfer-help { display: block; line-height: 1.4; }
+#item-modal [data-existing-cart] { margin: 0 0 10px; font-size: 14px; color: #85430b; }
+.checkout-dialog .modal-actions::after { content: ""; position: absolute; inset: 100% 0 auto; height: 32px; background: white; pointer-events: none; }
+.checkout-dialog .delivery-result:empty { display: none; }
+.checkout-items { overflow-wrap: anywhere; font-weight: 600; }
+.transfer-contact { display:flex; flex-wrap:wrap; align-items:center; gap:8px; grid-column:1/-1; width:100%; font-size:14px; line-height:1.5; margin-block:8px; }
+.transfer-contact .pay-btn { min-height:44px; }

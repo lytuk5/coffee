@@ -7,6 +7,7 @@ public class CheckoutViewModel
 {
     [Required(ErrorMessage = "Vui lòng nhập tên người nhận.")]
     [Display(Name = "Tên người nhận")]
+    [StringLength(100, ErrorMessage = "{0} tối đa {1} ký tự.")]
     public string RecipientName { get; set; } = "";
 
     [Required(ErrorMessage = "Vui lòng nhập số điện thoại.")]
@@ -16,9 +17,11 @@ public class CheckoutViewModel
 
     [Required(ErrorMessage = "Vui lòng nhập địa chỉ nhận hàng.")]
     [Display(Name = "Địa chỉ nhận hàng")]
+    [StringLength(400, ErrorMessage = "{0} tối đa {1} ký tự.")]
     public string Address { get; set; } = "";
 
     [Display(Name = "Ghi chú cho đơn hàng")]
+    [StringLength(500, ErrorMessage = "{0} tối đa {1} ký tự.")]
     public string? Note { get; set; }
 
     [Display(Name = "Phương thức thanh toán")]
@@ -32,6 +35,7 @@ public class CheckoutViewModel
     [BindNever] public string? ShopPin { get; set; }
     public string? RouteToken { get; set; }
     [BindNever] public int? RouteRemainingMs { get; set; }
+    [BindNever] public string DeliveryRate { get; set; } = "";
     [BindNever] public int? RouteMeters { get; set; }
     public int QuotedFee { get; set; }
     public int QuotedVoucher { get; set; }

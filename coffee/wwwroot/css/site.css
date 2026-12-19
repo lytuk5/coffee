@@ -1124,8 +1124,8 @@ dialog { overscroll-behavior: contain; }
     background: #edf7f2;
     border-radius: 12px;
 }
-#item-modal .size-option:has(:checked) { border-color: #097457; background: #e2f7ed; }
-#item-modal .size-option:focus-within { outline: 2px solid #08785a; }
+#item-modal .size-option { display: inline-flex; margin: 0; }
+#item-modal .size-option span { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
 #item-modal .qty-btn, .cart-item-row .qty-btn, .btn-remove-item { min-width: 38px; min-height: 38px; }
 .cart-message { color: #a02d34; margin-block: 8px; }
 .view-cart[aria-busy], form[aria-busy] { opacity: .68; cursor: progress; pointer-events: none; }

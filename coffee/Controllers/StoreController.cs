@@ -32,7 +32,7 @@ public class StoreController(CafeDbContext db) : Controller
 }
 
 [Authorize(Roles = "Customer")]
-public class AddressesController(CafeDbContext db) : Controller
+public class AddressesController(CafeDbContext db, AddressLookup lookup) : Controller
 {
     private IQueryable<SavedAddress> Mine => db.SavedAddresses.Where(a => a.CustomerId == CustomerIdentity.GetId(User));
 
@@ -40,14 +40,19 @@ public class AddressesController(CafeDbContext db) : Controller
     public IActionResult Index() => View(Mine.OrderByDescending(a => a.IsDefault).ToList());
 
     [HttpPost]
-    public IActionResult Save(string? address, string? deliveryPin, bool primary, Guid? id)
+    public IActionResult Save(string? address, bool primary, Guid? id)
     {
-        using var tx = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable);
-        if (!MapPin.Valid(deliveryPin) || address?.Trim().Length < 6)
+        address = address?.Trim() ?? "";
+        var match = lookup.Find(address);
+        if (match.Error != null || match.Pin == null)
         {
-            TempData["Error"] = "Nhập địa chỉ đầy đủ và ghim lại điểm giao trước khi lưu.";
-            return RedirectToAction(nameof(Index));
+            ViewData["DraftId"] = id ?? Guid.Empty;
+            ViewData["DraftText"] = address.Length > 400 ? address[..400] : address;
+            ViewData["DraftPrimary"] = primary;
+            ViewData["AddressError"] = match.Error ?? "Không tìm thấy điểm giao.";
+            return View("Index", Mine.OrderByDescending(a => a.IsDefault).ToList());
         }
+        using var tx = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable);
         var current = Mine.ToList();
         var row = current.Find(a => a.Id == id);
         if (id.HasValue && row == null) return NotFound();
@@ -63,11 +68,12 @@ public class AddressesController(CafeDbContext db) : Controller
             row = new SavedAddress { CustomerId = CustomerIdentity.GetId(User) };
             db.Add(row);
         }
-        row.DeliveryPin = deliveryPin;
-        row.Address = address.Trim();
+        row.DeliveryPin = match.Pin;
+        row.Address = address;
         row.IsDefault = primary || current.Count == 0 || row.IsDefault;
         db.SaveChanges();
         tx.Commit();
+        TempData["Success"] = "Đã lưu địa chỉ.";
         return RedirectToAction(nameof(Index));
     }
 

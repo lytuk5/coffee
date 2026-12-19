@@ -324,7 +324,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
                 CustomerAccountId = customerId,
                 Rating = form.Rating,
                 Comment = form.Comment.Trim(),
-                CreatedAt = DateTime.Now
+                CreatedAt = DateTime.UtcNow.AddHours(7)
             });
             try
             {

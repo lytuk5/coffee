@@ -106,9 +106,10 @@
                     </div>
                 }
                 <div class="summary-row total" aria-live="polite">
-                    <span>Cần thanh toán</span>
+                    <span>Tiền món</span>
                     <span>@Money.Format(total - discount)</span>
                 </div>
+                <small>Phí giao tính theo địa chỉ ở bước tiếp theo.</small>
                 @if (insufficient || total > int.MaxValue)
                 {
                     <p role="alert" class="coffee-stock-out">@(insufficient ? "Giảm số lượng hoặc xóa món hết hàng để tiếp tục." : "Đơn vượt giới hạn giá trị. Vui lòng giảm số lượng.")</p>

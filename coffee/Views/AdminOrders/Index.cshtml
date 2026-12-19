@@ -73,7 +73,7 @@
                     <td class="od-dish">
                         @if (item != null)
                         {
-                            <div><img src="@(Model.Images.GetValueOrDefault(item.ItemId) ?? "/images/menu/placeholder.svg")" data-menu-fallback alt="" width="30" height="30" />
+                            <div><img src="@(Model.Images.GetValueOrDefault(item.ItemId) ?? "/images/Menu/placeholder.svg")" data-menu-fallback alt="" width="30" height="30" />
                             <span><b title="@item.Name">@item.Name</b><small>@item.Quantity phần@(order.Items.Count > 1 ? $" · +{order.Items.Count - 1} món" : "")</small></span></div>
                         }
                     </td>

@@ -6,11 +6,12 @@ public static class MenuImages
 {
     public static string Existing(IWebHostEnvironment environment, string url)
     {
-        if (!url.StartsWith("/images/menu/", StringComparison.OrdinalIgnoreCase)) return url;
+        if (!url.StartsWith("/images/Menu/", StringComparison.OrdinalIgnoreCase)) return url;
+        url = "/images/Menu/" + url["/images/Menu/".Length..];
         var catalog = $"images/catalog/{Path.GetFileNameWithoutExtension(url)}.jpg";
         if (environment.WebRootFileProvider.GetFileInfo(catalog).Exists) return "/" + catalog;
         return environment.WebRootFileProvider.GetFileInfo(url.TrimStart('/')).Exists
-            ? url : "/images/menu/placeholder.svg";
+            ? url : "/images/Menu/placeholder.svg";
     }
 
     public static string Thumbnail(IWebHostEnvironment environment, Microsoft.AspNetCore.Mvc.IUrlHelper url, string originalUrl)
@@ -21,7 +22,7 @@ public static class MenuImages
             Guid.TryParse(originalUrl.AsSpan(lastSlash + 1), out var id))
             return url.Action("Thumbnail", "Menu", new { id })!;
 
-        if (originalUrl.StartsWith("/images/menu/", StringComparison.OrdinalIgnoreCase))
+        if (originalUrl.StartsWith("/images/Menu/", StringComparison.OrdinalIgnoreCase))
         {
             var name = Path.GetFileNameWithoutExtension(originalUrl);
             var catalog = $"images/catalog/{name}.jpg";

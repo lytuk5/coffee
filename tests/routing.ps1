@@ -27,7 +27,7 @@ $fields = @{
     DeliveryPin=$pin; Voucher='TEST10'; QuotedVoucher='11111'; QuotedFee='0'
 }
 function Get-Shipping($point, $destination=$address) {
-    $data = @{ address=$destination; deliveryPin=$point; checkoutToken=$fields.CheckoutToken
+    $data = @{ address=$destination; useCurrentLocation="true"; deliveryPin=$point; checkoutToken=$fields.CheckoutToken
         __RequestVerificationToken=Read-Field $page '__RequestVerificationToken' }
     Invoke-WebRequest "$base/Cart/Shipping" -WebSession $client -Method POST -Body $data -SkipHttpErrorCheck
 }
@@ -37,6 +37,8 @@ function Assert-Rejected {
 }
 $fields.Zone = 'Legacy'
 Assert-Rejected
+$unknown = Get-Shipping $shop 'Unknown test destination'
+if ($unknown.StatusCode -ne 400) { throw 'Unverified GPS accepted' }
 $response = Get-Shipping $pin
 if ($RoutingOffline) {
     if ($response.StatusCode -ne 400 -or !($response.Content | ConvertFrom-Json).error) { throw 'Missing routing error' }
@@ -52,6 +54,7 @@ $fee = ($meters - 1000) * 5
 if ($quote.remainingMs -lt 500000 -or $quote.remainingMs -gt 600000) { throw 'Invalid quote lifetime' }
 if ($fee -le 0 -or $quote.meters -ne $meters -or $quote.fee -ne $fee) { throw "Incorrect fee $($response.Content)" }
 if ($page -match 'data-route-button|pin-map' -or $page.IndexOf('checkout-bill') -lt $page.IndexOf('data-preview')) { throw 'Unexpected checkout layout' }
+$null = Submit '/Addresses/Save' (Get-Page '/Addresses').Content @{ address='Ben xe An Suong'; deliveryPin=$shop }
 $far = Get-Shipping $shop 'Ben xe An Suong'
 if ($far.StatusCode -ne 400 -or ($far.Content | ConvertFrom-Json).error -notmatch '10 km') { throw 'Outside range accepted' }
 $null = Submit '/Addresses/Save' (Get-Page '/Addresses').Content @{ address='Test nearby'; deliveryPin=$shop }

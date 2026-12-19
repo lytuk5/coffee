@@ -34,6 +34,17 @@
         else minimize.focus();
     });
 
+    document.querySelectorAll("[data-contact-order]").forEach(button => {
+        button.addEventListener("click", () => {
+            if (panel.hidden) launcher.click();
+            if (!input.value.trim() || input.value === input.dataset.draft) {
+                input.value = "Hỗ trợ đơn #" + button.dataset.contactOrder + " ";
+                input.dataset.draft = input.value;
+            }
+            if (!input.disabled) input.focus();
+        });
+    });
+
     minimize.addEventListener("click", () => {
         selectForDeletion(null);
         panel.hidden = true;

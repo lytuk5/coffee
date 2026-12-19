@@ -98,7 +98,8 @@ public class CartService(IHttpContextAccessor http, CafeDbContext database)
     {
         var items = GetItems();
         var existing = items.FirstOrDefault(i => i.Key == newItem.Key);
-        if ((existing?.Quantity ?? 0) + newItem.Quantity > 99 ||
+        if ((existing == null && items.Count >= 50) ||
+            (existing?.Quantity ?? 0) + newItem.Quantity > 99 ||
             (stockQuantity is int stock &&
                 items.Where(i => i.ItemId == newItem.ItemId).Sum(i => i.Quantity) + newItem.Quantity > stock))
             return false;

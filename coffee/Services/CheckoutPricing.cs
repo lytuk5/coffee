@@ -7,6 +7,10 @@ public static class CheckoutPricing
     public static string? Apply(CheckoutViewModel model, int subtotal, OnlineSettings settings,
         DeliveryRoutes routes, bool requireRoute)
     {
+        model.DeliveryRate = settings.PricePerKm == 0 ? "Miễn phí giao hàng" :
+            (settings.FreeKm > 0 ? $"Miễn phí {settings.FreeKm:0.##} km đầu, sau đó " : "") +
+            $"{settings.PricePerKm.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))}đ/km";
+        if (settings.MaxKm > 0) model.DeliveryRate += $" · Tối đa {settings.MaxKm:0.##} km";
         model.ShopPin = settings.ShopPin;
         var quote = routes.Read(settings, model.CheckoutToken, model.Address, model.DeliveryPin, model.RouteToken);
         if (quote == null) model.RouteToken = null;

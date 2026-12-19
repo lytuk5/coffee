@@ -54,6 +54,15 @@ foreach ($key in 'Content-Security-Policy','X-Content-Type-Options','X-Frame-Opt
 Require-True ($register.Headers['Cache-Control'] -match 'no-store') 'Page cache'
 $pwd = [guid]::NewGuid().ToString('N')
 $null = Send-Form '/Account/Register' $register @{ UserName='TestSecurity'; PhoneNumber='0912345678'; Password=$pwd; ConfirmPassword=$pwd }
+# Keep all six submissions in the same fixed window.
+$client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+$approval = Read-Page '/Account/Register'
+foreach ($n in 1..5) {
+    $limited = Send-Form '/Account/Register' $approval @{}
+    if ($n -lt 5) { Require-True ($limited.StatusCode -ne 429) 'Registration limited too early' }
+}
+Require-True ($limited.StatusCode -eq 429) 'Expected registration limit'
+'PASS registration rate limit'
 Require-True ((Query-Fixture 'SELECT COUNT(*) FROM AdminAccounts') -eq '0') 'Expected fresh fixture'
 $null = Query-Fixture "INSERT INTO AdminAccounts(UserName,PasswordHash) SELECT 'admin',PasswordHash FROM CustomerAccounts WHERE UserName='TestSecurity'"
 $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
@@ -145,9 +154,3 @@ Require-True ($data.Contains('97042201130000000003781') -and $data.Contains('540
 $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
 Require-True ((Read-Page "/Orders/TransferQr/$id").StatusCode -eq 404) 'QR scope'
 'PASS local VietQR bank, amount, reference and order ownership'
-$approval = Read-Page '/Account/Register'
-foreach ($n in 1..5) {
-    $limited = Send-Form '/Account/Register' $approval @{}
-}
-Require-True ($limited.StatusCode -eq 429) 'Expected registration limit'
-'PASS registration rate limit'

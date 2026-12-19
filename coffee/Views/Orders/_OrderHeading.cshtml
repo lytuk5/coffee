@@ -34,10 +34,14 @@
         }
         else
         {
-            <div><strong>Đơn hàng đang chờ xác nhận thanh toán.</strong>
-                <p>@(Model.ManualTransfer ? "Quán sẽ kiểm tra sao kê. Nếu đã chuyển tiền, vui lòng không chuyển lại." : $"Vui lòng chuyển {Money.Format(Model.TotalAmount)} trước {Model.DeadlineUtc.AddHours(7):HH:mm:ss} để quán xử lý đơn.")</p>
+            <div><strong>Chờ thanh toán @Money.Format(Model.TotalAmount)</strong>
+                <p>@(Model.ManualTransfer ? "Nếu đã chuyển tiền, vui lòng không chuyển lại." : $"Vui lòng chuyển {Money.Format(Model.TotalAmount)} trước {Model.DeadlineUtc.AddHours(7):HH:mm:ss} để quán xử lý đơn.")</p>
             </div>
             <a asp-action="Payment" asp-route-id="@Model.Id" asp-route-page="@ViewData["OrderPage"]" class="pay-btn pay-primary">Thanh toán ngay →</a>
+        }
+        @if (Model.ManualTransfer)
+        {
+            <partial name="_TransferContact" model="Model" />
         }
     </section>
 }

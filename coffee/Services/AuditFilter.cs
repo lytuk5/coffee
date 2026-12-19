@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
 using CafeDuaHau.Data;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +23,8 @@ public sealed class AuditFilter(CafeDbContext db, ILogger<AuditFilter> log) : IA
         var result = await next();
         actor = http.Items["AuthenticatedActor"] as string ?? actor;
         var outcome = result.Exception != null ? "Lỗi" :
-            !context.ModelState.IsValid ? "Từ chối" :
+            !context.ModelState.IsValid || result.Result is IStatusCodeActionResult { StatusCode: >= 400 } ||
+            context.Controller is Controller mvc && mvc.TempData.Peek("Error") != null ? "Từ chối" :
             http.Items["AuthenticatedActor"] != null ? "Đã đăng nhập" : "Đã nhận yêu cầu";
         try
         {

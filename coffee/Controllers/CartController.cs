@@ -98,7 +98,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             Quantity = quantity
         }, item.StockQuantity))
         {
-            TempData["Error"] = "Không thể thêm số lượng đã chọn. Vui lòng kiểm tra tồn kho và giới hạn 99 phần mỗi dòng trong giỏ.";
+            TempData["Error"] = "Không thể thêm số lượng đã chọn. Vui lòng kiểm tra tồn kho và giới hạn 50 dòng, 99 phần mỗi dòng trong giỏ.";
             return RedirectBack(returnUrl);
         }
 
@@ -114,6 +114,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
     private IActionResult CartResponse(List<CartItem>? items = null)
     {
         if (!InlineCart) return RedirectToAction(nameof(Index));
+        ViewData["UpdateError"] = TempData["Error"];
         items ??= cart.GetItems();
         PrepareCart(items);
         return PartialView("_CartContents", items);
@@ -196,7 +197,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             return RedirectToAction(nameof(Index));
 
         if (pricesChanged)
-            ModelState.AddModelError("", "Giá món đã thay đổi. Vui lòng kiểm tra tổng tiền trước khi đặt hàng.");
+            ModelState.AddModelError("", "Tên hoặc giá món đã thay đổi. Vui lòng kiểm tra tổng tiền trước khi đặt hàng.");
 
         if (OrderOwner.From(HttpContext).IsEmpty)
             OrderOwner.SetGuestCookie(HttpContext);
@@ -217,20 +218,13 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
 
     [HttpPost]
     [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("shipping")]
-    public async Task<IActionResult> Shipping(string? address, string? deliveryPin, Guid checkoutToken, bool useCurrentLocation)
+    public async Task<IActionResult> Shipping(string? address, Guid checkoutToken)
     {
         var settings = database.OnlineSettings.Find(1)!;
         if (!settings.TakingOrders || cart.GetVersion() != checkoutToken || cart.GetItems().Count == 0)
             return BadRequest(new { error = "Đơn hàng hoặc cài đặt đã thay đổi. Vui lòng mở lại trang thanh toán." });
-        var (pin, location, lookupError) = ResolveAddress(address, deliveryPin);
-        if (lookupError != null)
-        {
-            if (!useCurrentLocation || !MapPin.Valid(deliveryPin))
-                return BadRequest(new { error = lookupError, canLocate = true });
-            pin = deliveryPin;
-            location = "Giao tại vị trí hiện tại của bạn";
-        }
-        deliveryPin = pin;
+        var (deliveryPin, location, lookupError) = lookup.Find(address);
+        if (lookupError != null) return BadRequest(new { error = lookupError });
         var (token, error) = await routes.Calculate(settings, checkoutToken, address, deliveryPin, HttpContext.RequestAborted);
         if (error != null) return BadRequest(new { error });
         if (routes.Read(settings, checkoutToken, address, deliveryPin, token) is not { } quote)
@@ -268,7 +262,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
         if (cartChanged)
             ModelState.AddModelError("", "Giỏ hàng đã thay đổi. Vui lòng kiểm tra món và tổng tiền rồi xác nhận lại.");
         else if (pricesChanged)
-            ModelState.AddModelError("", "Giá món đã thay đổi. Vui lòng kiểm tra tổng tiền và xác nhận lại.");
+            ModelState.AddModelError("", "Tên hoặc giá món đã thay đổi. Vui lòng kiểm tra tổng tiền và xác nhận lại.");
 
         var settings = database.OnlineSettings.Find(1)!;
         var oldFee = model.QuotedFee;
@@ -279,7 +273,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             ModelState.Clear();
             if (!cartChanged && routes.Read(settings, model.CheckoutToken, model.Address, model.DeliveryPin, model.RouteToken) == null)
             {
-                var match = ResolveAddress(model.Address, model.DeliveryPin);
+                var match = lookup.Find(model.Address);
                 model.DeliveryPin = match.Pin;
                 if (match.Error != null) ModelState.AddModelError("", match.Error);
                 else
@@ -359,7 +353,8 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
         var (unavailableItem, discountChanged, menuChanged) = orders.Add(order, model.QuotedLoyaltyPercent, settings.Revision, model.CheckoutToken);
         if (discountChanged)
         {
-            ModelState.AddModelError("", "Ưu đãi đã thay đổi. Vui lòng kiểm tra tổng tiền và xác nhận lại.");
+            database.Entry(settings).Reload();
+            ModelState.AddModelError("", "Cấu hình quán hoặc ưu đãi đã thay đổi. Vui lòng kiểm tra tổng tiền và xác nhận lại.");
             return View(BuildCheckoutModel(model, items, subtotal));
         }
         if (menuChanged)
@@ -367,7 +362,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             if (!RefreshCart(items, out _, out subtotal))
                 return RedirectToAction(nameof(Index));
 
-            ModelState.AddModelError("", "Giá món đã thay đổi. Vui lòng kiểm tra tổng tiền và xác nhận lại.");
+            ModelState.AddModelError("", "Tên hoặc giá món đã thay đổi. Vui lòng kiểm tra tổng tiền và xác nhận lại.");
             return View(BuildCheckoutModel(model, items, subtotal));
         }
         if (unavailableItem != null)
@@ -425,7 +420,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
                 return false;
             }
 
-            pricesChanged |= item.Price != salePrice;
+            pricesChanged |= item.Price != salePrice || item.Name != current.Name;
             item.Price = salePrice;
             item.Name = current.Name;
         }
@@ -468,14 +463,6 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             .Select(item => new { item.Id, Available = item.IsPaused || item.IsSoldOut ? 0 : item.StockQuantity })
             .ToDictionary(item => item.Id, item => item.Available);
         return ids.ToDictionary(id => id, id => stock.TryGetValue(id, out var available) ? available : 0);
-    }
-
-    private (string? Pin, string? Label, string? Error) ResolveAddress(string? address, string? pin)
-    {
-        // Only reuse coordinates from the current customer's matching address.
-        if (MapPin.Valid(pin) && Addresses().Any(a => a.Address == address?.Trim() && a.DeliveryPin == pin))
-            return (pin, null, null);
-        return lookup.Find(address);
     }
 
     private List<SavedAddress> Addresses() => OrderOwner.From(HttpContext).AccountId is Guid id

@@ -2,6 +2,15 @@
 @inject CafeDuaHau.Data.CafeDbContext Db
 @{
     var item = Model.Item;
+    var menuFilters = new[] { "category", "sort", "q", "menuPage" }
+        .Where(Context.Request.Query.ContainsKey)
+        .ToDictionary(key => key, key => Context.Request.Query[key].ToString());
+    var menuLink = Url.Action("Index", "Menu", new {
+        category = menuFilters.GetValueOrDefault("category"),
+        sort = menuFilters.GetValueOrDefault("sort"),
+        q = menuFilters.GetValueOrDefault("q"),
+        page = menuFilters.GetValueOrDefault("menuPage")
+    }, null, null, "mon-" + item.Id);
     ViewData["Title"] = item.Name;
     var categoryName = ViewData["CategoryName"] as string;
     var ratingCounts = Model.RatingCounts;
@@ -12,7 +21,7 @@
 }
 
 <section class="dish-view">
-    <a class="dish-back" asp-action="Index" asp-fragment="thuc-don">← &nbsp; Quay lại thực đơn</a>
+    <a class="dish-back" href="@menuLink">← &nbsp; Quay lại thực đơn</a>
     <div class="menu-detail">
         <div data-menu-gallery>
             <div class="menu-detail-image">
@@ -97,37 +106,47 @@
 <section class="menu-reviews" id="reviews">
     <div class="dish-review-head">
         <h2>Đánh giá món (@reviewCount)</h2>
-        <details class="review-filter">
-            <summary class="btn-secondary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 4h20l-8 9v7l-4-2v-5z"/></svg>@(Model.SelectedRating is int rating ? $"Lọc · {rating} sao" : "Lọc đánh giá") ⌄</summary>
-            <nav class="review-filter-options" aria-label="Lọc đánh giá theo số sao">
-                <a asp-action="Details" asp-route-id="@item.Id" asp-fragment="reviews"
-                   aria-current="@(!Model.SelectedRating.HasValue ? "true" : null)">Tất cả đánh giá</a>
+        @if (reviewCount > 0)
+        {
+            <details class="review-filter">
+                <summary class="btn-secondary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 4h20l-8 9v7l-4-2v-5z"/></svg>@(Model.SelectedRating is int rating ? $"Lọc · {rating} sao" : "Lọc đánh giá") ⌄</summary>
+                <nav class="review-filter-options" aria-label="Lọc đánh giá theo số sao">
+                    <a asp-action="Details" asp-all-route-data="@menuFilters" asp-route-id="@item.Id" asp-fragment="reviews"
+                       aria-current="@(!Model.SelectedRating.HasValue ? "true" : null)">Tất cả đánh giá</a>
+                    @for (var stars = 5; stars >= 1; stars--)
+                    {
+                        <a asp-action="Details" asp-all-route-data="@menuFilters" asp-route-id="@item.Id" asp-route-rating="@stars" asp-fragment="reviews"
+                           aria-current="@(Model.SelectedRating == stars ? "true" : null)">@stars sao</a>
+                    }
+                </nav>
+            </details>
+        }
+    </div>
+    @if (reviewCount == 0)
+    {
+        <p>Chưa có đánh giá cho món này. Thành viên có thể đánh giá sau khi nhận món.</p>
+    }
+    else
+    {
+        <div class="review-overview">
+            <div class="dish-score">
+                <strong>@average.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)</strong> / 5
+                <div class="dish-stars" aria-hidden="true"><span style="width:@((int)Math.Round(average*20))%">★★★★★</span>☆☆☆☆☆</div>
+                <small>Dựa trên @reviewCount đánh giá</small>
+            </div>
+            <div class="review-breakdown" role="group" aria-label="Số lượt theo mức sao">
                 @for (var stars = 5; stars >= 1; stars--)
                 {
-                    <a asp-action="Details" asp-route-id="@item.Id" asp-route-rating="@stars" asp-fragment="reviews"
-                       aria-current="@(Model.SelectedRating == stars ? "true" : null)">@stars sao</a>
+                    var count = ratingCounts.GetValueOrDefault(stars);
+                    <a class="review-breakdown-row" asp-action="Details" asp-all-route-data="@menuFilters" asp-route-id="@item.Id" asp-route-rating="@stars" asp-fragment="reviews" aria-current="@(Model.SelectedRating == stars ? "true" : null)">
+                        <span>@stars sao</span>
+                        <meter min="0" max="@Math.Max(1,reviewCount)" value="@count" aria-hidden="true"></meter>
+                        <span class="review-breakdown-count">@count</span>
+                    </a>
                 }
-            </nav>
-        </details>
-    </div>
-    <div class="review-overview">
-        <div class="dish-score">
-            <strong>@average.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)</strong> / 5
-            <div class="dish-stars" aria-hidden="true"><span style="width:@((int)Math.Round(average*20))%">★★★★★</span>☆☆☆☆☆</div>
-            <small>@(reviewCount == 0 ? "Chưa có đánh giá cho món này" : $"Dựa trên {reviewCount} đánh giá")</small>
+            </div>
         </div>
-        <div class="review-breakdown" role="group" aria-label="Số lượt theo mức sao">
-            @for (var stars = 5; stars >= 1; stars--)
-            {
-                var count = ratingCounts.GetValueOrDefault(stars);
-                <a class="review-breakdown-row" asp-action="Details" asp-route-id="@item.Id" asp-route-rating="@stars" asp-fragment="reviews" aria-current="@(Model.SelectedRating == stars ? "true" : null)">
-                    <span>@stars sao</span>
-                    <meter min="0" max="@Math.Max(1,reviewCount)" value="@count" aria-hidden="true"></meter>
-                    <span class="review-breakdown-count">@count</span>
-                </a>
-            }
-        </div>
-    </div>
+    }
     @if (Model.CanReview)
     {
         <form method="post" asp-action="Review" asp-route-id="@item.Id" class="admin-form menu-detail-form">
@@ -137,7 +156,7 @@
             <button class="btn-primary">Gửi đánh giá</button>
         </form>
     }
-    @if (Model.Reviews.Count == 0 && Model.SelectedRating.HasValue)
+    @if (reviewCount > 0 && Model.Reviews.Count == 0 && Model.SelectedRating.HasValue)
     {
         <p>Chưa có đánh giá @Model.SelectedRating sao.</p>
     }
@@ -185,13 +204,13 @@
         <nav class="admin-actions order-pagination" aria-label="Phân trang đánh giá">
             @if (Model.Page > 1)
             {
-                <a class="btn-secondary" asp-action="Details" asp-route-id="@item.Id" asp-route-rating="@Model.SelectedRating"
+                <a class="btn-secondary" asp-action="Details" asp-all-route-data="@menuFilters" asp-route-id="@item.Id" asp-route-rating="@Model.SelectedRating"
                    asp-route-page="@(Model.Page - 1)" asp-fragment="reviews">Trang trước</a>
             }
             <span>Trang @Model.Page / @Model.PageCount</span>
             @if (Model.Page < Model.PageCount)
             {
-                <a class="btn-secondary" asp-action="Details" asp-route-id="@item.Id" asp-route-rating="@Model.SelectedRating"
+                <a class="btn-secondary" asp-action="Details" asp-all-route-data="@menuFilters" asp-route-id="@item.Id" asp-route-rating="@Model.SelectedRating"
                    asp-route-page="@(Model.Page + 1)" asp-fragment="reviews">Trang sau</a>
             }
         </nav>
