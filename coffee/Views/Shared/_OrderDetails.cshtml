@@ -73,7 +73,7 @@
     @if (!Model.CanReorder && MapPin.Valid(Model.DeliveryPin))
     {
         var coordinates = Model.DeliveryPin!.Split(',');
-        <a href="https://www.openstreetmap.org/?mlat=@coordinates[1]&amp;mlon=@coordinates[0]#map=18/@coordinates[1]/@coordinates[0]" target="_blank" rel="noreferrer">Xem điểm giao đã ghim ↗</a>
+        <a href="https://www.openstreetmap.org/?mlat=@coordinates[1]&amp;mlon=@coordinates[0]#map=18/@coordinates[1]/@coordinates[0]" target="_blank" rel="noreferrer">Xem điểm giao trên bản đồ ↗</a>
     }
 }
 else if (Model.Zone != null) { <p>Giao đến @Model.Zone · Phí giao @Money.Format(Model.DeliveryFee)</p> }

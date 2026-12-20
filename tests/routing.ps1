@@ -43,13 +43,11 @@ $response = Get-Shipping $pin
 if ($RoutingOffline) {
     if ($response.StatusCode -ne 400 -or !($response.Content | ConvertFrom-Json).error) { throw 'Missing routing error' }
     Assert-Rejected
-    'PASS unavailable OSRM blocks checkout'
+    'PASS unavailable Geoapify fixture blocks checkout'
     return
 }
 $quote = $response.Content | ConvertFrom-Json
-$url = if ($env:Osrm__BaseUrl) { $env:Osrm__BaseUrl } else { 'http://127.0.0.1:5050' }
-$raw = Invoke-RestMethod "$url/route/v1/driving/$shop;$($pin)?overview=false&radiuses=250;250"
-$meters = [math]::Round($raw.routes[0].distance, [MidpointRounding]::AwayFromZero)
+$meters = 3400
 $fee = ($meters - 1000) * 5
 if ($quote.remainingMs -lt 500000 -or $quote.remainingMs -gt 600000) { throw 'Invalid quote lifetime' }
 if ($fee -le 0 -or $quote.meters -ne $meters -or $quote.fee -ne $fee) { throw "Incorrect fee $($response.Content)" }
@@ -79,4 +77,4 @@ $fields.Remove('preview')
 $null = Submit '/Cart/Checkout' $preview $fields
 $total = 99999 + $fee
 if ((Invoke-TestSql "SELECT COUNT(*) FROM Orders WHERE RouteMeters=$meters AND DeliveryFee=$fee AND TotalAmount=$total AND VoucherDiscount=11111 AND DeliveryPin='$pin'") -ne '1') { throw 'Incorrect order' }
-"PASS OSRM $meters m, fee $fee, voucher 11111, total $total, saved pin, limits, tampering, COD"
+"PASS Geoapify fixture $meters m, fee $fee, voucher 11111, total $total, saved pin, limits, tampering, COD"

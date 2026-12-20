@@ -4,7 +4,7 @@ namespace CafeDuaHau.Models;
 
 public static class MapPin
 {
-    // Longitude first, as required by OSRM.
+    // Stored as longitude,latitude.
     public static bool Valid(string? pin)
     {
         if (pin == null || pin.Length > 48 || pin.Any(c => !char.IsAsciiDigit(c) && c is not ('.' or ','))) return false;

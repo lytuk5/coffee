@@ -223,7 +223,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
         var settings = database.OnlineSettings.Find(1)!;
         if (!settings.TakingOrders || cart.GetVersion() != checkoutToken || cart.GetItems().Count == 0)
             return BadRequest(new { error = "Đơn hàng hoặc cài đặt đã thay đổi. Vui lòng mở lại trang thanh toán." });
-        var (deliveryPin, location, lookupError) = lookup.Find(address);
+        var (deliveryPin, location, lookupError) = await lookup.Find(address, HttpContext.RequestAborted);
         if (lookupError != null) return BadRequest(new { error = lookupError });
         var (token, error) = await routes.Calculate(settings, checkoutToken, address, deliveryPin, HttpContext.RequestAborted);
         if (error != null) return BadRequest(new { error });
@@ -273,7 +273,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             ModelState.Clear();
             if (!cartChanged && routes.Read(settings, model.CheckoutToken, model.Address, model.DeliveryPin, model.RouteToken) == null)
             {
-                var match = lookup.Find(model.Address);
+                var match = await lookup.Find(model.Address, HttpContext.RequestAborted);
                 model.DeliveryPin = match.Pin;
                 if (match.Error != null) ModelState.AddModelError("", match.Error);
                 else

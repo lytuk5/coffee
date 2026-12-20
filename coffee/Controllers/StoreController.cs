@@ -40,10 +40,10 @@ public class AddressesController(CafeDbContext db, AddressLookup lookup) : Contr
     public IActionResult Index() => View(Mine.OrderByDescending(a => a.IsDefault).ToList());
 
     [HttpPost]
-    public IActionResult Save(string? address, bool primary, Guid? id)
+    public async Task<IActionResult> Save(string? address, bool primary, Guid? id)
     {
         address = address?.Trim() ?? "";
-        var match = lookup.Find(address);
+        var match = await lookup.Find(address, HttpContext.RequestAborted);
         if (match.Error != null || match.Pin == null)
         {
             ViewData["DraftId"] = id ?? Guid.Empty;

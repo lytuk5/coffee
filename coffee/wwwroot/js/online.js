@@ -59,13 +59,14 @@
                 if (destination.length < 6) {
                     feeLabel.textContent = "—";
                     state.textContent = destination ? "Nhập địa chỉ đầy đủ để tính phí." : "Nhập địa chỉ để xem phí giao hàng.";
+                    if (destination) output.textContent = "Thêm số nhà, tên đường hoặc tên địa điểm.";
                     return;
                 }
                 const controller = pending = new AbortController();
                 state.textContent = "Đang tính quãng đường…";
                 try {
                     const body = new URLSearchParams({
-                        address: destination, deliveryPin: fields.DeliveryPin.value, checkoutToken: fields.CheckoutToken.value,
+                        address: destination, checkoutToken: fields.CheckoutToken.value,
                         __RequestVerificationToken: fields.__RequestVerificationToken.value
                     });
                     const response = await fetch(route.dataset.route, { method: "POST", body, signal: controller.signal });
@@ -113,7 +114,7 @@
             form.querySelector("[data-address-book]")?.addEventListener("change", event => {
                 const selected = event.target.selectedOptions[0];
                 address.value = selected.value;
-                fields.DeliveryPin.value = selected.dataset.pin || "";
+                fields.DeliveryPin.value = "";
                 calculate();
             });
             if (!fields.RouteToken.value) calculate();

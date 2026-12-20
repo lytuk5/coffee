@@ -22,8 +22,40 @@ await p.waitForSelector('#checkout-state')
 assert.match(await p.innerText('#checkout-state'), /Nhập địa chỉ/)
 assert.equal(await p.getAttribute('#checkout-state','data-count'),'2')
 assert(await p.isDisabled('[data-checkout-submit]'))
+// Intercept only the deliberately failing and delayed quotes.
+const attempts=[]
+let delayed
+const release = new Promise(resolve => { delayed=resolve })
+await p.route('**/Cart/Shipping', async route=>{
+    const address=new URLSearchParams(route.request().postData()).get('address')
+    attempts.push(address)
+    if(address==='Rate limited') return route.fulfill({status:429,body:''})
+    if(address==='Network lost') return route.abort('internetdisconnected')
+    if(address==='Old address'){
+        await release
+        return route.fulfill({json:{token:'obsolete',deliveryPin:'106,10',fee:9999,meters:2000,remainingMs:600000}})
+    }
+    return route.continue()
+})
+await p.fill('#Address','Partial input')
+await p.fill('#Address','Rate limited')
+await p.waitForFunction(()=>document.querySelector('#address-result').textContent.includes('một phút'))
+assert.deepEqual(attempts,['Rate limited'])
+assert(await p.isDisabled('[data-checkout-submit]'))
+await p.fill('#Address','Network lost')
+await p.waitForFunction(()=>document.querySelector('#address-result').textContent.includes('thử lại'))
+assert.equal(await p.inputValue('#Address'),'Network lost')
+const pendingQuote=p.waitForRequest('**/Cart/Shipping')
+await p.fill('#Address','Old address')
+await pendingQuote
 await p.locator('[name=Address]').fill('Test street')
 await p.waitForFunction(()=>document.querySelector('[name=RouteToken]')?.value)
+const currentToken=await p.inputValue('[name=RouteToken]')
+delayed()
+await p.unrouteAll({behavior:'wait'})
+assert.equal(await p.inputValue('[name=RouteToken]'),currentToken)
+assert.notEqual(currentToken,'obsolete')
+console.log('PASS',width,'debounce, 429, offline, stale response')
 await p.selectOption('[name=PaymentMethod]','transfer')
 assert(await p.isVisible('[data-transfer-summary]'))
 await p.fill('[name=Address]','abc')
@@ -41,5 +73,66 @@ assert(await p.isDisabled('[data-checkout-submit]'))
 assert(!errors.length)
 console.log('PASS',width,'size, route, voucher, payment')
 }
+for(const role of ['guest','member','admin']) await orderForRecipient(b,role)
 }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
+
+async function orderForRecipient(browser, role) {
+    const base = process.env.ASPNETCORE_URLS
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, permissions: [] })
+    page.setDefaultTimeout(7500)
+    await page.addInitScript(() => {
+        window.requestedGps = false
+        for (const method of ["getCurrentPosition", "watchPosition"]) {
+            navigator.geolocation[method] = () => { window.requestedGps = true }
+        }
+    })
+    if (role !== "guest") {
+        const member = role === "member"
+        const action = member ? "Register" : "Login"
+        await page.goto(base + "/Account/" + action)
+        await page.fill("[name=UserName]", member ? "delivery_member" : "admin")
+        await page.fill("[name=Password]", "Smoke-test-only-797a")
+        if (member) {
+            await page.fill("[name=PhoneNumber]", "0900000002")
+            await page.fill("[name=ConfirmPassword]", "Smoke-test-only-797a")
+        }
+        await page.click('form[action*="' + action + '"] button.btn-primary')
+        await page.waitForSelector('form[action*="Logout"]', {state:"attached"})
+        if (member) {
+            await page.goto(base + "/Addresses")
+            await page.fill("[name=address]", "Test street")
+            await page.click('form[action*="Save"] .btn-primary')
+            await page.waitForSelector('[name=address][value="Test street"]')
+        }
+    }
+    await page.goto(base + "/Menu")
+    await page.locator("[data-mode=buyNow]").first().click()
+    await page.click("#modal-confirm")
+    await page.waitForSelector("#Address")
+    assert.equal(await page.locator("#PointsUserName").count(), role === "admin" ? 1 : 0)
+    if (role === "member") {
+        assert.equal(await page.inputValue("#Address"), "Test street")
+        await page.waitForFunction(() => !!document.querySelector("[name=RouteToken]").value)
+    }
+    await page.fill("#RecipientName", "Receiver " + role)
+    await page.fill("#RecipientPhone", "0900000003")
+    const destination = "Nguyen Binh Khiem, HCMC"
+    const shipping = page.waitForResponse(r => r.url().endsWith("/Cart/Shipping"))
+    await page.fill("#Address", destination)
+    const response = await shipping
+    const body = new URLSearchParams(response.request().postData())
+    assert.equal(body.get("address"), destination)
+    assert(!body.has("deliveryPin") && !body.has("useCurrentLocation"))
+    assert.equal(response.status(), 200)
+    await page.waitForFunction(() => !!document.querySelector("[name=RouteToken]").value)
+    assert(await page.locator("#Address").evaluate(el => el === document.activeElement))
+    assert.equal(await page.inputValue("[name=DeliveryPin]"), "106.705600,10.787800")
+    assert(!await page.evaluate(() => window.requestedGps))
+    assert(await page.isEnabled("[data-checkout-submit]"))
+    await page.click("[data-checkout-submit]")
+    await page.waitForURL("**/Orders*")
+    await page.locator(".history-card").first().getByText(destination, {exact:true}).waitFor()
+    console.log("PASS", role, "typed recipient address, automatic quote without GPS or blur, COD")
+    await page.close()
+}

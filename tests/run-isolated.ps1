@@ -1,17 +1,17 @@
-param([string[]]$Cases=@('Routing','RoutingOffline','Online','CartIsolation','Guest','Member','Operations','Security'),[switch]$Browser, [switch]$RealOsrm, [string]$AddressIndex)
+param([string[]]$Cases=@('Routing','RoutingOffline','Online','CartIsolation','Guest','Member','Operations','Security'),[switch]$Browser)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
 $dir=Join-Path $root coffee
-$fixture=Join-Path $PSScriptRoot 'addresses-test.tsv'
-if ($AddressIndex) { $AddressIndex=(Resolve-Path -LiteralPath $AddressIndex).Path }
+$liveKey=$env:Geoapify__ApiKey
 $env:ASPNETCORE_ENVIRONMENT='Development'
+$env:Delivery__Provider='Geoapify'
 $env:BankTransfer__BankCode='MB'
 $env:BankTransfer__BankName='Test bank'
 $env:BankTransfer__AccountNumber='0000000000'
 $env:BankTransfer__AccountName='TEST ONLY'
 $env:Logging__LogLevel__Default='Error'
 $mock=$null
-if (!$RealOsrm) {
+if (($Cases -ne 'GeoapifyLive')) {
     $mock=Start-Process node -ArgumentList 'mock-route.cjs' -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -PassThru
 }
 $failed=@()
@@ -21,8 +21,8 @@ try {
         $env:ConnectionStrings__CafeDatabase="Server=(localdb)\MSSQLLocalDB;Database=$db;Trusted_Connection=True;TrustServerCertificate=True"
         $port=Get-Random -Minimum 20000 -Maximum 40000
         $env:ASPNETCORE_URLS="http://127.0.0.1:$port"
-        $env:Osrm__BaseUrl=if($case -eq 'RoutingOffline'){'http://127.0.0.1:1'}elseif($RealOsrm){'http://127.0.0.1:5050'}else{'http://127.0.0.1:5898'}
-        $env:Osrm__AddressIndex=if($AddressIndex -and $case -notin 'Online','Routing','RoutingOffline'){$AddressIndex}else{$fixture}
+        $env:Geoapify__ApiKey=if($case -eq 'GeoapifyLive'){$liveKey}else{'local-fixture'}
+        $env:MockOffline=if($case -eq 'RoutingOffline'){'true'}else{'false'}
         "Running $case"
         if($case -eq 'Operations'){$env:BankTransfer__WebhookApiKey=[guid]::NewGuid().ToString('N')}else{$env:BankTransfer__WebhookApiKey=''}
         $probe="$env:ASPNETCORE_URLS/Menu"
@@ -46,6 +46,13 @@ try {
             }
             if((Invoke-WebRequest "$env:ASPNETCORE_URLS/Cart/Add" -Method Post -SkipHttpErrorCheck).StatusCode -ne 400){throw 'Expected 400'}
             if((Invoke-WebRequest "$env:ASPNETCORE_URLS/missing-test" -SkipHttpErrorCheck).StatusCode -ne 404){throw 'Expected 404'}
+            if($case -eq 'GeoapifyLive'){
+                sqlcmd -S '(localdb)\MSSQLLocalDB' -E -b -d $db -Q "UPDATE OnlineSettings SET ShopAddress='Test store',ShopPin='106.705600,10.787800',PricePerKm=5000,FreeKm=0,MaxKm=10,Paused=0,Opens='00:00',Closes='00:00'"
+                if($LASTEXITCODE){throw 'Fixture failed'}
+                node "$PSScriptRoot/browser-geoapify.cjs"
+                if($LASTEXITCODE){throw 'Geoapify checkout failed'}
+                continue
+            }
             $argsCase=@{}
             if($case -eq 'CartIsolation'){$argsCase.Guest=$true}
             if($case -eq 'Operations'){$argsCase.Webhook=$true}
@@ -62,6 +69,7 @@ try {
         }
     }
 } finally {
+    $env:Geoapify__ApiKey=$liveKey
     if($mock -and !$mock.HasExited){$mock.Kill()}
 }
 if($failed){throw "Failed $failed"}

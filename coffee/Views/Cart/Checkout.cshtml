@@ -73,15 +73,17 @@
                         <option value="">Chọn địa chỉ đã lưu</option>
                         @foreach (var entry in Model.Addresses)
                         {
-                            <option value="@entry.Address" selected="@(entry.Address == Model.Address && entry.DeliveryPin == Model.DeliveryPin)" data-pin="@entry.DeliveryPin">@entry.Address</option>
+                            <option value="@entry.Address" selected="@(entry.Address == Model.Address && entry.DeliveryPin == Model.DeliveryPin)">@entry.Address</option>
                         }
                     </select>
                 }
             }
             <label asp-for="Address"></label>
-            <textarea asp-for="Address" maxlength="400" autocomplete="street-address" rows="2" placeholder="Số nhà, tên đường hoặc tên địa điểm"></textarea>
+            <textarea asp-for="Address" aria-describedby="address-help address-result" maxlength="400" autocomplete="street-address" rows="2" placeholder="Số nhà, tên đường hoặc tên địa điểm"></textarea>
+            <small class="delivery-rate" id="address-help">Nhập địa chỉ người nhận để tự tính phí, không cần bật định vị.</small>
             <small class="delivery-rate">@Model.DeliveryRate · Tính theo mét, làm tròn đến đồng</small>
-            <output class="delivery-result" aria-live="polite"></output>
+            <partial name="_GeoapifyCredit" />
+            <output id="address-result" class="delivery-result" aria-live="polite"></output>
             <input type="hidden" asp-for="DeliveryPin" />
             <input type="hidden" asp-for="RouteToken" />
             <span asp-validation-for="Address" class="field-validation-error"></span>

@@ -4,70 +4,9 @@
 
 Website đặt món và quản lý quán cà phê. Khách có thể xem thực đơn, đặt món và theo dõi đơn hàng. Chủ quán có trang quản lý riêng để cập nhật món, xử lý đơn và trả lời tin nhắn của khách.
 
-## Giao hàng theo đường đi với Leaflet, OpenStreetMap và OSRM
+## Giao hàng với Geoapify
 
-Trong **Đơn hàng → Cài đặt bán online**, nhập địa chỉ, ghim vị trí quán và lưu đơn giá, km miễn phí, km tối đa (0 nghĩa là không giới hạn). Mọi đơn mới cần báo giá OSRM hợp lệ. Đơn giá 0 đồng vẫn yêu cầu tuyến hợp lệ.
-
-Khách nhập số nhà và tên đường hoặc tên địa điểm, ví dụ “287 Phan Văn Hớn, Quận 12” hoặc “Bến xe An Sương”. Hóa đơn dưới mã giảm giá tự cập nhật. Máy chủ tra địa chỉ cục bộ từ dữ liệu OpenStreetMap và tính đường bằng OSRM. Không cần đăng nhập để xem hóa đơn và đặt hàng. Khi không tìm thấy địa chỉ, khách có thể dùng vị trí hiện tại nếu đang ở điểm nhận (cần HTTPS hoặc localhost và quyền định vị). Khách có tài khoản cũng có thể chọn địa chỉ đã lưu. Cấu hình Osrm:AddressAliases liên kết địa chỉ cũ của địa điểm công cộng với tên trong dữ liệu OSM. Giỏ thành viên được lưu theo tài khoản trong SQL Server. Khi đăng xuất, website giữ giỏ thành viên và hiển thị lại giỏ khách vãng lai của phiên hiện tại. Không tự lấy tâm đường để tính phí.
-
-Máy chủ hỏi OSRM theo hồ sơ ô tô, tìm đường trong phạm vi 250 m quanh mỗi ghim và kiểm tra giới hạn trước khi làm tròn đến mét. Phí bằng `max(0, km đường đi − km miễn phí) × đơn giá`, làm tròn đến đồng. Với 2.562 m, miễn 1 km và 5.000đ/km, phí là 7.810đ. Voucher tính trên tiền món sau ưu đãi điểm. Sửa địa chỉ sẽ xóa ghim cũ. Trang thanh toán tự làm mới báo giá khi gần hết hạn và nhắc khách kiểm tra lại tổng tiền. Báo giá được bảo vệ trong 10 phút, gắn với giỏ, cấu hình, địa chỉ và ghim. Máy chủ tính lại phí từ số mét đã xác thực. Khi OSRM mất kết nối, báo giá hợp lệ còn hạn vẫn dùng được, không cấp báo giá mới.
-
-Dữ liệu địa chỉ © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Chạy lại Setup-OSRM.bat sau khi cập nhật để tạo tệp hcm/addresses.tsv. Trên VPS, chép tệp này và đặt Osrm__AddressIndex trỏ đến đường dẫn mà ứng dụng đọc được. Khởi động lại web sau khi thay tệp.
-
-### Cài OSRM tự động trên Windows
-
-1. Cài Docker Desktop, hoàn tất thiết lập ban đầu và chọn Linux containers. Máy cần Internet khi tải dữ liệu lần đầu.
-2. Nhấp đúp [Setup-OSRM.bat](Setup-OSRM.bat) ở thư mục gốc của dự án. Giữ nguyên thư mục `scripts` đi kèm. Chương trình mở Docker nếu cần, tải bản đồ Việt Nam từ Geofabrik, kiểm tra tệp, cắt vùng TP.HCM và chạy ba bước xử lý OSRM.
-3. Đợi dòng màu xanh `OK - http://127.0.0.1:5050` kèm số mét của tuyến thử. Sau đó chạy Visual Studio bằng F5. Trên cơ sở dữ liệu mới, nhớ lưu địa chỉ, ghim quán và giá giao hàng trong trang quản trị.
-
-Ưu tiên `D:\OSRM`. Nếu không có ổ D, chương trình dùng `%LOCALAPPDATA%\OSRM`. Có thể chép thư mục `hcm` đã xử lý vào đó trước khi chạy để tiết kiệm thời gian. Nếu đã có container `coffee-osrm`, chương trình dùng lại và kiểm tra tuyến thật. Nếu bị gián đoạn lúc xử lý, chạy lại file BAT. Nếu trùng cổng hoặc container cũ lỗi, kiểm tra `docker ps -a` và `docker logs coffee-osrm`. Chương trình không tự xóa container cũ.
-
-### Chạy trên Windows với Docker Desktop
-
-Mở Docker Desktop ở D:\Docker\App và chờ `docker info` trả về thông tin máy chủ Linux. Nếu container đã có, chỉ cần chạy các lệnh PowerShell sau. Cấu hình `unless-stopped` khởi động lại cùng Docker trừ khi đã chủ động dừng container.
-
-```powershell
-docker start coffee-osrm
-docker logs --tail 8 coffee-osrm
-$r = Invoke-RestMethod 'http://127.0.0.1:5050/route/v1/driving/106.698200,10.772500;106.705600,10.787800?overview=false&radiuses=250;250'
-$r.code
-$r.routes[0].distance
-```
-
-Đợi log báo `running and waiting for requests`. Kết quả mong đợi là `Ok` và khoảng cách tính bằng mét. Bản TP.HCM và vùng lân cận lưu ở D:\OSRM\hcm, giới hạn kinh độ 106.1–107.35 và vĩ độ 10.25–11.4. Tuyến sát biên có thể thiếu đường. Với quán ngoài vùng này, mở rộng hoặc thay vùng cắt rồi xử lý lại.
-
-### Tạo mới dữ liệu khi chưa có container
-
-Đặt tệp Việt Nam tại D:\OSRM\data\vn.osm.pbf. Dùng thư mục đích trống và cùng phiên bản image cho cả bốn lệnh OSRM. Nếu đã có bộ hcm, chọn tên thư mục khác để tránh ghi đè. Không ghép các tệp của hai lần xử lý.
-
-```powershell
-$img = 'ghcr.io/project-osrm/osrm-backend@sha256:e1929ae2818226284d7ef007329098a30851c11528ab3712bc9c8d68da78278b'
-$dir = 'D:\OSRM\hcm'
-New-Item -ItemType Directory -Path $dir -ErrorAction Stop
-docker run --rm -v D:\OSRM\data:/source:ro -v "${dir}:/data" $img sh -c 'apt-get update && apt-get install -y --no-install-recommends osmium-tool && osmium extract -s complete_ways -b 106.1,10.25,107.35,11.4 /source/vn.osm.pbf -o /data/hcm.osm.pbf'
-if ($LASTEXITCODE) { throw 'osmium' }
-docker run --rm -v "${dir}:/data" $img osrm-extract -t 3 -p /opt/car.lua /data/hcm.osm.pbf
-if ($LASTEXITCODE) { throw 'extract' }
-foreach ($step in 'osrm-partition','osrm-customize') {
-    docker run --rm -v "${dir}:/data" $img $step -t 3 /data/hcm.osrm
-    if ($LASTEXITCODE) { throw $step }
-}
-docker run -d --name coffee-osrm --restart unless-stopped -p 127.0.0.1:5050:5000 -v "${dir}:/data:ro" $img osrm-routed --algorithm mld /data/hcm.osrm
-```
-
-Cấu hình khu vực và topping cũ được lưu riêng trong LegacyDeliverySettings và LegacyAddressZones khi nâng cấp. Đơn lịch sử giữ nguyên thông tin lúc bán.
-
-### Triển khai trên VPS
-
-1. Sao lưu SQL Server và khóa Data Protection. Khi khởi động, ứng dụng tự chạy EF migrations tới TransferReviewAndRouteOnly. Kiểm tra trước trên bản sao, đặc biệt nếu từng lưu khóa bản đồ cũ vì migration bỏ cột ProtectedMapsKey.
-2. Chép toàn bộ `hcm.osrm*` lên VPS vào /srv/osrm. Dùng lệnh docker run cuối ở trên với volume `/srv/osrm:/data:ro` và đúng image theo digest. Chạy lại kiểm tra tuyến ngay trên VPS. Không cần máy Windows cá nhân hoạt động.
-3. Nếu web chạy trực tiếp trên VPS, giữ `Osrm__BaseUrl=http://127.0.0.1:5050`. Nếu cả hai cùng chạy Docker, nối chung mạng Docker riêng, bỏ phần -p và đặt `Osrm__BaseUrl=http://coffee-osrm:5000` trong container web. Không mở cổng định tuyến ra Internet.
-4. Chạy `dotnet publish coffee/do_an_1.csproj -c Release -o publish`. Cài ASP.NET Core 10 trên máy chủ và cấu hình `ConnectionStrings__CafeDatabase` trỏ đến SQL Server thay cho LocalDB. Bật HTTPS cho Kestrel, kể cả kết nối từ reverse proxy nếu dùng cấu hình hiện tại. Giữ thư mục khóa Data Protection bền vững và giới hạn truy cập nhật ký vì URL OSRM có tọa độ.
-5. Kiểm tra đăng nhập, lưu ghim, báo phí, tổng tiền và đặt đơn trước khi mở nhận đơn. Với lưu lượng lớn, bố trí máy chủ bản đồ nền phù hợp và giữ ghi công OpenStreetMap. Dịch vụ định tuyến và máy chủ ảnh bản đồ hoạt động độc lập.
-
-### Kiểm thử định tuyến
-
-Dùng PowerShell 7 và quy trình tạo database thử ở cuối README. Trên mỗi database thử mới, thay tham số kiểm thử bằng `-Routing` để so sánh /Cart/Shipping với OSRM thật, thử sửa phí và ghim, kiểm tra voucher, giới hạn và đơn COD. Lần khác đặt `Osrm__BaseUrl=http://127.0.0.1:5059` (cổng trống) trước khi khởi động web thử, dùng `-RoutingOffline` để kiểm tra chặn đơn. Không chạy bộ thử trên dữ liệu bán hàng.
+Xem [hướng dẫn cấu hình](docs/GEOAPIFY.md). Máy chủ cần Internet và khóa Geoapify. Trong cài đặt bán online, lưu ghim quán, đơn giá, số km miễn phí và giới hạn giao. Khách nhập địa chỉ người nhận. Sau khoảng 800 ms, website tự tra địa chỉ và tính tuyến ô tô. Phí bằng số km vượt phần miễn phí nhân đơn giá, làm tròn đến đồng. Báo giá có hiệu lực 10 phút. Nếu địa chỉ mơ hồ hoặc không tính được tuyến, website yêu cầu kiểm tra lại trước khi tạo đơn.
 
 ## Bán online
 
@@ -203,25 +142,7 @@ Nếu số tiền hoặc thông tin chuyển khoản không khớp, đơn vẫn 
 
 ### Chạy kiểm thử hồi quy đặt hàng
 
-Khởi động OSRM với dữ liệu TP.HCM trước khi thử đặt đơn.
-
-Cần PowerShell 7, `sqlcmd` và SQL Server LocalDB. Từ thư mục repo, khởi động một phiên riêng dùng cơ sở dữ liệu thử có tên bắt đầu bằng `CafeDuaHauTest_`:
-
-```powershell
-$env:ConnectionStrings__CafeDatabase = 'Server=(localdb)\MSSQLLocalDB;Database=CafeDuaHauTest_Checkout;Integrated Security=True;TrustServerCertificate=True'
-$env:ASPNETCORE_ENVIRONMENT = 'Development'
-$env:BankTransfer__Demo = 'false'
-$env:BankTransfer__BankName = 'Vietcombank'
-$env:BankTransfer__BankCode = 'VCB'
-$env:BankTransfer__WebhookApiKey = [guid]::NewGuid().ToString('N')
-$env:BankTransfer__AccountNumber = '00000000'
-$env:BankTransfer__AccountName = 'Test Account'
-dotnet run --project ./coffee/do_an_1.csproj --no-launch-profile --urls http://127.0.0.1:5579
-```
-
-Mở terminal khác và chạy `./tests/checkout-regression.ps1 -Database CafeDuaHauTest_Checkout`. Thêm `-Guest` để kiểm thử đặt hàng không đăng nhập và kiểm tra trình duyệt khác không thể xem hoặc hủy đơn. Kịch bản tạo tài khoản, đặt đơn và sửa dữ liệu món mẫu trong cơ sở dữ liệu thử.
-
-Để mô phỏng tự xác nhận chuyển khoản, dùng bộ dữ liệu giả ở trên. Trước khi chạy ứng dụng, đặt thêm `BankTransfer__WebhookApiKey` bằng một khóa ngẫu nhiên dành riêng cho phiên thử. Trong terminal kiểm thử, đặt `BankTransfer__WebhookApiKey`, `BankTransfer__BankCode` và `BankTransfer__AccountNumber` cùng giá trị như ở terminal chạy ứng dụng. Chạy lệnh kiểm thử với tham số `-Webhook` (có thể kết hợp -Guest). Kịch bản gửi giao dịch JSON thử vào localhost và kiểm tra kết quả trong LocalDB.
+Dùng PowerShell 7, SQL Server LocalDB, sqlcmd, Node.js, Chrome và playwright-core. Chạy `dotnet build coffee -c Release` rồi `./tests/run-isolated.ps1 -Browser`. Mỗi nhóm dùng cơ sở dữ liệu tạm và Geoapify giả lập. Để gọi API thật với địa chỉ công khai, dùng `./tests/run-isolated.ps1 -Cases GeoapifyLive`.
 
 ### Giỏ hàng, đồng bộ và tra cứu đơn
 

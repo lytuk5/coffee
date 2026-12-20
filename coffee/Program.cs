@@ -132,10 +132,19 @@ builder.Services.AddSession(options =>
 
 builder.Services.AddSingleton(builder.Configuration.GetSection("BankTransfer").Get<BankTransfer>() ?? new BankTransfer());
 builder.Services.AddScoped<CartService>();
-builder.Services.AddSingleton<AddressLookup>();
-builder.Services.AddHttpClient<DeliveryRoutes>(client => client.Timeout = TimeSpan.FromSeconds(8))
-    .RemoveAllLoggers() // Route URLs contain customer coordinates.
+if (builder.Configuration["Delivery:Provider"] is string deliveryProvider &&
+    !new[] { "GrabMaps", "Geoapify" }.Contains(deliveryProvider, StringComparer.OrdinalIgnoreCase))
+    throw new InvalidOperationException("Invalid Delivery:Provider.");
+builder.Services.AddSingleton<Geoapify>();
+builder.Services.AddHttpClient(nameof(Geoapify), client => client.Timeout = TimeSpan.FromSeconds(7))
+    .RemoveAllLoggers()
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<GrabMaps>();
+builder.Services.AddHttpClient(nameof(GrabMaps), client => client.Timeout = TimeSpan.FromSeconds(6))
+    .RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<AddressLookup>();
+builder.Services.AddSingleton<DeliveryRoutes>();
 builder.Services.AddDbContext<CafeDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("CafeDatabase")));
 builder.Services.AddScoped<OrderRepository>();

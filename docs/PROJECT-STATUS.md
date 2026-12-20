@@ -1,6 +1,8 @@
 # Dưa Hấu Coffee — Trạng thái dự án
 
-**Mốc mã nguồn đã kiểm tra** [f1bb38b](https://github.com/lytuk5/coffee/commit/f1bb38b6c168aa3bbb038cc9438afb7e7de871e3) trên [main](https://github.com/lytuk5/coffee/tree/main). Tài liệu ghi nhận kết quả các đợt phát triển và kiểm thử đến mốc này. Khi tiếp tục, đối chiếu với HEAD hiện tại.
+**Cập nhật bản đồ trên bản làm việc sau 8dfe3df** — Geoapify là dịch vụ mặc định. Xem [cấu hình và giới hạn kiểm thử](GEOAPIFY.md). Các kết quả định tuyến cục bộ của phiên bản trước chỉ có giá trị lịch sử.
+
+**Mốc mã nguồn đã kiểm tra trước đây** [f1bb38b](https://github.com/lytuk5/coffee/commit/f1bb38b6c168aa3bbb038cc9438afb7e7de871e3) trên [main](https://github.com/lytuk5/coffee/tree/main). Tài liệu ghi nhận kết quả các đợt phát triển và kiểm thử đến mốc này. Khi tiếp tục, đối chiếu với HEAD hiện tại.
 
 **Sau khi hoàn thiện luồng địa chỉ bên dưới**, chạy kiểm thử hồi quy trên bản clone sạch và tự động hóa các tình huống nhiều thiết bị, mất mạng, tranh tồn kho. Đã có bản chạy thử cục bộ. Chưa xác nhận khả năng chịu tải hay vận hành trên VPS.
 
@@ -10,16 +12,16 @@
 
 ### Câu lệnh để tiếp tục trong Codex
 
-> Hãy hoàn thiện việc tự nhận địa chỉ quán và địa chỉ giao hàng cho Dưa Hấu Coffee. Khi đặt hàng, khách vãng lai, thành viên và Admin đặt hàng hoặc đặt hộ chỉ cần nhập địa chỉ nhận. Sau khi người dùng ngừng gõ, hệ thống tự tìm tọa độ, lấy vị trí quán đã lưu, tính quãng đường thực tế bằng OSRM và cập nhật ngay phí ship cùng tổng hóa đơn. Không yêu cầu nhấn Enter, rời ô nhập, chọn gợi ý, ghim bản đồ hay bấm nút tính phí khi địa chỉ đã đủ rõ. Giữ thao tác xác nhận đơn hàng riêng.
+> Hãy hoàn thiện việc tự nhận địa chỉ quán và địa chỉ giao hàng cho Dưa Hấu Coffee. Khi đặt hàng, khách vãng lai, thành viên và Admin đặt hàng hoặc đặt hộ chỉ cần nhập địa chỉ nhận. Sau khi người dùng ngừng gõ, hệ thống tự tìm tọa độ, lấy vị trí quán đã lưu, tính quãng đường thực tế bằng Geoapify và cập nhật ngay phí ship cùng tổng hóa đơn. Không yêu cầu nhấn Enter, rời ô nhập, chọn gợi ý, ghim bản đồ hay bấm nút tính phí khi địa chỉ đã đủ rõ. Giữ thao tác xác nhận đơn hàng riêng.
 >
-> Khi Admin nhập hoặc sửa địa chỉ quán, tự xác định tọa độ, cập nhật ghim và tự lưu cặp địa chỉ–tọa độ hợp lệ trên máy chủ. Hiển thị trạng thái đang tìm, đã lưu hoặc cần bổ sung thông tin. Không yêu cầu Admin mở trình duyệt hay bật máy cá nhân liên tục. Chuẩn bị triển khai website, SQL Server, chỉ mục địa chỉ và OSRM trên hạ tầng chạy liên tục, độc lập với máy Admin. Kiểm thử thực tế và ghi rõ phần nào đã chạy được, phần nào còn thiếu hạ tầng.
+> Khi Admin nhập hoặc sửa địa chỉ quán, tự xác định tọa độ, cập nhật ghim và tự lưu cặp địa chỉ–tọa độ hợp lệ trên máy chủ. Hiển thị trạng thái đang tìm, đã lưu hoặc cần bổ sung thông tin. Không yêu cầu Admin mở trình duyệt hay bật máy cá nhân liên tục. Chuẩn bị triển khai website, SQL Server, và kết nối Geoapify trên hạ tầng chạy liên tục, độc lập với máy Admin. Kiểm thử thực tế và ghi rõ phần nào đã chạy được, phần nào còn thiếu hạ tầng.
 
 ### Tiêu chí nghiệm thu
 
 - Thử gõ, dán, tự điền, chọn địa chỉ đã lưu, sửa và xóa địa chỉ ở cả ba vai trò. Khi địa chỉ đủ rõ, hóa đơn dưới mã giảm giá tự hiện chi tiết món, số lượng, khoảng cách, phí giao, giảm giá và tổng tiền. Không tự gửi đơn.
 - Chờ người dùng ngừng gõ khoảng 800 ms trước khi tra cứu. Hủy hoặc bỏ qua phản hồi cũ. Khi địa chỉ thay đổi, xóa báo giá cũ ngay. Nếu kết quả mơ hồ, yêu cầu nhập thêm phường/xã hoặc tỉnh/thành phố, không tự đoán tọa độ.
 - Chỉ Admin được sửa vị trí quán. Lưu địa chỉ và tọa độ cùng lúc khi kết quả rõ ràng, không lưu theo các cài đặt khác đang sửa. Giữ vị trí hợp lệ trước đó nếu tra cứu thất bại. Tải lại trang và đăng nhập từ máy khác để xác nhận đã lưu.
-- Tính từ quán đến điểm nhận theo công thức ở mục 4. Máy chủ kiểm tra lại báo giá, giới hạn giao, tọa độ và phí trước khi tạo đơn. Khi quán đổi vị trí hoặc đơn giá, vô hiệu báo giá cũ và tính lại. Không cho đặt với phí chưa xác định, kể cả khi OSRM mất kết nối.
+- Tính từ quán đến điểm nhận theo công thức ở mục 4. Máy chủ kiểm tra lại báo giá, giới hạn giao, tọa độ và phí trước khi tạo đơn. Khi quán đổi vị trí hoặc đơn giá, vô hiệu báo giá cũ và tính lại. Không cho đặt với phí chưa xác định, kể cả khi Geoapify mất kết nối.
 - Kiểm tra trên điện thoại và máy tính. Sau khi triển khai, tắt máy cá nhân của Admin, dùng thiết bị khác qua mạng ngoài để thử nhập địa chỉ và nhận báo giá. Đóng tab Admin khi máy chủ vẫn chạy cục bộ chưa đủ để xác nhận tiêu chí này.
 
 ## 1. Bắt đầu phiên làm việc mới
@@ -36,7 +38,7 @@ git log -5 --oneline
 git diff --stat f1bb38b HEAD
 dotnet --list-sdks
 dotnet build .\Coffe.slnx -c Release
-docker ps -a --filter name=coffee-osrm
+dotnet run --project tests/GrabMapsTests -c Release
 ```
 
 ## 2. Kiến trúc và phạm vi
@@ -66,11 +68,11 @@ docker ps -a --filter name=coffee-osrm
 
 ## 4. Bản đồ và phí giao hàng
 
-- OpenStreetMap và Leaflet để hiển thị bản đồ. OSRM tính tuyến ô tô. Chỉ mục địa chỉ cục bộ và bộ dữ liệu định tuyến là hai thành phần riêng, cần kiểm tra cả hai.
-- Máy phát triển dùng Docker Desktop ở `D:\Docker`, dữ liệu tại `D:\OSRM`, tệp nguồn `D:\OSRM\data\vn.osm.pbf`. Ưu tiên TP.HCM và lân cận trên máy RAM 16 GB. Không mặc định dữ liệu phục vụ toàn quốc.
-- Trên máy mới dùng [Setup-OSRM.bat](../Setup-OSRM.bat) theo README. Nếu có sẵn dữ liệu thì kiểm tra trước khi chạy lại. Container `coffee-osrm` phục vụ tại `http://127.0.0.1:5050`. Docker cần chạy khi website dùng OSRM cục bộ.
-- Trên VPS cấu hình `Osrm__BaseUrl` và `Osrm__AddressIndex` theo đường dẫn trên máy chủ. Khi web ở container khác, dùng mạng riêng và tên dịch vụ. Không phụ thuộc máy cá nhân. Dùng HTTPS cho định vị ngoài localhost.
-- Phí bằng `max(0, km đường đi − km miễn phí) × đơn giá mỗi km`, làm tròn đến đồng. Kiểm tra giới hạn giao, báo giá có hiệu lực 10 phút. Khi thiếu tuyến hợp lệ, báo lỗi và chặn đặt đơn. Không tự miễn phí khi OSRM lỗi.
+- [Geoapify](GEOAPIFY.md) tra địa chỉ và tính tuyến ô tô. Leaflet hiển thị vị trí quán. Không cần dịch vụ bản đồ cục bộ.
+- Khóa đặt trong User Secrets khi phát triển hoặc Geoapify__ApiKey trên máy chủ.
+- Kiểm thử Chrome bằng tests/run-isolated.ps1 -Cases GeoapifyLive trên LocalDB riêng.
+- Số nhà trong hẻm chưa có dữ liệu tin cậy phải được xác minh trước khi tính phí.
+- Phí bằng `max(0, km đường đi − km miễn phí) × đơn giá mỗi km`, làm tròn đến đồng. Kiểm tra giới hạn giao, báo giá có hiệu lực 10 phút. Khi thiếu tuyến hợp lệ, báo lỗi và chặn đặt đơn. Không tự miễn phí khi Geoapify lỗi.
 - Đọc [AddressLookup](../coffee/Services/AddressLookup.cs), [DeliveryRoutes](../coffee/Services/DeliveryRoutes.cs) và [CartController](../coffee/Controllers/CartController.cs) khi xử lý lỗi định vị hoặc hóa đơn.
 
 ## 5. Bằng chứng kiểm thử đã có
@@ -111,14 +113,28 @@ Các kịch bản khác nằm trong [routing.ps1](../tests/routing.ps1), [order-
 | P0 trước khi triển khai | Clone sạch, kiểm tra migration từ database cũ trên bản sao, sao lưu và khôi phục thử | Khởi động được, giữ nguyên đơn và tài khoản cũ, giỏ mới dùng được sau khi khởi động lại |
 | P0 | Tự động hóa tranh kho, sửa cùng giỏ đồng thời, 2 thiết bị cùng dùng điểm, bấm đặt nhiều lần, hủy đồng thời với đổi trạng thái | Không âm kho, không mất thay đổi âm thầm, không trừ hoặc hoàn hai lần, không tạo đơn trùng |
 | P0 | Kiểm tra quyền riêng tư và phiên hết hạn khi mở nhiều tab, đổi tài khoản, đăng xuất, mất cookie | Không lộ giỏ, địa chỉ, đơn, chat hoặc quyền thao tác của tài khoản trước |
-| P0 | Kiểm tra OSRM và chỉ mục trên máy mới, địa chỉ trùng, hẻm, chung cư, ngoài vùng, sát ngưỡng miễn phí và giới hạn giao, báo giá hết hạn, đổi địa chỉ nhanh | Không đoán sai điểm giao hay giữ báo giá cũ. Lỗi định tuyến không tạo đơn miễn phí |
+| P0 | Kiểm tra Geoapify trên máy mới, địa chỉ trùng, hẻm, chung cư, ngoài vùng, sát ngưỡng miễn phí và giới hạn giao, báo giá hết hạn, đổi địa chỉ nhanh | Không đoán sai điểm giao hay giữ báo giá cũ. Lỗi định tuyến không tạo đơn miễn phí |
 | P1 | Kiểm thử mất mạng, khởi động lại dịch vụ, mở nhiều tab Admin, chat và SignalR kết nối lại | Không mất nội dung đang nhập, không nhân đôi thông báo, hiển thị đúng trạng thái sau kết nối lại |
 | P1 | Đối chiếu doanh thu và Excel với SQL theo ngày, tháng, năm và múi giờ Việt Nam | Phân biệt đơn hủy, chưa giao, đã giao, giảm giá, phí ship và hoàn tiền |
 | P1 | Kiểm thử Admin sửa đồng thời, upload ảnh lỗi, đổi size, thay đổi giá và giờ mở cửa qua nửa đêm | Cảnh báo xung đột, bảo toàn dữ liệu, chặn đơn khi quán đóng |
 | P1 | Rà giao diện khách và Admin ở 320, 375, 390, 430, 768, 1024, 1366, 1440, 1920 px và điện thoại thật | Kiểm tra popup, bàn phím ảo, nút bị che, loading, trạng thái trống, lỗi mạng và nội dung dài |
 | P1 | Đo tải tăng dần trên môi trường riêng, theo dõi thời gian phản hồi, truy vấn SQL, CPU, RAM, lỗi HTTP và JavaScript | Ghi số liệu trước và sau tối ưu. Không thử tải lên hệ thống công khai |
-| P2 | Chuẩn bị VPS, HTTPS, sao lưu định kỳ, lưu khóa Data Protection, giám sát SQL, OSRM và log | Diễn tập khởi động máy chủ và phục hồi khi dịch vụ lỗi, không phụ thuộc máy cá nhân |
+| P2 | Chuẩn bị VPS, HTTPS, sao lưu định kỳ, lưu khóa Data Protection, giám sát SQL, Geoapify và log | Diễn tập khởi động máy chủ và phục hồi khi dịch vụ lỗi, không phụ thuộc máy cá nhân |
 | Tạm hoãn | SMS Twilio thật và giao dịch tiền thật | Chỉ tiếp tục khi có yêu cầu riêng và môi trường phù hợp |
+
+### Đặt cho người nhà ở địa chỉ khác — câu lệnh cho phiên sau
+
+> Khi khách gõ hoặc dán vào ô “Địa chỉ nhận hàng”, tự tra cứu sau khoảng 800 ms ngừng nhập, ngay cả khi con trỏ vẫn ở trong ô. Nếu xác định được duy nhất địa chỉ hợp lệ, tự tính tuyến từ quán đến địa chỉ vừa nhập và cập nhật quãng đường, phí giao, tổng tiền. Không cần bấm “Dùng vị trí hiện tại”, cấp quyền GPS, nhấn Enter, rời ô hay chọn gợi ý. Áp dụng cho khách vãng lai, thành viên và Admin, kể cả khi đặt hộ người nhà ở nơi khác. Nếu chưa nhận diện được địa chỉ, hướng dẫn bổ sung thông tin ngay dưới ô nhập rồi tự tra lại khi khách gõ tiếp. Không chuyển sang dùng vị trí thiết bị. Chỉ gửi đơn khi người mua xác nhận.
+
+**Phương án xử lý đề xuất, chưa triển khai**
+
+1. Phân biệt lỗi nhận dạng văn bản với thiếu dữ liệu. Khi kiểm tra bản chỉ mục cục bộ, có đường Nguyễn Văn Quá nhưng thiếu số nhà trong ảnh. Việc bỏ phần tổ hoặc khu phố không tự bổ sung được tọa độ. OSRM cần tọa độ trước khi tính đường.
+2. Giữ nguyên địa chỉ đầy đủ cho người giao hàng. Tạo riêng chuỗi tra cứu đã chuẩn hóa dấu, khoảng trắng, “Tổ”, “KP”, “khu phố”, phường và quận. Thử khớp số nhà, hẻm và tên đường, dùng thông tin hành chính để loại kết quả sai. Không bỏ số hẻm, chữ cái sau số nhà hoặc bỏ qua quận mâu thuẫn.
+3. Nếu thiếu số nhà, ưu tiên cập nhật chỉ mục địa chỉ hoặc bổ sung điểm đã xác minh. Nếu cần dịch vụ tra cứu khác, đánh giá độ phủ, chi phí và quyền riêng tư trước khi tích hợp. Không lấy tọa độ nhà gần nhất hoặc tâm đường làm điểm giao chính xác.
+4. Nếu còn nhiều kết quả, hiện gợi ý ngay dưới ô nhập và cho bổ sung phường/quận. Nếu vẫn không có điểm khớp, cho phép dán tọa độ hoặc liên kết vị trí do người nhận chia sẻ, hoặc chọn một địa điểm giao cụ thể gần nhà mà người nhận đồng ý. Chỉ dùng điểm thay thế khi người mua xác nhận. Không yêu cầu dùng nút GPS để giải quyết lỗi tra cứu địa chỉ.
+5. Máy chủ xác minh điểm giao, tính lại tuyến, giới hạn và phí. Khi sửa địa chỉ, hủy yêu cầu cũ và bỏ tọa độ cũ kể cả khi đã dùng GPS. Nếu chưa xác định được B, giải thích bước tiếp theo, không hiển thị phí 0đ hay cho xác nhận đơn sai vị trí.
+
+**Kiểm thử bắt buộc** — thử từ chối quyền GPS, giả lập GPS ở A cách xa B, nhập địa chỉ có và không có tổ/khu phố, số nhà chưa có trong dữ liệu, đường trùng tên, đổi từ GPS sang địa chỉ B và sửa nhanh B thành C. Đối chiếu điểm cuối Geoapify, phí trên hóa đơn và điểm giao lưu trong đơn. Cùng điểm B và cùng cấu hình quán phải cho cùng quãng đường, phí giao ở cả ba vai trò, bất kể người đặt đang ở đâu.
 
 ### Hồ sơ cho đợt QA tiếp theo
 

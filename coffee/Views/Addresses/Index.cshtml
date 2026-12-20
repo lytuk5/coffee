@@ -11,6 +11,7 @@
         <a asp-controller="Menu" asp-action="Index">← Xem thực đơn</a>
     }
     <h1>Sổ địa chỉ</h1>
+    <partial name="_GeoapifyCredit" />
     <p>Nhập số nhà và tên đường hoặc tên địa điểm. Quán tự tìm điểm giao khi bạn lưu.</p>
     @foreach (var row in Model.Append(new SavedAddress()))
     {
