@@ -1,7 +1,9 @@
 (() => {
     const lock = "dua-hau-guest:" + location.origin;
     const {reset, token} = document.currentScript.dataset;
+    const marker = "coffee.guestTab";
     if (!reset) {
+        try { sessionStorage.setItem(marker, "open"); } catch { /* Storage disabled. */ }
         if (navigator.locks) {
             const lifetime = new Promise(resolve => window.addEventListener("pagehide", resolve, {once:true}));
             navigator.locks.request(lock, {mode:"shared"}, () => lifetime);
@@ -13,10 +15,13 @@
     }
 
     async function enter() {
-        const reload = performance.getEntriesByType("navigation")[0]?.type === "reload";
+        const navigation = performance.getEntriesByType("navigation")[0]?.type;
+        let sameTab = false;
+        try { sameTab = navigation === "navigate" && sessionStorage.getItem(marker) === "open"; }
+        catch { /* Fall back to the open-tab check. */ }
         const anotherTab = navigator.locks &&
             await navigator.locks.request(lock, {ifAvailable:true}, acquired => !acquired);
-        if (!reload && !anotherTab) {
+        if (navigation !== "reload" && !sameTab && !anotherTab) {
             const response = await fetch(reset, {
                 method:"POST", headers:{"RequestVerificationToken":token}, redirect:"error"
             });

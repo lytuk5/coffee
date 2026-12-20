@@ -2,6 +2,7 @@ param([string[]]$Cases=@('Routing','RoutingOffline','Online','CartIsolation','Gu
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
 $dir=Join-Path $root coffee
+$previousPassword=$env:COFFEE_TEST_PASSWORD
 $liveKey=$env:Geoapify__ApiKey
 $env:ASPNETCORE_ENVIRONMENT='Development'
 $env:Delivery__Provider='Geoapify'
@@ -53,11 +54,17 @@ try {
                 if($LASTEXITCODE){throw 'Geoapify checkout failed'}
                 continue
             }
+            $env:COFFEE_TEST_PASSWORD=[guid]::NewGuid().ToString('N')
             $argsCase=@{}
             if($case -eq 'CartIsolation'){$argsCase.Guest=$true}
             if($case -eq 'Operations'){$argsCase.Webhook=$true}
-            if($case -ne 'Member'){$argsCase[$case]=$true}
+            if($case -eq 'Cancellation'){$argsCase.Online=$true}
+            elseif($case -ne 'Member'){$argsCase[$case]=$true}
             & "$PSScriptRoot/checkout-regression.ps1" -Database $db -Port $port @argsCase
+            if($case -eq 'Cancellation'){
+                node "$PSScriptRoot/browser-cancellation.cjs"
+                if($LASTEXITCODE){throw 'Cancellation browser test failed'}
+            }
             if($Browser -and $case -eq 'Online'){
                 node "$PSScriptRoot/browser-checkout.cjs"
                 if($LASTEXITCODE){throw 'Browser checkout failed'}
@@ -69,6 +76,7 @@ try {
         }
     }
 } finally {
+    $env:COFFEE_TEST_PASSWORD=$previousPassword
     $env:Geoapify__ApiKey=$liveKey
     if($mock -and !$mock.HasExited){$mock.Kill()}
 }

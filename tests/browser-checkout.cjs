@@ -1,3 +1,4 @@
+if (!process.env.COFFEE_TEST_PASSWORD) throw new Error('Use tests/run-isolated.ps1')
 const {chromium}=require("playwright-core"), assert=require("assert");
 (async()=>{
 assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.ASPNETCORE_URLS));
@@ -94,10 +95,10 @@ async function orderForRecipient(browser, role) {
         const action = member ? "Register" : "Login"
         await page.goto(base + "/Account/" + action)
         await page.fill("[name=UserName]", member ? "delivery_member" : "admin")
-        await page.fill("[name=Password]", "Smoke-test-only-797a")
+        await page.fill("[name=Password]", process.env.COFFEE_TEST_PASSWORD)
         if (member) {
             await page.fill("[name=PhoneNumber]", "0900000002")
-            await page.fill("[name=ConfirmPassword]", "Smoke-test-only-797a")
+            await page.fill("[name=ConfirmPassword]", process.env.COFFEE_TEST_PASSWORD)
         }
         await page.click('form[action*="' + action + '"] button.btn-primary')
         await page.waitForSelector('form[action*="Logout"]', {state:"attached"})
@@ -132,6 +133,19 @@ async function orderForRecipient(browser, role) {
     assert.equal(await page.inputValue("[name=DeliveryPin]"), "106.705600,10.787800")
     assert(!await page.evaluate(() => window.requestedGps))
     assert(await page.isEnabled("[data-checkout-submit]"))
+    if (role !== "admin") {
+        await page.fill("#Note", "Test F5")
+        const refreshed = page.waitForResponse(r => r.url().endsWith("/Cart/Shipping"))
+        await page.reload()
+        const quote = await refreshed
+        assert.equal(quote.status(), 200)
+        assert.equal(new URLSearchParams(quote.request().postData()).get("address"), destination)
+        assert.equal(await page.inputValue("#Address"), destination)
+        assert.equal(await page.inputValue("#RecipientName"), "Receiver " + role)
+        assert.equal(await page.inputValue("#RecipientPhone"), "0900000003")
+        assert.equal(await page.inputValue("#Note"), "Test F5")
+        await page.waitForFunction(() => !!document.querySelector("[name=RouteToken]").value)
+    }
     await page.click("[data-checkout-submit]")
     await page.waitForURL("**/Orders*")
     await page.locator(".history-card").first().getByText(destination, {exact:true}).waitFor()
@@ -139,6 +153,8 @@ async function orderForRecipient(browser, role) {
     if(role==="guest"){
         assert(!(await context.cookies()).some(c=>c.name.includes("GuestOrders")))
         await page.reload()
+        await page.locator(".history-card").first().waitFor()
+        await page.goto(base+"/Orders")
         await page.locator(".history-card").first().waitFor()
         const menu=await context.newPage()
         menu.setDefaultTimeout(8000)
@@ -149,6 +165,8 @@ async function orderForRecipient(browser, role) {
         await menu.reload()
         await menu.waitForSelector('[data-cart-summary]:not([hidden])')
         await page.close()
+        await menu.goto(base+"/Menu")
+        await menu.waitForSelector('[data-cart-summary]:not([hidden])')
         const stillOpen=await context.newPage()
         await stillOpen.goto(base+"/Orders")
         await stillOpen.locator(".history-card").first().waitFor({timeout:6000})

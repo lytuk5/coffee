@@ -42,6 +42,12 @@ public class Order
     public DateTime DeadlineUtc => (CreatedAtUtc ?? CreatedAt.AddHours(-7)).AddMinutes(PaymentMinutes);
     public bool AwaitsTransfer => Status == OrderStatus.Pending && PaymentMethod == "transfer" && !TransferConfirmedAtUtc.HasValue;
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
+    public const int CancellationMinutes = 5;
+    public DateTime DirectCancelUntilUtc => (CreatedAtUtc ?? CreatedAt.AddHours(-7)).AddMinutes(CancellationMinutes);
+    public Guid? CancellationRequestId { get; set; }
+    public DateTime? CancellationRequestedUtc { get; set; }
+    public DateTime? CancellationDeniedUtc { get; set; }
+    public bool CancellationPending => CancellationRequestId.HasValue && !CancellationDeniedUtc.HasValue && !CanReorder;
     public bool CanReorder => Status is OrderStatus.Cancelled or OrderStatus.Delivered;
     public DateTime CreatedAt { get; set; }
     public DateTime? CreatedAtUtc { get; set; }

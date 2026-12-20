@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1010" width="1440" height="1010" font-family="Segoe UI,Arial,sans-serif" fill="#163349">
+<title>Dưa Hấu Coffee • Quan hệ cơ sở dữ liệu</title>
+<desc>15 bảng, 10 khóa ngoại. Mỗi đường nối ghi số bản ghi ở hai đầu. Các bảng phía dưới không có khóa ngoại.</desc>
+<rect width="1440" height="1010" fill="#f2f6f8"/>
+<text x="40" y="46" font-size="16" font-weight="700" fill="#00766b">DƯA HẤU COFFEE    /    CƠ SỞ DỮ LIỆU</text>
+<text x="40" y="90" font-size="34" font-weight="700" fill="#163349">Sơ đồ quan hệ giữa các bảng</text>
+<text x="870" y="47" font-size="20" font-weight="500" fill="#163349">15 bảng    •    10 khóa ngoại    •    SQL Server</text>
+<text x="870" y="84" font-size="17" font-weight="500" fill="#163349">1  đúng một      0..1  tối đa một      0..N  không hoặc nhiều</text>
+<rect x="40" y="130" width="280" height="115" rx="10" fill="white" stroke="#cbdbe0"/><path d="M40 174v-34q0 -10 10 -10h260q10 0 10 10v34Z" fill="#116e68"/>
+<text x="56" y="159" font-size="20" font-weight="700" fill="white">CustomerCarts</text>
+<text x="54" y="200" font-size="13" font-weight="700" fill="#116e68">PK/FK</text>
+<text x="110" y="200" font-size="16" font-weight="500" fill="#163349">CustomerId</text>
+<text x="54" y="227" font-size="13" font-weight="700" fill="#116e68"></text>
+<text x="110" y="227" font-size="16" font-weight="500" fill="#163349">Revision</text>
+<rect x="40" y="267" width="280" height="142" rx="10" fill="white" stroke="#cbdbe0"/><path d="M40 311v-34q0 -10 10 -10h260q10 0 10 10v34Z" fill="#116e68"/>
+<text x="56" y="296" font-size="20" font-weight="700" fill="white">SavedAddresses</text>
+<text x="54" y="337" font-size="13" font-weight="700" fill="#116e68">PK</text>
+<text x="110" y="337" font-size="16" font-weight="500" fill="#163349">Id</text>
+<text x="54" y="364" font-size="13" font-weight="700" fill="#116e68">FK</text>
+<text x="110" y="364" font-size="16" font-weight="500" fill="#163349">CustomerId</text>
+<text x="54" y="391" font-size="13" font-weight="700" fill="#116e68"></text>
+<text x="110" y="391" font-size="16" font-weight="500" fill="#163349">IsDefault</text>
+<rect x="40" y="431" width="280" height="142" rx="10" fill="white" stroke="#cbdbe0"/><path d="M40 475v-34q0 -10 10 -10h260q10 0 10 10v34Z" fill="#116e68"/>
+<text x="56" y="460" font-size="20" font-weight="700" fill="white">ChatMessages</text>
+<text x="54" y="501" font-size="13" font-weight="700" fill="#116e68">PK</text>
+<text x="110" y="501" font-size="16" font-weight="500" fill="#163349">Id</text>
+<text x="54" y="528" font-size="13" font-weight="700" fill="#116e68">FK</text>
+<text x="110" y="528" font-size="16" font-weight="500" fill="#163349">CustomerAccountId</text>
+<text x="54" y="555" font-size="13" font-weight="700" fill="#116e68"></text>
+<text x="110" y="555" font-size="16" font-weight="500" fill="#163349">SentAt</text>
+<rect x="400" y="220" width="280" height="169" rx="10" fill="white" stroke="#cbdbe0"/><path d="M400 264v-34q0 -10 10 -10h260q10 0 10 10v34Z" fill="#116e68"/>
+<text x="416" y="249" font-size="20" font-weight="700" fill="white">CustomerAccounts</text>
+<text x="414" y="290" font-size="13" font-weight="700" fill="#116e68">PK</text>
+<text x="470" y="290" font-size="16" font-weight="500" fill="#163349">Id</text>
+<text x="414" y="317" font-size="13" font-weight="700" fill="#116e68"></text>
+<text x="470" y="317" font-size="16" font-weight="500" fill="#163349">UserName</text>
+<text x="414" y="344" font-size="13" font-weight="700" fill="#116e68"></text>
+<text x="470" y="344" font-size="16" font-weight="500" fill="#163349">PhoneNumber</text>
+<text x="414" y="371" font-size="13" font-weight="700" fill="#116e68"></text>
+<text x="470" y="371" font-size="16" font-weight="500" fill="#163349">NormalizedUserName</text>
+<rect x="760" y="176" width="280" height="277" rx="10" fill="white" stroke="#cbdbe0"/><path d="M760 220v-34q0 -10 10 -10h260q10 0 10 10v34Z" fill="#984927"/>
+<text x="776" y="205" font-size="20" font-weight="700" fill="white">Orders</text>
+<text x="774" y="246" font-size="13" font-weight="700" fill="#984927">PK</text>
+<text x="830" y="246" font-size="16" font-weight="500" fill="#163349">Id</text>
+<text x="774" y="273" font-size="13" font-weight="700" fill="#984927">FK</text>
+<text x="830" y="273" font-size="16" font-weight="500" fill="#163349">CustomerAccountId</text>
+<text x="774" y="300" font-size="13" font-weight="700" fill="#984927">FK</text>
+<text x="830" y="300" font-size="16" font-weight="500" fill="#163349">AssistedCustomerId</text>
+<text x="774" y="327" font-size="13" font-weight="700" fill="#984927"></text>
+<text x="830" y="327" font-size="16" font-weight="500" fill="#163349">Status</text>
+<text x="774" y="354" font-size="13" font-weight="700" fill="#984927"></text>
+<text x="830" y="354" font-size="16" font-weight="500" fill="#163349">TotalAmount</text>
+<text x="774" y="381" font-size="13" font-weight="700" fill="#984927"></text>
+<text x="830" y="381" font-size="16" font-weight="500" fill="#163349">CancellationRequestId</text>
+<text x="774" y="408" font-size="13" font-weight="700" fill="#984927"></text>
+<text x="830" y="408" font-size="16" font-weight="500" fill="#163349">CancellationRequestedUtc</text>
+<text x="774" y="435" font-size="13" font-weight="700" fill="#984927"></text>
+<text x="830" y="435" font-size="16" font-weight="500" fill="#163349">CancellationDeniedUtc</text>
+<rect x="1120" y="176" width="280" height="196" rx="10" fill="white" stroke="#cbdbe0"/><path d="M1120 220v-34q0 -10 10 -10h260q10 0 10 10v34Z" fill="#984927"/>
+<text x="1136" y="205" font-size="20" font-weight="700" fill="white">OrderItems</text>
+<text x="1134" y="246" font-size="13" font-weight="700" fill="#984927">PK/FK</text>
+<text x="1190" y="246" font-size="16" font-weight="500" fill="#163349">OrderId</text>
+<text x="1134" y="273" font-size="13" font-weight="700" fill="#984927">PK</text>
+<text x="1190" y="273" font-size="16" font-weight="500" fill="#163349">Id</text>
+<text x="1134" y="300" font-size="13" font-weight="700" fill="#984927"></text>
+<text x="1190" y="300" font-size="16" font-weight="500" fill="#163349">ItemId</text>
+<text x="1134" y="327" font-size="13" font-weight="700" fill="#984927"></text>
+<text x="1190" y="327" font-size="16" font-weight="500" fill="#163349">Price</text>
+<text x="1134" y="354" font-size="13" font-weight="700" fill="#984927"></text>
+<text x="1190" y="354" font-size="16" font-weight="500" fill="#163349">Quantity</text>
+<rect x="400" y="518" width="280" height="142" rx="10" fill="white" stroke="#cbdbe0"/><path d="M400 562v-34q0 -10 10 -10h260q10 0 10 10v34Z" fill="#22588a"/>
+<text x="416" y="547" font-size="20" font-weight="700" fill="white">MenuReviews</text>
+<text x="414" y="588" font-size="13" font-weight="700" fill="#22588a">PK/FK</text>
+<text x="470" y="588" font-size="16" font-weight="500" fill="#163349">MenuItemId</text>
+<text x="414" y="615" font-size="13" font-weight="700" fill="#22588a">PK/FK</text>
+<text x="470" y="615" font-size="16" font-weight="500" fill="#163349">CustomerAccountId</text>
+<text x="414" y="642" font-size="13" font-weight="700" fill="#22588a"></text>
+<text x="470" y="642" font-size="16" font-weight="500" fill="#163349">Rating</text>
+<rect x="760" y="518" width="280" height="196" rx="10" fill="white" stroke="#cbdbe0"/><path d="M760 562v-34q0 -10 10 -10h260q10 0 10 10v34Z" fill="#22588a"/>
+<text x="776" y="547" font-size="20" font-weight="700" fill="white">MenuItems</text>
+<text x="774" y="588" font-size="13" font-weight="700" fill="#22588a">PK</text>
+<text x="830" y="588" font-size="16" font-weight="500" fill="#163349">Id</text>
+<text x="774" y="615" font-size="13" font-weight="700" fill="#22588a"></text>
+<text x="830" y="615" font-size="16" font-weight="500" fill="#163349">CategoryId</text>
+<text x="774" y="642" font-size="13" font-weight="700" fill="#22588a"></text>
+<text x="830" y="642" font-size="16" font-weight="500" fill="#163349">Name</text>
+<text x="774" y="669" font-size="13" font-weight="700" fill="#22588a"></text>
+<text x="830" y="669" font-size="16" font-weight="500" fill="#163349">Price</text>
+<text x="774" y="696" font-size="13" font-weight="700" fill="#22588a"></text>
+<text x="830" y="696" font-size="16" font-weight="500" fill="#163349">StockQuantity</text>
+<rect x="1120" y="435" width="280" height="142" rx="10" fill="white" stroke="#cbdbe0"/><path d="M1120 479v-34q0 -10 10 -10h260q10 0 10 10v34Z" fill="#22588a"/>
+<text x="1136" y="464" font-size="20" font-weight="700" fill="white">MenuSizes</text>
+<text x="1134" y="505" font-size="13" font-weight="700" fill="#22588a">PK/FK</text>
+<text x="1190" y="505" font-size="16" font-weight="500" fill="#163349">MenuItemId</text>
+<text x="1134" y="532" font-size="13" font-weight="700" fill="#22588a">PK</text>
+<text x="1190" y="532" font-size="16" font-weight="500" fill="#163349">Id</text>
+<text x="1134" y="559" font-size="13" font-weight="700" fill="#22588a"></text>
+<text x="1190" y="559" font-size="16" font-weight="500" fill="#163349">Price</text>
+<rect x="1120" y="600" width="280" height="142" rx="10" fill="white" stroke="#cbdbe0"/><path d="M1120 644v-34q0 -10 10 -10h260q10 0 10 10v34Z" fill="#22588a"/>
+<text x="1136" y="629" font-size="20" font-weight="700" fill="white">MenuPhotos</text>
+<text x="1134" y="670" font-size="13" font-weight="700" fill="#22588a">PK</text>
+<text x="1190" y="670" font-size="16" font-weight="500" fill="#163349">Id</text>
+<text x="1134" y="697" font-size="13" font-weight="700" fill="#22588a">FK</text>
+<text x="1190" y="697" font-size="16" font-weight="500" fill="#163349">MenuItemId</text>
+<text x="1134" y="724" font-size="13" font-weight="700" fill="#22588a"></text>
+<text x="1190" y="724" font-size="16" font-weight="500" fill="#163349">Position</text>
+<path d="M320 196h40V257H400" stroke="#526c80" stroke-width="2" fill="none"/>
+<text x="324" y="189" font-size="13" font-weight="500" fill="#163349">0..1</text>
+<text x="387" y="250" font-size="13" font-weight="500" fill="#163349">1</text>
+<path d="M320 331h40V331H400" stroke="#526c80" stroke-width="2" fill="none"/>
+<text x="324" y="324" font-size="13" font-weight="500" fill="#163349">0..N</text>
+<text x="387" y="324" font-size="13" font-weight="500" fill="#163349">1</text>
+<path d="M320 492h40V367H400" stroke="#526c80" stroke-width="2" fill="none"/>
+<text x="324" y="485" font-size="13" font-weight="500" fill="#163349">0..N</text>
+<text x="387" y="360" font-size="13" font-weight="500" fill="#163349">1</text>
+<path d="M680 259h40V259H760" stroke="#526c80" stroke-width="2" fill="none"/>
+<text x="684" y="252" font-size="13" font-weight="500" fill="#163349">0..1</text>
+<text x="726" y="252" font-size="13" font-weight="500" fill="#163349">0..N</text>
+<path d="M680 329h40V329H760" stroke="#526c80" stroke-width="2" fill="none"/>
+<text x="684" y="322" font-size="13" font-weight="500" fill="#163349">0..1</text>
+<text x="726" y="322" font-size="13" font-weight="500" fill="#163349">0..N</text>
+<path d="M1040 244h40V244H1120" stroke="#526c80" stroke-width="2" fill="none"/>
+<text x="1044" y="237" font-size="13" font-weight="500" fill="#163349">1</text>
+<text x="1086" y="237" font-size="13" font-weight="500" fill="#163349">0..N</text>
+<path d="M540 389V518" stroke="#526c80" stroke-width="2"/>
+<text x="550" y="410" font-size="14" font-weight="500" fill="#163349">1</text>
+<text x="550" y="508" font-size="14" font-weight="500" fill="#163349">0..N</text>
+<path d="M680 583h40V583H760" stroke="#526c80" stroke-width="2" fill="none"/>
+<text x="684" y="576" font-size="13" font-weight="500" fill="#163349">0..N</text>
+<text x="747" y="576" font-size="13" font-weight="500" fill="#163349">1</text>
+<path d="M1040 583h40V500H1120" stroke="#526c80" stroke-width="2" fill="none"/>
+<text x="1044" y="576" font-size="13" font-weight="500" fill="#163349">1</text>
+<text x="1086" y="493" font-size="13" font-weight="500" fill="#163349">0..N</text>
+<path d="M1040 662h40V662H1120" stroke="#526c80" stroke-width="2" fill="none"/>
+<text x="1044" y="655" font-size="13" font-weight="500" fill="#163349">1</text>
+<text x="1086" y="655" font-size="13" font-weight="500" fill="#163349">0..N</text>
+<text x="40" y="784" font-size="16" font-weight="700" fill="#526379">BẢNG KHÔNG CÓ LIÊN KẾT KHÓA NGOẠI</text>
+<rect x="40" y="805" width="256" height="115" rx="10" fill="white" stroke="#cbdbe0"/><path d="M40 849v-34q0 -10 10 -10h236q10 0 10 10v34Z" fill="#435b72"/>
+<text x="56" y="834" font-size="20" font-weight="700" fill="white">AdminAccounts</text>
+<text x="54" y="875" font-size="13" font-weight="700" fill="#435b72">PK</text>
+<text x="110" y="875" font-size="16" font-weight="500" fill="#163349">Id</text>
+<text x="54" y="902" font-size="13" font-weight="700" fill="#435b72"></text>
+<text x="110" y="902" font-size="16" font-weight="500" fill="#163349">UserName</text>
+<rect x="316" y="805" width="256" height="115" rx="10" fill="white" stroke="#cbdbe0"/><path d="M316 849v-34q0 -10 10 -10h236q10 0 10 10v34Z" fill="#435b72"/>
+<text x="332" y="834" font-size="20" font-weight="700" fill="white">Categories</text>
+<text x="330" y="875" font-size="13" font-weight="700" fill="#435b72">PK</text>
+<text x="386" y="875" font-size="16" font-weight="500" fill="#163349">Id</text>
+<text x="330" y="902" font-size="13" font-weight="700" fill="#435b72"></text>
+<text x="386" y="902" font-size="16" font-weight="500" fill="#163349">Name</text>
+<rect x="592" y="805" width="256" height="115" rx="10" fill="white" stroke="#cbdbe0"/><path d="M592 849v-34q0 -10 10 -10h236q10 0 10 10v34Z" fill="#435b72"/>
+<text x="608" y="834" font-size="20" font-weight="700" fill="white">LoyaltySettings</text>
+<text x="606" y="875" font-size="13" font-weight="700" fill="#435b72">PK</text>
+<text x="662" y="875" font-size="16" font-weight="500" fill="#163349">Id</text>
+<text x="606" y="902" font-size="13" font-weight="700" fill="#435b72"></text>
+<text x="662" y="902" font-size="16" font-weight="500" fill="#163349">RequiredOrders</text>
+<rect x="868" y="805" width="256" height="115" rx="10" fill="white" stroke="#cbdbe0"/><path d="M868 849v-34q0 -10 10 -10h236q10 0 10 10v34Z" fill="#435b72"/>
+<text x="884" y="834" font-size="20" font-weight="700" fill="white">OnlineSettings</text>
+<text x="882" y="875" font-size="13" font-weight="700" fill="#435b72">PK</text>
+<text x="938" y="875" font-size="16" font-weight="500" fill="#163349">Id</text>
+<text x="882" y="902" font-size="13" font-weight="700" fill="#435b72"></text>
+<text x="938" y="902" font-size="16" font-weight="500" fill="#163349">PricePerKm</text>
+<rect x="1144" y="805" width="256" height="115" rx="10" fill="white" stroke="#cbdbe0"/><path d="M1144 849v-34q0 -10 10 -10h236q10 0 10 10v34Z" fill="#435b72"/>
+<text x="1160" y="834" font-size="20" font-weight="700" fill="white">PaymentSettings</text>
+<text x="1158" y="875" font-size="13" font-weight="700" fill="#435b72">PK</text>
+<text x="1214" y="875" font-size="16" font-weight="500" fill="#163349">Id</text>
+<text x="1158" y="902" font-size="13" font-weight="700" fill="#435b72"></text>
+<text x="1214" y="902" font-size="16" font-weight="500" fill="#163349">BankCode</text>
+<text x="40" y="969" font-size="16" font-weight="500" fill="#163349">PK   Khóa chính      •      FK   Khóa ngoại      •      PK/FK   Cột thuộc cả hai khóa      •      Sơ đồ chỉ hiển thị các cột chính. Xem đầy đủ trong SoDoDatabase.md.</text>
+</svg>

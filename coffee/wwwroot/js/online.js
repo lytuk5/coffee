@@ -1,5 +1,13 @@
 (() => {
     const form = document.querySelector(".checkout-dialog-form");
+    // Consume once, including on navigation away from checkout or after logout.
+    const draftKey = "coffee.checkoutDraft";
+    let draft;
+    try {
+        const raw = sessionStorage.getItem(draftKey);
+        sessionStorage.removeItem(draftKey);
+        draft = JSON.parse(raw);
+    } catch { /* Checkout still works without browser storage. */ }
     if (form) {
         const preview = form.querySelector("[data-preview]");
         const route = form.querySelector("[data-route]");
@@ -18,6 +26,27 @@
         if (route) {
             const fields = form.elements;
             const address = fields.Address;
+            const version = fields.CheckoutToken.value;
+            const names = ["RecipientName", "RecipientPhone", "Address", "Note"];
+            let restoreTransfer = false;
+            if (version && draft?.version === version && draft.path === location.pathname &&
+                draft.until > Date.now() && names.every(key => typeof draft.values?.[key] === "string")) {
+                restoreTransfer = draft.method === "transfer";
+                for (const key of names) fields[key].value = draft.values[key];
+                fields.RouteToken.value = fields.DeliveryPin.value = "";
+                const book = form.querySelector("[data-address-book]");
+                if (book) book.selectedIndex = 0;
+            }
+            fields.PaymentMethod.addEventListener("change", () => { restoreTransfer = false; });
+            window.addEventListener("pagehide", () => {
+                if (!version) return;
+                try {
+                    const values = Object.fromEntries(names.map(key => [key, fields[key].value]));
+                    sessionStorage.setItem(draftKey, JSON.stringify({
+                        version, method: fields.PaymentMethod.value, path: location.pathname, until: Date.now() + 60000, values
+                    }));
+                } catch { /* Storage disabled. */ }
+            });
             const distance = route.querySelector("[data-distance]");
             const output = form.querySelector(".delivery-result");
             const submit = form.querySelector("[data-checkout-submit]");
@@ -53,7 +82,7 @@
                 const delay = Math.max(0, Number(remainingMs) - 2000);
                 timer = setTimeout(() => calculate(true), Math.min(delay || 1000, 600000));
             }
-            async function calculate(renew = false) {
+            async function calculate(renew = false, retry = true) {
                 invalidate();
                 const destination = address.value.trim();
                 if (destination.length < 6) {
@@ -70,7 +99,16 @@
                         __RequestVerificationToken: fields.__RequestVerificationToken.value
                     });
                     const response = await fetch(route.dataset.route, { method: "POST", body, signal: controller.signal });
-                    if (response.status === 429) throw new Error("Vui lòng chờ một phút trước khi thử lại.");
+                    if (controller.signal.aborted || address.value.trim() !== destination) return;
+                    if (response.status === 429) {
+                        if (!retry) throw new Error("Vẫn quá lượt tính phí. Vui lòng nhập lại địa chỉ sau.");
+                        const header = response.headers.get("Retry-After");
+                        const seconds = Number(header) || (Date.parse(header) - Date.now()) / 1000;
+                        const delay = seconds > 0 ? Math.ceil(seconds) : 60;
+                        if (delay > 1800) throw new Error("Quá lượt tính phí. Vui lòng thử lại sau.");
+                        timer = setTimeout(() => calculate(true, false), delay * 1000);
+                        throw new Error("Sẽ tự tính lại phí sau " + (delay === 60 ? "một phút" : delay + " giây") + ".");
+                    }
                     const result = await response.json();
                     if (controller.signal.aborted || address.value.trim() !== destination) return;
                     if (!response.ok || !result.token) throw new Error(result.error || "Không tìm thấy đường đi.");
@@ -89,7 +127,9 @@
                         fields.PaymentMethod.options[1].disabled = !amount || !transfer;
                         if (transfer) form.querySelector("#transfer-help").textContent = amount
                             ? "Chọn chuyển khoản để xem thông tin sau khi đặt đơn." : "Đơn này không có số tiền cần chuyển.";
-                        if (!amount) fields.PaymentMethod.value = "cash";
+                        if (restoreTransfer && transfer && amount) fields.PaymentMethod.value = "transfer";
+                        restoreTransfer = false;
+                        if (!amount || !transfer) fields.PaymentMethod.value = "cash";
                         delete form.dataset.quoteDirty;
                         fields.PaymentMethod.dispatchEvent(new Event("change"));
                         showQuote(result.fee, amount);
@@ -169,6 +209,20 @@
     }
 
     const list = document.querySelector("[data-stages]");
+    function scheduleCancellation(root) {
+        for (const form of root.querySelectorAll("form[data-direct-ms]")) {
+            const delay = Number(form.dataset.directMs);
+            if (delay <= 0) continue;
+            setTimeout(() => {
+                form.elements.requestApproval.value = "true";
+                form.querySelector("small").textContent = "Đã hết 5 phút. Chỉ hủy khi quán đồng ý.";
+                const button = form.querySelector("button");
+                button.textContent = "Yêu cầu hủy đơn";
+                button.dataset.confirm = "Gửi yêu cầu hủy toàn bộ đơn đến quán?";
+            }, delay);
+        }
+    }
+    if (list) scheduleCancellation(list);
     async function watchOrders() {
         const cards = [...list.querySelectorAll("[data-live]")].filter(c => c.dataset.live);
         if (!cards.length) return;
@@ -180,14 +234,14 @@
             if (!response.ok || response.redirected) return;
             const stages = await response.json();
             const changed = cards.filter(c => stages[c.dataset.live] != null &&
-                stages[c.dataset.live] !== Number(c.dataset.stage));
+                (stages[c.dataset.live].status !== Number(c.dataset.stage) || stages[c.dataset.live].review !== c.dataset.review));
             if (!changed.length) return;
             const result = await fetch(location.href, {cache: "no-store"});
             if (!result.ok || result.redirected) return;
             const page = new DOMParser().parseFromString(await result.text(), "text/html");
             for (const card of changed) {
                 const next = page.getElementById(card.id);
-                if (next) card.replaceWith(next);
+                if (next) { card.replaceWith(next); scheduleCancellation(next); }
             }
         } catch { /* Keep previous order details while offline. */ }
         finally { setTimeout(watchOrders, 5000); }

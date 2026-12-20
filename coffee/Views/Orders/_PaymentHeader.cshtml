@@ -14,11 +14,7 @@
                 <button type="button" class="account-orb tone-@(User.FindFirst("avatar_color")?.Value)" data-profile-url="@Url.Action("Profile","Account")" aria-label="Thông tin tài khoản">@char.ToUpperInvariant(User.Identity.Name?.FirstOrDefault(char.IsLetter) ?? 'A')</button>
                 <form hidden id="account-logout" method="post" asp-controller="Account" asp-action="Logout"></form>
             }
-            <form method="post" asp-action="Cancel">
-                <input type="hidden" name="id" value="@Model.Id" />
-                <input type="hidden" name="page" value="@ViewData["OrderPage"]" />
-                <button class="pay-btn" data-confirm="Chỉ hủy nếu bạn chưa chuyển tiền. Bạn muốn hủy đơn này?">Hủy đơn hàng</button>
-            </form>
+            <a class="pay-btn" asp-controller="Orders" asp-action="Index" asp-route-page="@ViewData["OrderPage"]" asp-fragment="order-@Model.Id">Xem đơn và yêu cầu hủy</a>
         </div>
     </div>
 </header>

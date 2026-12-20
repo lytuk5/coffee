@@ -8,6 +8,7 @@ public enum OrderStatusUpdateResult
 {
     Unchanged,
     Updated,
+    Requested,
     StockLimitExceeded
 }
 
@@ -28,8 +29,14 @@ public partial class OrderRepository(CafeDbContext database)
             : database.Orders.Where(order => false);
     }
 
-    public Dictionary<string, OrderStatus> Stages(OrderOwner owner, string[] ids) =>
-        ForOwner(owner).Where(o => ids.Contains(o.Id)).ToDictionary(o => o.Id, o => o.Status);
+    public sealed record OrderStage(OrderStatus Status, string Review);
+
+    public Dictionary<string, OrderStage> Stages(OrderOwner owner, string[] ids) =>
+        ForOwner(owner).Where(o => ids.Contains(o.Id)).Select(o => new
+        {
+            o.Id, o.Status,
+            Review = o.CancellationDeniedUtc != null ? "denied" : o.CancellationRequestId != null ? "pending" : ""
+        }).ToDictionary(o => o.Id, o => new OrderStage(o.Status, o.Review));
 
     public List<string> WaitingIds(OrderOwner owner, string[] ids) =>
         AwaitingTransfer(ForOwner(owner)).Where(o => ids.Contains(o.Id)).Select(o => o.Id).ToList();
@@ -64,6 +71,7 @@ public partial class OrderRepository(CafeDbContext database)
         var deadline = DateTime.UtcNow.AddMinutes(-Order.PaymentMinutes);
         var review = AwaitingTransfer(orders).Where(o => o.ManualTransfer &&
             (o.TransferReportedAtUtc != null || (o.CreatedAtUtc ?? o.CreatedAt.AddHours(-7)) <= deadline));
+        var cancelCount = PendingCancellations(orders).Count();
         var counts = orders.GroupBy(o => 1).Select(g => new OrderCounts(
             g.Count(), g.Count(o => o.Status == OrderStatus.Pending),
             g.Count(o => o.Status == OrderStatus.Pending && o.PaymentMethod == "transfer" && o.TransferConfirmedAtUtc == null),
@@ -71,6 +79,7 @@ public partial class OrderRepository(CafeDbContext database)
         if (stage.HasValue) orders = orders.Where(o => o.Status == stage.Value);
         orders = payment switch
         {
+            "cancellation" => PendingCancellations(orders),
             "review" => stage is null or OrderStatus.Pending ? review : orders.Where(o => false),
             "waiting" => AwaitingTransfer(orders),
             "transfer" => orders.Where(o => o.PaymentMethod == "transfer"),
@@ -93,7 +102,7 @@ public partial class OrderRepository(CafeDbContext database)
 
         var total = orders.Count();
         var result = GetPage(orders, page, OrderDashboard.PageSize, total);
-        return new(result.Orders, result.Page, result.PageCount, total, counts, keyword?.Trim(), stage, payment) { NeedsReview = review.Count() };
+        return new(result.Orders, result.Page, result.PageCount, total, counts, keyword?.Trim(), stage, payment) { CancellationCount = cancelCount, NeedsReview = review.Count() };
     }
 
     private (List<Order> Orders, int Page, int PageCount) GetPage(IQueryable<Order> orders, int page, int pageSize = 20, int? total = null)
@@ -196,10 +205,6 @@ public partial class OrderRepository(CafeDbContext database)
         return (null, false, false);
     }
 
-    public OrderStatusUpdateResult Cancel(string orderId, OrderOwner owner) =>
-        Change(ForOwner(owner).Where(o => !o.ManualTransfer && o.Status == OrderStatus.Pending && o.TransferConfirmedAtUtc == null),
-            orderId, OrderStatus.Cancelled, "Khách hàng");
-
     private static IQueryable<Order> AwaitingTransfer(IQueryable<Order> orders) =>
         orders.Where(o => o.Status == OrderStatus.Pending && o.PaymentMethod == "transfer" &&
             o.TransferConfirmedAtUtc == null);
@@ -218,7 +223,7 @@ public partial class OrderRepository(CafeDbContext database)
     }
 
     public OrderStatusUpdateResult RejectManualTransfer(string id, bool reported, string actor) =>
-        Change(AwaitingTransfer(database.Orders).Where(o => o.ManualTransfer &&
+        Change(AwaitingTransfer(database.Orders).Where(o => o.ManualTransfer && (o.CancellationRequestId == null || o.CancellationDeniedUtc != null) &&
             o.TransferReportedAtUtc.HasValue == reported), id, OrderStatus.Cancelled, actor,
             "Đã kiểm tra sao kê, chưa nhận tiền. Hủy đơn và hoàn tồn kho.");
 
@@ -245,8 +250,7 @@ public partial class OrderRepository(CafeDbContext database)
 
     public OrderStatusUpdateResult SetStatus(string id, OrderStatus status, bool transferConfirmed)
     {
-        var active = database.Orders.Where(o => o.Status == OrderStatus.Pending ||
-            o.Status == OrderStatus.Preparing || o.Status == OrderStatus.Shipping);
+        var active = ActiveOrders(database.Orders).Where(o => o.CancellationRequestId == null || o.CancellationDeniedUtc != null);
         if (status == OrderStatus.Cancelled)
             return Change(active.Where(o => (!o.ManualTransfer || o.TransferConfirmedAtUtc.HasValue) &&
                 o.TransferConfirmedAtUtc.HasValue == transferConfirmed),

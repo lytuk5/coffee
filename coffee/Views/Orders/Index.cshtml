@@ -39,9 +39,9 @@
         <div class="orders-list" data-stages="@Url.Action("Stages")" data-status-url="@Url.Action("PaymentStatuses")">
             @foreach (var order in Model)
             {
-                var isPending = order.Status == OrderStatus.Pending;
 
-                <div class="history-card" data-live="@(order.CanReorder ? "" : order.Id)" data-stage="@((int)order.Status)" id="order-@order.Id">
+
+                <div class="history-card" data-live="@(order.CanReorder ? "" : order.Id)" data-stage="@((int)order.Status)" data-review="@(order.CancellationDeniedUtc.HasValue ? "denied" : order.CancellationPending ? "pending" : "")" id="order-@order.Id">
                     <partial name="_OrderHeading" model="order" />
                     <partial name="_OrderDetails" model="order" />
                     <div class="history-actions">
@@ -87,27 +87,35 @@
                         </div>
                     }
 
-                    @if (isPending && order.TransferConfirmedAtUtc.HasValue)
+                    @if (order.AwaitsTransfer && order.ManualTransfer && !order.TransferReportedAtUtc.HasValue && !order.BankTransferDemo)
                     {
-                        <p>Đơn đã nhận tiền. Vui lòng liên hệ chủ quán nếu cần hủy.</p>
+                        <partial name="_ReportTransfer" model="order" />
                     }
-                    else if (order.AwaitsTransfer && order.ManualTransfer)
+                    @if (!order.CanReorder)
                     {
-                        @if (!order.TransferReportedAtUtc.HasValue && !order.BankTransferDemo)
+                        @if (order.CancellationPending)
                         {
-                            <partial name="_ReportTransfer" model="order" />
+                            <p role="status">Đang chờ quán duyệt hủy. Đơn vẫn có hiệu lực.</p>
                         }
-                    }
-                    else if (isPending)
-                    {
-                        <form method="post" asp-action="Cancel" class="cancel-order-form">
-                            <input type="hidden" name="id" value="@order.Id" />
-                            <input type="hidden" name="page" value="@ViewData["OrderPage"]" />
-                            <button type="submit" class="pay-btn pay-cancel"
-                                    data-confirm="Bạn có chắc chắn muốn hủy đơn hàng này? Hành động này không thể hoàn tác.">
-                                Hủy đơn hàng
-                            </button>
-                        </form>
+                        else if (order.CancellationDeniedUtc.HasValue)
+                        {
+                            <p role="status">Quán đã từ chối yêu cầu hủy. Vui lòng liên hệ quán nếu cần hỗ trợ.</p>
+                        }
+                        else
+                        {
+                            var remaining = Math.Max(0, (long)(order.DirectCancelUntilUtc - DateTime.UtcNow).TotalMilliseconds);
+                            var direct = order.Status == OrderStatus.Pending && !order.ManualTransfer && !order.TransferConfirmedAtUtc.HasValue && remaining > 0;
+                            <form method="post" asp-action="Cancel" class="cancel-order-form" data-direct-ms="@(direct ? remaining : 0)">
+                                <input type="hidden" name="id" value="@order.Id" />
+                                <input type="hidden" name="page" value="@ViewData["OrderPage"]" />
+                                <input type="hidden" name="requestApproval" value="@(direct ? "false" : "true")" />
+                                <small>@(direct ? $"Tự hủy trước {order.DirectCancelUntilUtc.AddHours(7):HH:mm:ss} khi còn chờ xử lý. Sau đó cần quán duyệt." : "Chỉ hủy khi quán đồng ý.")</small>
+                                <button type="submit" class="pay-btn pay-cancel"
+                                        data-confirm="@(direct ? "Hủy toàn bộ đơn này? Nếu đã hết 5 phút, quán sẽ nhận yêu cầu duyệt hủy." : "Gửi yêu cầu hủy toàn bộ đơn đến quán?")">
+                                    @(direct ? "Hủy đơn hàng" : "Yêu cầu hủy đơn")
+                                </button>
+                            </form>
+                        }
                     }
                     </div>
                 </div>

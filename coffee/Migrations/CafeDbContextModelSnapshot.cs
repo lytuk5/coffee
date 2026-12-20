@@ -531,6 +531,15 @@ namespace do_an_1.Migrations
                     b.Property<long?>("BankTransferTransactionId")
                         .HasColumnType("bigint");
 
+                    b.Property<DateTime?>("CancellationDeniedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CancellationRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("CancellationRequestedUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 

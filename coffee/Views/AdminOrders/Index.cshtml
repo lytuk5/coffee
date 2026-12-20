@@ -27,6 +27,10 @@
         <a asp-action="Index" asp-route-payment="waiting" class="@(Model.Counts.Waiting > 0 ? "od-alert" : "")">Chờ chuyển khoản<strong>@Model.Counts.Waiting đơn</strong></a>
         <a asp-action="Index" asp-route-stage="Delivered">Đã giao hàng<strong>@Model.Counts.Delivered đơn</strong></a>
     </nav>
+    @if (Model.CancellationCount > 0)
+    {
+        <p class="admin-notice" role="status"><a asp-action="Index" asp-route-payment="cancellation"><strong>@Model.CancellationCount yêu cầu hủy chờ duyệt</strong> · Xem đơn</a></p>
+    }
     @if (Model.NeedsReview > 0)
     {
         <p class="admin-notice" role="status">
@@ -39,7 +43,7 @@
         </label>
         <select name="payment" aria-label="Thanh toán">
             <option value="">Tất cả hình thức thanh toán</option>
-            @foreach (var (key, label) in new[] { ("review","Cần đối chiếu"), ("waiting","Chờ chuyển khoản"), ("transfer","Chuyển khoản"), ("cash","Tiền mặt"), ("free","Miễn phí") })
+            @foreach (var (key, label) in new[] { ("cancellation","Chờ duyệt hủy"), ("review","Cần đối chiếu"), ("waiting","Chờ chuyển khoản"), ("transfer","Chuyển khoản"), ("cash","Tiền mặt"), ("free","Miễn phí") })
             {
                 <option value="@key" selected="@(Model.Payment == key)">@label</option>
             }

@@ -10,6 +10,24 @@ namespace CafeDuaHau.Controllers;
 [Authorize(Roles = "Admin")]
 public partial class AdminOrdersController(OrderRepository orders, CafeDbContext database, IWebHostEnvironment environment) : Controller
 {
+    [HttpPost]
+    public IActionResult ReviewCancellation(string id, Guid requestId, bool? approve, bool? paid,
+        bool? reported, bool checkedStatement, string? q, int page = 1, OrderStatus? stage = null, string? payment = null)
+    {
+        var result = ModelState.IsValid && approve.HasValue && paid.HasValue && reported.HasValue
+            ? orders.ReviewCancellation(id, requestId, approve.Value, paid.Value, reported.Value,
+                checkedStatement, User.Identity?.Name ?? "Admin")
+            : OrderStatusUpdateResult.Unchanged;
+        if (result == OrderStatusUpdateResult.Updated)
+            TempData["Success"] = approve == true
+                ? paid == true ? "Đã duyệt hủy. Cần hoàn tiền cho khách." : "Đã duyệt hủy và hoàn tồn kho."
+                : "Đã từ chối yêu cầu hủy. Đơn tiếp tục được xử lý.";
+        else TempData["Error"] = result == OrderStatusUpdateResult.StockLimitExceeded
+            ? "Không thể hoàn tồn kho. Yêu cầu hủy vẫn đang chờ xử lý."
+            : "Yêu cầu hoặc thanh toán đã thay đổi. Vui lòng kiểm tra lại đơn và sao kê.";
+        return RedirectToAction(nameof(Index), new { q, page, stage, payment });
+    }
+
     public IActionResult Index(string? q, int page = 1, OrderStatus? stage = null, string? payment = null, bool waitingTransfer = false)
     {
         var result = orders.Dashboard(q, page, stage, waitingTransfer ? "waiting" : payment);

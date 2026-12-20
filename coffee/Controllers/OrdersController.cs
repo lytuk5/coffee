@@ -197,11 +197,13 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
     }
 
     [HttpPost]
-    public IActionResult Cancel(string id, int page = 1)
+    public IActionResult Cancel(string id, int page = 1, bool requestApproval = false)
     {
-        var result = orders.Cancel(id, OrderOwner.From(HttpContext));
+        var result = orders.Cancel(id, OrderOwner.From(HttpContext), requestApproval);
         if (result == OrderStatusUpdateResult.Updated)
             TempData["Success"] = "Đã hủy đơn hàng thành công.";
+        else if (result == OrderStatusUpdateResult.Requested)
+            TempData["Success"] = "Đã gửi yêu cầu hủy. Đơn vẫn có hiệu lực đến khi quán duyệt.";
         else
             TempData["Error"] = result == OrderStatusUpdateResult.StockLimitExceeded
                 ? "Chưa thể hủy đơn vì tồn kho đã đạt giới hạn. Vui lòng liên hệ cửa hàng."

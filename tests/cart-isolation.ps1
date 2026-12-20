@@ -1,6 +1,6 @@
 # Run with checkout-regression.ps1 -Guest -CartIsolation on a fresh test database.
 if (!$Guest -or !$CartIsolation -or $Database -notmatch '^CafeDuaHauTest_[A-Za-z0-9_]+$') { throw 'Requires guest fixture' }
-$pwd = 'Smoke-test-only-797a'
+$pwd = if ($env:COFFEE_TEST_PASSWORD) { $env:COFFEE_TEST_PASSWORD } else { [guid]::NewGuid().ToString('N') }
 function Add-Line($note) {
     $null = Submit '/Cart/Add' (Get-Page "/Menu/Details/$item").Content @{itemId=$item;size=$size;quantity=1;note=$note}
 }

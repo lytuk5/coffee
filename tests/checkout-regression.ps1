@@ -26,7 +26,7 @@ function Submit($path, $html, $data) {
 }
 if (!$Guest) {
     $register = Get-Page '/Account/Register'
-    $pwd = 'Smoke-test-only-797a'
+    $pwd = if ($env:COFFEE_TEST_PASSWORD) { $env:COFFEE_TEST_PASSWORD } else { [guid]::NewGuid().ToString('N') }
     $username = 'smoke-' + [Guid]::NewGuid().ToString('N').Substring(0,10)
     $registered = Submit '/Account/Register' $register.Content @{
         UserName = $username
@@ -209,7 +209,7 @@ if (!$Webhook -and !$env:BankTransfer__WebhookApiKey) {
     $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
     if ($Guest) {
         $username = 'review-test'
-        $pwd = 'Smoke-test-only-797a'
+        $pwd = if ($env:COFFEE_TEST_PASSWORD) { $env:COFFEE_TEST_PASSWORD } else { [guid]::NewGuid().ToString('N') }
         $null = Submit '/Account/Register' (Get-Page '/Account/Register').Content @{
             UserName=$username; PhoneNumber='0912345678'; Password=$pwd; ConfirmPassword=$pwd
         }
