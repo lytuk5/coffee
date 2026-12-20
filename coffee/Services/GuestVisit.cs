@@ -1,0 +1,35 @@
+using Microsoft.AspNetCore.Antiforgery;
+using System.Text.Encodings.Web;
+
+namespace CafeDuaHau.Services;
+
+// A new browser entry must not receive a previous visitor's HTML before checking for open tabs.
+public sealed class GuestVisit(RequestDelegate next)
+{
+    public async Task InvokeAsync(HttpContext context, IAntiforgery antiforgery)
+    {
+        var request = context.Request;
+        if (request.Cookies.ContainsKey(".DuaHau.GuestOrders"))
+            context.Response.Cookies.Delete(".DuaHau.GuestOrders");
+        if (context.User.Identity?.IsAuthenticated != true &&
+            HttpMethods.IsGet(request.Method) &&
+            request.Headers["Sec-Fetch-Dest"] == "document" &&
+            request.Headers["Sec-Fetch-Site"] != "same-origin" &&
+            (context.Session.GetString(OrderOwner.GuestSessionKey) != null ||
+             context.Session.GetString(CartService.GuestCartKey) != null))
+        {
+            var token = antiforgery.GetAndStoreTokens(context).RequestToken!;
+            var root = HtmlEncoder.Default.Encode(request.PathBase.Value ?? "");
+            context.Response.ContentType = "text/html; charset=utf-8";
+            await context.Response.WriteAsync($"""
+                <!doctype html><html lang="vi"><head><meta charset="utf-8">
+                <title>Đang mở Dưa Hấu Coffee</title></head>
+                <body><p>Đang kiểm tra phiên mua hàng…</p>
+                <script src="{root}/js/guest-visit.js" data-reset="{root}/Cart/NewGuestVisit"
+                    data-token="{HtmlEncoder.Default.Encode(token)}"></script></body></html>
+                """);
+            return;
+        }
+        await next(context);
+    }
+}

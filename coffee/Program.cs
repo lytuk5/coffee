@@ -234,6 +234,7 @@ app.Use(async (context, next) =>
     finally { gate.Release(); }
 });
 app.UseSession();
+app.UseMiddleware<GuestVisit>();
 app.UseAuthorization();
 
 app.MapHub<CafeChatHub>("/cafe-chat", options => options.CloseOnAuthenticationExpiration = true);

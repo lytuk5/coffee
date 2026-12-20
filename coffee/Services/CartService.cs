@@ -12,12 +12,14 @@ public class CartService(IHttpContextAccessor http, CafeDbContext database)
     private Guid? CustomerId => http.HttpContext!.User.IsInRole("Customer")
         ? CustomerIdentity.GetId(http.HttpContext.User) : null;
 
+    internal const string GuestCartKey = "cart:guest:v2";
+
     private string SessionKey
     {
         get
         {
             var user = http.HttpContext!.User;
-            if (user.Identity?.IsAuthenticated != true) return "cart:guest";
+            if (user.Identity?.IsAuthenticated != true) return GuestCartKey;
             var id = user.FindFirstValue(ClaimTypes.NameIdentifier)
                 ?? throw new InvalidOperationException("Thiếu mã tài khoản.");
             return user.IsInRole("Admin") ? $"cart:admin:{id}:{user.Identity.Name}" : $"cart:customer:{id}";

@@ -15,7 +15,7 @@
     {
         <form method="post" asp-action="Lookup" class="shop-panel order-lookup">
             <h2>Tra cứu đơn hàng</h2>
-            <p>Với đơn đặt khi chưa đăng nhập, dùng mã 6 ký tự hoặc mã đầy đủ đã sao chép.</p>
+            <p>Hãy lưu mã đơn trước khi đóng tab cuối cùng của quán. Khi mở lại, bạn có thể tra cứu bằng mã đơn và số điện thoại.</p>
             <div>
                 <label>Mã đơn hàng<input name="code" value="@ViewData["LookupCode"]" required maxlength="33" placeholder="Ví dụ: A12B34" /></label>
                 <label>Số điện thoại đặt hàng<input type="tel" name="phone" value="@ViewData["LookupPhone"]" inputmode="numeric" required pattern="0[0-9]{9}" maxlength="10" placeholder="10 chữ số" /></label>

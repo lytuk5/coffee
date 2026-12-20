@@ -4,8 +4,8 @@ namespace CafeDuaHau.Services;
 
 public readonly record struct OrderOwner(Guid? AccountId, string? GuestKey)
 {
-    private static string CookieName(HttpContext context) =>
-        context.User.IsInRole("Admin") ? ".DuaHau.AdminPurchases" : ".DuaHau.GuestOrders";
+    internal const string GuestSessionKey = "guest:orders";
+    private const string AdminCookie = ".DuaHau.AdminPurchases";
 
     public bool IsEmpty => AccountId is null && string.IsNullOrEmpty(GuestKey);
     public string? CheckoutKey => AccountId?.ToString("N") ?? GuestKey;
@@ -18,14 +18,21 @@ public readonly record struct OrderOwner(Guid? AccountId, string? GuestKey)
         if (context.User.Identity?.IsAuthenticated == true && !context.User.IsInRole("Admin"))
             return default;
 
-        var key = context.Request.Cookies[CookieName(context)];
+        var key = context.User.IsInRole("Admin")
+            ? context.Request.Cookies[AdminCookie]
+            : context.Session.GetString(GuestSessionKey);
         return key is { Length: 64 } && key.All(Uri.IsHexDigit) ? new(null, key) : default;
     }
 
-    public static void SetGuestCookie(HttpContext context, string? existingKey = null)
+    public static void RememberOwner(HttpContext context, string? existingKey = null)
     {
         var key = existingKey ?? Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
-        context.Response.Cookies.Append(CookieName(context), key, new CookieOptions
+        if (!context.User.IsInRole("Admin"))
+        {
+            context.Session.SetString(GuestSessionKey, key);
+            return;
+        }
+        context.Response.Cookies.Append(AdminCookie, key, new CookieOptions
         {
             HttpOnly = true,
             IsEssential = true,

@@ -18,6 +18,15 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
         return Json(new { count, total, revision = count > 0 ? cart.GetVersion() : Guid.Empty });
     }
 
+    [HttpPost]
+    public IActionResult NewGuestVisit()
+    {
+        if (User.Identity?.IsAuthenticated == true) return Forbid();
+        cart.ClearSessionCart();
+        HttpContext.Session.Remove(OrderOwner.GuestSessionKey);
+        return NoContent();
+    }
+
     // GET /Cart
     public IActionResult Index()
     {
@@ -200,7 +209,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             ModelState.AddModelError("", "Tên hoặc giá món đã thay đổi. Vui lòng kiểm tra tổng tiền trước khi đặt hàng.");
 
         if (OrderOwner.From(HttpContext).IsEmpty)
-            OrderOwner.SetGuestCookie(HttpContext);
+            OrderOwner.RememberOwner(HttpContext);
 
         var model = new CheckoutViewModel();
         model.Addresses = Addresses();
@@ -378,7 +387,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
         }
         catch (Exception ex) { logger.LogWarning(ex, "Could not notify admin of new order"); }
         if (owner.GuestKey is not null)
-            OrderOwner.SetGuestCookie(HttpContext, owner.GuestKey);
+            OrderOwner.RememberOwner(HttpContext, owner.GuestKey);
 
         TempData["Success"] = "Đặt hàng thành công!";
         return isTransfer ? RedirectToAction("Payment", "Orders", new { id = orderId }) : OrderHistory(orderId);

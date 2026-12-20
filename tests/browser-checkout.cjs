@@ -74,12 +74,14 @@ assert(!errors.length)
 console.log('PASS',width,'size, route, voucher, payment')
 }
 for(const role of ['guest','member','admin']) await orderForRecipient(b,role)
+await restartGuestChrome()
 }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
 
 async function orderForRecipient(browser, role) {
     const base = process.env.ASPNETCORE_URLS
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, permissions: [] })
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: [] })
+    const page = await context.newPage()
     page.setDefaultTimeout(7500)
     await page.addInitScript(() => {
         window.requestedGps = false
@@ -134,5 +136,57 @@ async function orderForRecipient(browser, role) {
     await page.waitForURL("**/Orders*")
     await page.locator(".history-card").first().getByText(destination, {exact:true}).waitFor()
     console.log("PASS", role, "typed recipient address, automatic quote without GPS or blur, COD")
-    await page.close()
+    if(role==="guest"){
+        assert(!(await context.cookies()).some(c=>c.name.includes("GuestOrders")))
+        await page.reload()
+        await page.locator(".history-card").first().waitFor()
+        const menu=await context.newPage()
+        menu.setDefaultTimeout(8000)
+        await menu.goto(base+"/Menu")
+        await menu.locator('[data-mode=cart]').first().click()
+        await menu.click('#modal-confirm')
+        await menu.waitForSelector('[data-cart-summary]:not([hidden])')
+        await menu.reload()
+        await menu.waitForSelector('[data-cart-summary]:not([hidden])')
+        await page.close()
+        const stillOpen=await context.newPage()
+        await stillOpen.goto(base+"/Orders")
+        await stillOpen.locator(".history-card").first().waitFor({timeout:6000})
+        await stillOpen.close()
+        await menu.close()
+        const fresh=await context.newPage()
+        await fresh.goto(base+"/Orders")
+        await fresh.locator(".order-lookup").waitFor({timeout:6000})
+        assert.equal(await fresh.locator(".history-card").count(),0)
+        assert.equal((await (await context.request.get(base+"/Cart/Summary")).json()).count,0)
+        console.log("PASS guest reload, two tabs, last tab closed, empty cart and order history")
+    }
+    await context.close()
+}
+
+async function restartGuestChrome() {
+    const fs=require('node:fs'), os=require('node:os'), path=require('node:path')
+    const profile=fs.mkdtempSync(path.join(os.tmpdir(),'coffee-guest-'))
+    const launch=()=>chromium.launchPersistentContext(profile,{channel:'chrome',headless:true})
+    const base=process.env.ASPNETCORE_URLS
+    let context
+    try {
+        context=await launch()
+        const page=context.pages()[0]
+        await page.goto(base+'/Menu')
+        await page.locator('[data-mode=cart]').first().click()
+        await page.click('#modal-confirm')
+        await page.waitForSelector('[data-cart-summary]:not([hidden])')
+        assert((await (await context.request.get(base+'/Cart/Summary')).json()).count>0)
+        await context.close()
+        context=await launch()
+        const fresh=context.pages()[0]
+        await fresh.goto(base+'/Orders')
+        await fresh.locator('.order-lookup').waitFor({timeout:8000})
+        assert.equal((await (await context.request.get(base+'/Cart/Summary')).json()).count,0)
+        console.log('PASS Chrome restart with same profile clears guest cart')
+    } finally {
+        await context?.close()
+        fs.rmSync(profile,{recursive:true,force:true,maxRetries:3})
+    }
 }
