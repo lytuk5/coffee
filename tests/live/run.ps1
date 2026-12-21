@@ -1,5 +1,5 @@
-param([ValidateSet('cart3','roles','cancel4','delivery','native','payments','resilience','ux3','extra','review38','shop','survey')]
-    [string[]]$Cases=@('cart3','roles','cancel4','delivery','native','payments','resilience','ux3','extra','review38','shop','survey'))
+param([ValidateSet('cart3','roles','cancel4','delivery','native','payments','resilience','ux3','extra','review38','shop','survey','preview')]
+    [string[]]$Cases=@('cart3','roles','cancel4','delivery','native','payments','resilience','ux3','extra','review38','shop','survey','preview'))
 $ErrorActionPreference='Stop'
 if($PSScriptRoot -notlike 'D:\*'){throw 'Keep the source on D'}
 $base='D:\coffee-qa\live'

@@ -276,7 +276,16 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
         if (!RefreshCart(items, out var pricesChanged, out var subtotal))
             return RedirectToAction(nameof(Index));
 
-        if (cartChanged)
+        // Ignore incomplete checkout fields for a preview, but keep change warnings.
+        if (preview)
+        {
+            ModelState.Clear();
+            model.CheckoutToken = cart.GetVersion();
+        }
+
+        if (cartChanged && pricesChanged)
+            ModelState.AddModelError("", "Giỏ hàng đã thay đổi. Tên hoặc giá món đã thay đổi. Hãy kiểm tra số lượng và tổng tiền trước khi xác nhận.");
+        else if (cartChanged)
             ModelState.AddModelError("", "Giỏ hàng đã thay đổi. Vui lòng kiểm tra món và tổng tiền rồi xác nhận lại.");
         else if (pricesChanged)
             ModelState.AddModelError("", "Tên hoặc giá món đã thay đổi. Vui lòng kiểm tra tổng tiền và xác nhận lại.");
@@ -287,8 +296,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
         var oldPercent = model.QuotedLoyaltyPercent;
         if (preview)
         {
-            ModelState.Clear();
-            if (!cartChanged && routes.Read(settings, model.CheckoutToken, model.Address, model.DeliveryPin, model.RouteToken) == null)
+            if (routes.Read(settings, model.CheckoutToken, model.Address, model.DeliveryPin, model.RouteToken) == null)
             {
                 var match = await lookup.Find(model.Address, HttpContext.RequestAborted);
                 model.DeliveryPin = match.Pin;

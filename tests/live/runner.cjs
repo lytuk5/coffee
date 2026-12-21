@@ -1,7 +1,7 @@
 const {spawn}=require("node:child_process")
 const fs=require("node:fs"),crypto=require("node:crypto"),assert=require("node:assert/strict")
 const suite=process.argv[2]
-assert(["cart3","roles","cancel4","delivery","native","payments","resilience","ux3","extra","review38","shop","survey"].includes(suite))
+assert(["cart3","roles","cancel4","delivery","native","payments","resilience","ux3","extra","review38","shop","survey","preview"].includes(suite))
 assert(/^D:\\coffee-qa\\live\\suite-[a-f0-9]{32}$/i.test(__dirname))
 const base="http://127.0.0.1:39571"
 const env={}

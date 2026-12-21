@@ -1,6 +1,16 @@
 # Dưa Hấu Coffee · Kết quả mới nhất ngày 21/12/2026
 
-## Kết quả rà soát mới nhất · khách hàng và giảng viên lập trình web
+## Kiểm tra bổ sung sau 69820c4 · áp mã khi giỏ hoặc giá thay đổi
+
+**Đã sửa và xác minh 3 tình huống.** Khách mở thanh toán món cỡ M rồi áp mã SALE sau khi số lượng, đơn giá hoặc cả hai thay đổi. Trước khi sửa, trang chỉ nhắc kiểm tra địa chỉ dù khách không sửa địa chỉ. Sau bản sửa đầu, nếu cả hai cùng đổi thì cảnh báo giá vẫn bị bỏ qua. Chưa thấy bằng chứng khách bị trừ tiền sai.
+
+- **Góc nhìn khách hàng** — Khi thêm món từ tab khác hoặc khi quán tăng giá 5.000đ, khách cần biết lý do tổng thay đổi trước khi đặt. Trang hiện báo đúng từng nguyên nhân, kể cả khi cả hai xảy ra cùng lúc.
+- **Góc nhìn kỹ thuật** — Trong CartController.Checkout, xóa lỗi nhập liệu chưa hoàn tất trước khi thêm cảnh báo nghiệp vụ cho thao tác xem trước. Đọc lại phiên bản giỏ sau khi cập nhật giá để tính phí theo giỏ mới. Xử lý riêng trường hợp đổi cả số lượng và giá. Giữ kiểm tra phiên bản cũ khi xác nhận đặt thật.
+- **Kiểm tra độc lập** — tests/live/preview.cjs mở hai tab ở cùng phiên, dùng dữ liệu thử. Thao tác áp mã không tạo đơn hoặc trừ kho. Tổng hiển thị bằng đơn giá cỡ M từ SQLite nhân số lượng, trừ 10% rồi cộng phí báo trên biểu mẫu. Sau xác nhận chỉ có thêm một đơn, tổng lưu khớp màn hình, kho giảm đúng một hoặc hai phần. Bài này không kiểm chứng tuyến đường ngoài thực tế.
+- **Kết quả** — Release 0 cảnh báo và 0 lỗi. 88 kiểm tra thành phần đạt. 22 lượt tích hợp đạt trong một lần chạy gồm preview 3, cart3 7, shop 4 và roles 8. Chỉ chạy lại các nhóm liên quan, không cộng vào số ca duy nhất của vòng trước.
+- **Bằng chứng trên D** — D:\coffee-qa\live\suite-879a48fbc23d4b65bad44f220f06a31d\before-preview.log, D:\coffee-qa\live\suite-296f5f6e3c1440ddb1688799bd341a92\both-before.log và các tệp log cuối trong D:\coffee-qa\live\suite-db31a9cc288f4726a3f1a055cc894e97. Nhật ký thành phần ở D:\coffee-qa\live\preview-*.log. Dùng Chrome, Kestrel, SQLite và dịch vụ báo phí cục bộ. Chưa xác minh trên SQL Server thực hay điện thoại vật lý.
+
+## Vòng rà soát trước · khách hàng và giảng viên lập trình web
 
 **Kết luận** — Các lỗi đã tái hiện trong vòng này đều có kiểm tra lại đạt trên máy thử. Có thể trình diễn luồng mua hàng bằng dữ liệu giả. Chưa đủ bằng chứng xác nhận vận hành thật trên SQL Server, điện thoại vật lý hoặc thanh toán ngân hàng. Các mục cũ bên dưới là lịch sử, gồm cả lần phát hiện lỗi trước khi sửa.
 
