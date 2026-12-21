@@ -7,7 +7,8 @@
 .cart-summary-box .summary-row { gap:8px; flex-wrap:wrap }
 .cart-summary-box .summary-row span:last-child { margin-left:auto }
 .cart-summary-box [data-cart-checkout]:disabled { cursor:not-allowed; opacity:.55 }
-.checkout-dialog-form .field-validation-error:not(:empty) { display:block; font-size:14px; color:#a22632; padding-top:4px }
+.checkout-dialog-form .field-validation-error[hidden] { display:none }
+.checkout-dialog-form .field-validation-error:not(:empty):not([hidden]) { display:block; font-size:14px; color:#a22632; padding-top:4px }
 .checkout-dialog-form input.input-validation-error { border:1px solid #b83242 }
 .checkout-dialog-form [data-transfer-summary][hidden] { display:none }
 @media (min-width:769px) and (max-width:1120px) {

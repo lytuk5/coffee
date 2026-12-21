@@ -24,11 +24,16 @@ for (const [type,marked,other,resets] of [
     await new Promise(setImmediate)
     assert.equal(posts,resets)
 })
-function page(sessionStorage, version="cart1", statuses=[200], address="Default address") {
+function page(sessionStorage, version="cart1", statuses=[200], address="Default address",postNavigation=null) {
     const timers = new Map(), requests = [], nodes = {}
     const node = key => nodes[key] ??= {value:"", dataset:{base:"100"}, classList:{remove(){},toggle(){}},
         addEventListener(k,fn){this[k]=fn}, dispatchEvent(){}, setAttribute(){}, querySelector:node}
     const form=node("form")
+    if(postNavigation){
+        form.dataset.postback="yes"
+        node("window").performance={getEntriesByType:()=>[{type:postNavigation}]}
+        node("RouteToken").value="server"
+    }
     form.elements=Object.fromEntries("RecipientName RecipientPhone Address Note PointsUserName Voucher RouteToken CheckoutToken DeliveryPin QuotedFee PaymentMethod __RequestVerificationToken".split(" ").map(k=>[k,node(k)]))
     node("PaymentMethod").options=[{},{}]
     node("Address").value=address
@@ -48,6 +53,16 @@ function page(sessionStorage, version="cart1", statuses=[200], address="Default 
     vm.runInNewContext(online,env)
     return {node,timers,requests,env}
 }
+for(const type of ["navigate","reload"]) test("checkout POST "+type,async()=>{
+    const store=storage(),first=page(store)
+    first.node("PointsUserName").value="new_member"
+    first.node("window").pagehide()
+    const next=page(store,"cart1",[200],"Default address",type)
+    await new Promise(setImmediate)
+    assert.equal(next.node("PointsUserName").value,type==="reload"?"new_member":"")
+    assert.equal(next.node("RouteToken").value,type==="reload"?"fresh":"server")
+    assert.equal(next.requests.length,type==="reload"?1:0)
+})
 for(const address of ["Hem 123 duong A",""]) test("reload recipient "+address,async()=>{
     const store=storage(), first=page(store)
     for(const key of ["RecipientName","RecipientPhone","Note"]) first.node(key).value="test-"+key
@@ -116,10 +131,45 @@ for(const failure of ["offline","slow"]) test("shipping recovery without retypin
 })
 test("voucher change blocks stale total even when shipping succeeds", async()=>{
     const p=page(storage())
+    p.node("Voucher").value="SALE"
     p.node("Voucher").input()
     await new Promise(setImmediate)
     assert.equal(p.node("[data-checkout-submit]").disabled,true)
     assert.equal(p.node("form").dataset.quoteDirty,"true")
+})
+test("reconnect once for the latest address, never for an existing quote", async()=>{
+    const p=page(storage(),"cart",["offline",200])
+    await new Promise(setImmediate)
+    p.node("window").online()
+    p.node("window").online()
+    await new Promise(setImmediate)
+    assert.equal(p.requests.length,2)
+    assert.equal(p.node("[data-checkout-submit]").disabled,false)
+    p.node("window").online()
+    assert.equal(p.requests.length,2)
+})
+test("online never bypasses shipping rate limit",async()=>{
+    const p=page(storage(),"cart",[429,200])
+    await new Promise(setImmediate)
+    p.node("window").online()
+    assert.equal(p.requests.length,1)
+    assert(p.timers.has(60000))
+})
+test("undo voucher edit reuses quote, address edit invalidates it",async()=>{
+    const p=page(storage())
+    await new Promise(setImmediate)
+    const voucher=p.node("Voucher"),submit=p.node("[data-checkout-submit]")
+    voucher.value="SALE";voucher.input()
+    assert(submit.disabled)
+    voucher.value=" ";voucher.input()
+    assert.equal(submit.disabled,false)
+    assert.equal(p.requests.length,1)
+    voucher.value="SALE";voucher.input()
+    p.node("Address").value="X"
+    p.node("Address").input()
+    voucher.value="";voucher.input()
+    assert(submit.disabled)
+    assert.equal(p.node("RouteToken").value,"")
 })
 function payment(responses) {
     let wall=0

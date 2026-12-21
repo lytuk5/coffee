@@ -18,7 +18,7 @@
             <p>Hãy lưu mã đơn trước khi đóng tab cuối cùng của quán. Khi mở lại, bạn có thể tra cứu bằng mã đơn và số điện thoại.</p>
             <div>
                 <label>Mã đơn hàng<input name="code" value="@ViewData["LookupCode"]" required maxlength="33" placeholder="Ví dụ: A12B34" /></label>
-                <label>Số điện thoại đặt hàng<input type="tel" name="phone" value="@ViewData["LookupPhone"]" inputmode="numeric" required pattern="0[0-9]{9}" maxlength="10" placeholder="10 chữ số" /></label>
+                <label>Số điện thoại người nhận<input type="tel" name="phone" value="@ViewData["LookupPhone"]" inputmode="numeric" required pattern="\s*0(?:\s*[0-9]){9}\s*" maxlength="32" placeholder="10 chữ số" /></label>
                 <button class="btn-primary" type="submit">@(ViewData["LookupResult"] == null ? "Tra cứu" : "Cập nhật")</button>
             </div>
             @if (ViewData["LookupResult"] is string result) { <strong role="status">@result</strong> }

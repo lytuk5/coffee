@@ -211,6 +211,21 @@
     if (checkoutDialog && typeof checkoutDialog.showModal === "function") {
         checkoutDialog.removeAttribute("open");
         checkoutDialog.showModal();
+        // Some mobile keyboards pan the visible area without resizing the page.
+        const viewport = window.visualViewport;
+        if (viewport) {
+            const fitCheckout = () => {
+                const clipped = viewport.scale === 1 && viewport.height < window.innerHeight - 1;
+                const style = checkoutDialog.style;
+                style.top = clipped ? viewport.offsetTop + "px" : "";
+                style.bottom = clipped ? Math.max(0, window.innerHeight - viewport.offsetTop - viewport.height) + "px" : "";
+                style.maxHeight = clipped ? viewport.height * 0.94 + "px" : "";
+            };
+            viewport.addEventListener("resize", fitCheckout);
+            viewport.addEventListener("scroll", fitCheckout);
+            window.addEventListener("resize", fitCheckout);
+            fitCheckout();
+        }
         const invalid = checkoutDialog.querySelector(".input-validation-error, .validation-summary-errors");
         if (invalid) {
             invalid.tabIndex = -1;

@@ -1,0 +1,40 @@
+require('./qa.cjs')(async({page,go,tab,login,token,post,init,add,checkout,fill,form,place,stock,status,count,order,latest,db,sql,one,val,base,test,assert})=>{
+
+const p=await page(),a=await page(1440),b=await page(1250)
+await login(p,'m_test',true);await login(a)
+const item=await init(p)
+await go(a,'/AdminOrders')
+const cancel=async id=>{await post(p,'/Orders/Cancel',{id,requestApproval:true});return order(id).CancellationRequestId}
+const approve=(admin,id,requestId,approve)=>post(admin,'/AdminOrders/ReviewCancellation',{id,requestId,paid:false,reported:false,approve})
+await test('38 distinct reviewers, conflicting decisions and stale retries',async()=>{
+ sql("INSERT INTO AdminAccounts(UserName,PasswordHash,LoginVersion) SELECT 'reviewer_qa',PasswordHash,7 FROM AdminAccounts WHERE UserName='admin'")
+ await login(b,'reviewer_qa')
+ await go(b,'/AdminOrders')
+ assert(new URL(b.url()).pathname.startsWith('/AdminOrders'))
+ for(const mode of ['race','reverse','accept','deny']){
+    const id=await place(p,item),req=await cancel(id)
+    assert(req)
+    const n=stock(item)
+    const audit=()=>db.prepare("SELECT Actor,Detail FROM OrderEvents WHERE OrderId=? AND Actor IN ('admin','reviewer_qa')").all(id)
+    assert.equal(audit().length,0)
+    const yes=()=>approve(a,id,req,true),no=()=>approve(b,id,req,false)
+    if(mode==='race')await Promise.all([yes(),no()])
+    if(mode==='reverse')await Promise.all([no(),yes()])
+    if(mode==='accept')await yes()
+    if(mode==='deny')await no()
+    const o=order(id)
+    const accepted=o.Status===1&&!o.CancellationDeniedUtc
+    assert(accepted||(o.Status===0&&o.CancellationDeniedUtc))
+    if(mode==='accept'||mode==='deny')assert.equal(accepted,mode==='accept')
+    assert.equal(stock(item),n+Number(accepted))
+    const events=audit()
+    assert.equal(events.length,1)
+    assert.equal(events[0].Actor,accepted?'admin':'reviewer_qa')
+    await Promise.all([yes(),no()])
+    assert.deepEqual(audit(),events)
+    assert.deepEqual(order(id),o)
+    assert.equal(stock(item),n+Number(accepted))
+    console.log(mode,accepted?'accepted':'denied','stock delta',stock(item)-n)
+ }
+})
+})

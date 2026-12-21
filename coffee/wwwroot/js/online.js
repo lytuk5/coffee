@@ -15,14 +15,18 @@
         let voucherDirty = false;
         const changed = () => {
             state.classList.remove("high-fee");
-            state.textContent = "Bấm Cập nhật tiền để kiểm tra mã giảm giá.";
+            state.textContent = rejected() ? "Mã không hợp lệ. Hãy sửa hoặc xóa mã giảm giá." : "Bấm Cập nhật tiền để kiểm tra mã giảm giá.";
             form.dataset.quoteDirty = "true";
             preview.textContent = "Cập nhật tiền";
             form.querySelector(".checkout-dialog-total strong").textContent = "Cần cập nhật";
             form.querySelector("[data-checkout-submit]").disabled = true;
             form.querySelector("[data-transfer-summary]")?.setAttribute("hidden", "");
         };
-        form.elements.Voucher.addEventListener("input", () => { voucherDirty = true; changed(); });
+        const rejectedVoucher = form.elements.Voucher.dataset.invalid === "yes" ? form.elements.Voucher.value.trim() : "";
+        const originalVoucher = rejectedVoucher ? "" : form.elements.Voucher.value.trim();
+        const voucherError = form.querySelector("#voucher-error");
+        const rejected = () => rejectedVoucher && rejectedVoucher === form.elements.Voucher.value.trim();
+        voucherDirty = !!rejectedVoucher;
         if (route) {
             const fields = form.elements;
             const address = fields.Address;
@@ -31,11 +35,16 @@
             if (fields.PointsUserName) names.push("PointsUserName");
             names.push("Voucher");
             let restoreTransfer = false;
-            if (version && draft?.version === version && draft.path === location.pathname &&
+            // A normal POST returns the current server quote. Reloading that POST can
+            // replay older fields, so restore the edits made since the last response.
+            const restoreDraft = form.dataset.postback !== "yes" ||
+                window.performance?.getEntriesByType?.("navigation")[0]?.type === "reload";
+            if (restoreDraft && version && draft?.version === version && draft.path === location.pathname &&
                 draft.until > Date.now() && names.every(key => typeof draft.values?.[key] === "string")) {
                 restoreTransfer = draft.method === "transfer";
-                voucherDirty = fields.Voucher.value !== draft.values.Voucher;
+                voucherDirty = originalVoucher !== draft.values.Voucher.trim();
                 for (const key of names) fields[key].value = draft.values[key];
+                if (voucherError) voucherError.hidden = !rejected();
                 if (voucherDirty) changed();
                 fields.RouteToken.value = fields.DeliveryPin.value = "";
                 const book = form.querySelector("[data-address-book]");
@@ -63,10 +72,40 @@
                 state.textContent = (high ? "Phí giao cao hơn tiền món. " : "") +
                     "Giao " + money(fee) + " · Tổng " + state.dataset.count + " phần " + money(amount);
             }
+            function renderQuote(fee) {
+                if (voucherDirty) return changed();
+                const amount = Number(route.dataset.base) + fee;
+                total.textContent = money(amount);
+                const transfer = form.querySelector("[data-transfer-amount]");
+                if (transfer) transfer.textContent = money(amount);
+                fields.PaymentMethod.options[0].textContent = amount ? "Thanh toán khi nhận hàng (COD)" : "Không cần thanh toán";
+                fields.PaymentMethod.options[1].disabled = !amount || !transfer;
+                if (transfer) form.querySelector("#transfer-help").textContent = amount
+                    ? "Chọn chuyển khoản để xem thông tin sau khi đặt đơn." : "Đơn này không có số tiền cần chuyển.";
+                if (restoreTransfer && transfer && amount) fields.PaymentMethod.value = "transfer";
+                restoreTransfer = false;
+                if (!amount || !transfer) fields.PaymentMethod.value = "cash";
+                delete form.dataset.quoteDirty;
+                fields.PaymentMethod.dispatchEvent(new Event("change"));
+                showQuote(fee, amount);
+                submit.disabled = false;
+            }
+            fields.Voucher.addEventListener("input", () => {
+                voucherDirty = fields.Voucher.value.trim() !== originalVoucher;
+                if (voucherError) voucherError.hidden = !rejected();
+                if (voucherDirty) return changed();
+                preview.textContent = "Áp dụng";
+                if (fields.RouteToken.value) renderQuote(Number(fields.QuotedFee.value));
+                else if (!retryScheduled) calculate();
+            });
             const retryButton = form.querySelector("[data-retry-shipping]");
             retryButton.addEventListener("click", () => calculate(true));
-            let pending, timer;
+            let pending, timer, retryScheduled = false, reconnect = false;
+            window.addEventListener("online", () => {
+                if (reconnect) calculate(true);
+            });
             function invalidate() {
+                reconnect = retryScheduled = false;
                 pending?.abort();
                 retryButton.hidden = true;
                 state.classList.remove("high-fee");
@@ -99,7 +138,7 @@
                     return;
                 }
                 const controller = pending = new AbortController();
-                let retryScheduled = false;
+                let received = false;
                 const timeout = setTimeout(() => controller.abort("timeout"), 15000);
                 state.textContent = "Đang tính quãng đường…";
                 try {
@@ -109,6 +148,7 @@
                     });
                     const response = await fetch(route.dataset.route, { method: "POST", body, signal: controller.signal });
                     if (controller.signal.aborted || address.value.trim() !== destination) return;
+                    received = true;
                     if (response.status === 429) {
                         if (!retry) throw new Error("Vẫn quá lượt tính phí. Vui lòng nhập lại địa chỉ sau.");
                         const header = response.headers.get("Retry-After");
@@ -124,36 +164,22 @@
                     if (!response.ok || !result.token) throw new Error(result.error || "Không tìm thấy đường đi.");
                     fields.RouteToken.value = result.token;
                     fields.QuotedFee.value = result.fee;
-                    const amount = Number(route.dataset.base) + result.fee;
                     fields.DeliveryPin.value = result.deliveryPin;
                     distance.textContent = "· " + (result.meters < 1000 ? result.meters + " m" : (result.meters / 1000).toLocaleString("vi-VN") + " km");
                     output.textContent = [result.location, distance.textContent.slice(2)].filter(Boolean).join(" · ");
                     feeLabel.textContent = result.fee ? money(result.fee) : "Miễn phí";
-                    if (!voucherDirty) {
-                        total.textContent = money(amount);
-                        const transfer = form.querySelector("[data-transfer-amount]");
-                        if (transfer) transfer.textContent = money(amount);
-                        fields.PaymentMethod.options[0].textContent = amount ? "Thanh toán khi nhận hàng (COD)" : "Không cần thanh toán";
-                        fields.PaymentMethod.options[1].disabled = !amount || !transfer;
-                        if (transfer) form.querySelector("#transfer-help").textContent = amount
-                            ? "Chọn chuyển khoản để xem thông tin sau khi đặt đơn." : "Đơn này không có số tiền cần chuyển.";
-                        if (restoreTransfer && transfer && amount) fields.PaymentMethod.value = "transfer";
-                        restoreTransfer = false;
-                        if (!amount || !transfer) fields.PaymentMethod.value = "cash";
-                        delete form.dataset.quoteDirty;
-                        fields.PaymentMethod.dispatchEvent(new Event("change"));
-                        showQuote(result.fee, amount);
-                        submit.disabled = false;
-                    } else changed();
+                    renderQuote(result.fee);
                     if (renew) output.textContent += " Đã tính lại phí. Kiểm tra tổng tiền trước khi xác nhận.";
                     scheduleRefresh(result.remainingMs);
                 } catch (error) {
                     if (pending !== controller || address.value.trim() !== destination ||
                         (controller.signal.aborted && controller.signal.reason !== "timeout")) return;
+                    reconnect = !received && error?.name === "TypeError";
                     retryButton.hidden = retryScheduled;
-                    state.textContent = "Chưa có phí giao. Xem thông báo ở ô địa chỉ.";
+                    state.textContent = reconnect ? "Kiểm tra kết nối. Phí giao sẽ tự tính lại khi có mạng." : "Chưa có phí giao. Xem thông báo ở ô địa chỉ.";
                     feeLabel.textContent = "—";
-                    output.textContent = controller.signal.reason === "timeout" ? "Tính phí quá lâu. Vui lòng thử lại." :
+                    output.textContent = reconnect ? "Không kết nối được. Khi có mạng, bấm Tính lại phí giao nếu cần." :
+                        controller.signal.reason === "timeout" ? "Tính phí quá lâu. Vui lòng thử lại." :
                         error?.constructor === Error ? error.message : "Chưa tính được phí. Vui lòng thử lại.";
                 } finally {
                     clearTimeout(timeout);
@@ -175,7 +201,8 @@
             if (!fields.RouteToken.value) calculate();
             else {
                 const fee = Number(fields.QuotedFee.value);
-                showQuote(fee, Number(route.dataset.base) + fee);
+                if (voucherDirty) changed();
+                else showQuote(fee, Number(route.dataset.base) + fee);
                 scheduleRefresh(route.dataset.remainingMs);
             }
         }

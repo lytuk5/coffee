@@ -5,15 +5,21 @@ namespace CafeDuaHau.Models;
 
 public class CheckoutViewModel
 {
+    public static string NormalizePhone(string? value) => string.Concat((value ?? "").Where(c => !char.IsWhiteSpace(c)));
+
     [Required(ErrorMessage = "Vui lòng nhập tên người nhận.")]
     [Display(Name = "Tên người nhận")]
     [StringLength(100, ErrorMessage = "{0} tối đa {1} ký tự.")]
     public string RecipientName { get; set; } = "";
 
     [Required(ErrorMessage = "Vui lòng nhập số điện thoại.")]
-    [RegularExpression(@"^0\d{9}$", ErrorMessage = "Số điện thoại không hợp lệ (VD: 0912345678).")]
+    [RegularExpression(@"^0[0-9]{9}$", ErrorMessage = "Số điện thoại không hợp lệ (VD: 0912345678).")]
     [Display(Name = "Số điện thoại")]
-    public string RecipientPhone { get; set; } = "";
+    public string RecipientPhone
+    {
+        get;
+        set => field = NormalizePhone(value);
+    } = "";
 
     [Required(ErrorMessage = "Vui lòng nhập địa chỉ nhận hàng.")]
     [Display(Name = "Địa chỉ nhận hàng")]
@@ -30,6 +36,7 @@ public class CheckoutViewModel
     [StringLength(64, ErrorMessage = "Tên đăng nhập tối đa 64 ký tự.")]
     public string? PointsUserName { get; set; }
     public int QuotedLoyaltyPercent { get; set; }
+    [BindNever] public bool InvalidVoucher { get; set; }
     public string? Voucher { get; set; }
     public string? DeliveryPin { get; set; }
     [BindNever] public string? ShopPin { get; set; }

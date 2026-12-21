@@ -1,5 +1,35 @@
 # Dưa Hấu Coffee · Kết quả mới nhất ngày 21/12/2026
 
+## Kết quả rà soát mới nhất · khách hàng và giảng viên lập trình web
+
+**Kết luận** — Các lỗi đã tái hiện trong vòng này đều có kiểm tra lại đạt trên máy thử. Có thể trình diễn luồng mua hàng bằng dữ liệu giả. Chưa đủ bằng chứng xác nhận vận hành thật trên SQL Server, điện thoại vật lý hoặc thanh toán ngân hàng. Các mục cũ bên dưới là lịch sử, gồm cả lần phát hiện lỗi trước khi sửa.
+
+### Lỗi, quyết định và bằng chứng sau sửa
+
+| Thao tác | Nguyên nhân và cách xử lý | Kiểm tra lại |
+|---|---|---|
+| Đổi địa chỉ khi mất mạng rồi kết nối lại | Trang chỉ hỗ trợ thử thủ công. Thêm hướng dẫn, dùng sự kiện online để tính lại khi yêu cầu mạng thất bại, giữ nút tính lại và không vượt thời gian chờ HTTP 429. | shop ở 320 và 1440 px tự nhận báo giá mới. Kiểm tra JS xác nhận không lặp yêu cầu khi đã có giá. |
+| Gõ mã rồi xóa, hoặc áp dụng mã sai rồi xóa | Trước đây chỉ cần chỉnh mã là khóa nút. So sánh với mã đã báo giá, tách lỗi mã sai khỏi thông báo chung, sửa CSS để cảnh báo biến mất khi xóa. | Cả hai kích thước đều chặn mã sai, cho đặt khi xóa mã chưa giảm tiền. Gỡ mã SALE đã áp dụng phải tính lại để tránh thu sai. |
+| Xem lại tổng sau khi áp mã và F5 khi Admin đặt hộ | Bản nháp có thể ghi đè báo giá máy chủ. Bản sửa đầu bỏ qua bản nháp sau mọi POST làm F5 lấy tên khách cũ. Bản cuối chỉ khôi phục khi tải lại POST, giữ báo giá khi nhận phản hồi POST bình thường. | Ca 63 và toàn bộ 8 lượt roles đạt lại. Bổ sung kiểm tra JS riêng cho navigate và reload. |
+| Dán số có khoảng trắng khi đặt và tra đơn | Chuẩn hóa khoảng trắng trước kiểm tra, vẫn yêu cầu 10 chữ số bắt đầu bằng 0. Ô tra cứu cũ cắt chuỗi ở ký tự thứ 10. Tăng giới hạn nhập và ghi rõ số của người nhận. | Chặn ký tự chữ, lưu số viết liền, tra bằng phiên mới thành công với số đúng và từ chối số sai. |
+| Tìm Bạc xỉu trả HTTP 500 trong bản thử | SQLite thiếu quy tắc so sánh của SQL Server. Chỉ sửa bản sao trong prepare.cjs, dùng so sánh tiếng Việt trên danh mục giả nhỏ rồi lọc theo ID. Giữ nguyên truy vấn sản phẩm. | Đạt tìm có dấu, không dấu, chữ hoa, khoảng trắng, không có kết quả. Chưa chứng minh hai hệ quản trị trả kết quả giống hệt. |
+
+### Đánh giá theo vai trò
+
+- **Khách hàng** — Đã chọn món, mua ngay, nhập thông tin, đổi mã, mất mạng và tra đơn trên phiên mới. Khách không cần gõ lại địa chỉ sau khi mạng phục hồi trong bài thử. Điểm còn bất tiện là khách phải lưu mã đơn khi đóng tab cuối. Cần thử thêm cảm giác thao tác và bàn phím thật trước khi kết luận về điện thoại.
+- **Giảng viên** — Điểm tốt là máy chủ kiểm tra lại giá khi ưu đãi thay đổi, chống tạo đơn lặp, đối chiếu tồn kho và ghi người quyết định hủy. Điểm chưa đủ để đánh giá vận hành thật là bộ chạy có chuyển đổi truy vấn SQL và chỉ cấp danh tính quản trị thứ hai trong bản thử. Không dùng kết quả này để xác nhận khóa SQL Server hoặc quyền của hai Admin thật. Nhật ký thử có cảnh báo token sau khởi động lại và phiên chat của quản trị viên giả thứ hai. Kết quả chống đặt trùng và hủy đơn không chứng minh chat hoạt động với tài khoản phụ.
+- **Phạm vi** — survey mở 19 lượt trang theo vai trò khách, thành viên và Admin ở cả 320 và 1440 px, kiểm tra HTTP, đường dẫn và tràn ngang. Có thêm chọn danh mục, đổi sắp xếp, mở chi tiết món và thử khoảng ngày doanh thu hợp lệ, đảo ngược. Kiểm tra mở trang không xác nhận mọi chức năng của từng trang hoặc độ chính xác toàn bộ doanh thu.
+
+### Nhật ký và cách tính
+
+- Build Release đạt 0 lỗi, 0 cảnh báo. 88 kiểm tra thành phần đạt gồm 47 OrderChecks, 12 mô hình đơn và 29 JavaScript. Nhật ký release.log, orderchecks.log, ordermodel.log, client.log trong D:\coffee-qa\live.
+- 77 lượt PASS tổng hợp từ 12 nhóm Chrome, Playwright và Kestrel với SQLite cô lập. Bao gồm thao tác giao diện và POST từ phiên trình duyệt. Có lặp tình huống. Không thay đổi cách đếm bộ 63 ca bàn giao.
+- D:\coffee-qa\live\suite-e2b37dfbe44f458a9bbdd9b7fc1f2bb7 có 44 lượt đạt từ cancel4, cart3, delivery, extra, native, payments, resilience, review38 và ux3. Lệnh ban đầu báo lỗi ở roles do ca F5 kéo theo các kiểm tra phụ thuộc. Loại log roles cũ và shop cũ khỏi tổng.
+- D:\coffee-qa\live\suite-879a48fbc23d4b65bad44f220f06a31d dùng cổng thử riêng. Sau sửa F5 có roles 8, shop 4 và survey 21 lượt đạt. Đây là kết quả chạy lại theo nhóm, không phải một lần chạy duy nhất. Bộ chạy lưu ở tests/live/run.ps1.
+- Codex thực hiện độc lập trên D. Không dùng dữ liệu khách thật, không gửi SMS, không giao dịch thật. Sau kiểm thử, chủ dự án yêu cầu đẩy tu, xác minh mã commit trên GitHub rồi cập nhật main cùng phiên bản để tránh lệch mã giữa hai nhánh.
+
+## Lịch sử kiểm thử trước vòng rà soát
+
 **Đã chạy cả 39 ca còn mở.** Có 37 ca đạt trong môi trường thử, 2 ca đã chạy nhưng còn giới hạn. Tổng hợp [63 ca](docs/TEST-RESULTS.md) có 40 đạt trên máy thử, 21 đạt mức thành phần và 2 kiểm tra một phần. Ca 40 được nâng từ mức thành phần sau khi kiểm tra thao tác hủy đơn đã pha một phần. Không còn ca chưa chạy.
 
 | Phạm vi | Kết quả và bằng chứng |
@@ -7,8 +37,32 @@
 | Website | [47 phép thử đạt](docs/QA-EVIDENCE.md) qua 9 nhóm trong tests/live. Chrome, Playwright, Kestrel, POST theo phiên, SQLite và webhook thử trên loopback. Nhiều phép thử cùng kiểm tra một ca. |
 | Mã ứng dụng | Release 0 lỗi, 0 cảnh báo. 47 kiểm tra OrderChecks, 12 kiểm tra mô hình và 24 kiểm tra JavaScript đều đạt. |
 | Cơ sở dữ liệu | Migration 20261221074002_DeliverySupport thêm DeliveryChanges và DeliveryClaims, cùng tham chiếu Orders.Id. EF tạo được SQL và báo không còn thay đổi mô hình. Chưa áp dụng lên dữ liệu thật. |
-| Giới hạn | Ca 38 có hai phiên Admin độc lập nhưng ứng dụng chỉ hỗ trợ một tài khoản quản trị. Ca 55 đã thử nhập và chạm ở 360 × 340 với ô địa chỉ có tiêu điểm. Chưa thử bàn phím hệ điều hành trên điện thoại vật lý. |
+| Giới hạn | Xem kết quả bổ sung cho ca 38 và 55 bên dưới. |
 | Phát hành | Chưa xác nhận môi trường SQL Server thực, gồm khóa giao dịch và áp dụng migration. Chủ dự án đã yêu cầu đưa mã lên GitHub. Đẩy tu trước, xác minh mã commit rồi cập nhật main theo quy trình bàn giao để hai nhánh nhận đúng cùng bản mã. Việc này chưa xác nhận đủ điều kiện triển khai. |
+
+## Trải nghiệm khách vãng lai sau khi sửa ca 55
+
+Codex chạy Chrome qua Playwright ở chiều rộng 320 và 1440 px trên bản thử cô lập D, dữ liệu giả, SQLite và dịch vụ báo phí mô phỏng. Thử mua ngay Bạc xỉu M. Ghi nhận để đánh giá, chưa sửa trong vòng này.
+
+- Mất mạng khi đổi địa chỉ, đợi báo lỗi rồi nối lại. Sau 2,5 giây vẫn chưa có phí, nút xác nhận bị khóa. Nhập lại địa chỉ hợp lệ thì đặt được. Nên thử báo phí lại khi có mạng và có nút thử lại.
+- Không có mã giảm giá đã áp dụng. Gõ X rồi xóa hết vẫn bị yêu cầu cập nhật tiền. Bấm cập nhật mới đặt tiếp được. Nên nhận biết khi giá trị quay lại mã đã báo giá.
+- Số điện thoại thử có khoảng trắng bị báo lỗi, cùng số viết liền đặt COD thành công trên cả hai kích thước. Nên chuẩn hóa khoảng trắng trước khi kiểm tra.
+- Tìm Bạc xỉu trả HTTP 500 trên SQLite do thiếu Latin1_General_100_CI_AI. Chưa xác minh trên SQL Server nên chưa kết luận lỗi môi trường chính.
+- F5 giữ thông tin nhập và ghi chú. Hai lượt COD thành công tạo tổng cộng hai đơn thử. Không dùng điện thoại vật lý hoặc thanh toán thật.
+
+## Rà soát và sửa lỗi sau vòng kiểm thử bổ sung
+
+- **Ca 55** — Bài cũ chỉ thu nhỏ toàn trang. Trong Chrome, mở thanh toán 360 × 780, nhập địa chỉ, giữ tiêu điểm và mô phỏng visualViewport cao 310 px với offsetTop 90 px. Trước khi sửa, tổng tiền và nút xác nhận nằm ngoài vùng nhìn. Xem before55.log trong thư mục của vòng trước.
+- **Sửa trong site.js** — Điều chỉnh vị trí và chiều cao hộp thoại theo vùng nhìn khi trình duyệt cuộn hoặc đổi kích thước. Trả về CSS mặc định khi vùng nhìn phục hồi hoặc người dùng phóng to. Cả 5 cấu hình đều hiện tổng khớp hóa đơn và chạm xác nhận thành công. Chưa thử bàn phím ảo của hệ điều hành trên điện thoại thật.
+- **Ca 38** — Bổ sung đối chiếu OrderEvents vì chỉ xem trạng thái cuối và tồn kho có thể bỏ sót ghi trùng. Hai lượt đồng thời có một lượt từ chối và một lượt duyệt. Cả 4 lượt đều chỉ ghi một quyết định đúng tài khoản, gửi lại không thay đổi nhật ký, đơn hay kho. Tài khoản thứ hai chỉ hoạt động ở bản thử. Giữ giới hạn của bản chính và chưa xác nhận khóa SQL Server.
+- **Bằng chứng** — D:\coffee-qa\live\suite-5211ce9d35bc424ca6f0f9d8102bdbd3 chứa build.log, review38.log, extra.log, cancel4.log và ux3.log. Bốn nhóm có 20 lượt PASS, gồm kiểm tra hồi quy 360 × 350. Đây là số lượt kiểm tra, có ca lặp. Build Release bản thử đạt, 24/24 kiểm tra JavaScript đạt.
+
+## Vòng kiểm thử trước trên nền d3842e2
+
+- **38 — Đạt xử lý đồng thời trong bản thử.** Hai tài khoản có tên, mã định danh và phiên đăng nhập riêng gửi POST qua hai phiên trình duyệt tới ReviewCancellation. Hai lượt đồng thời đảo thứ tự gửi đều kết thúc từ chối, tồn kho không đổi. Khi duyệt trước, kho tăng đúng một. Khi từ chối trước, kho không đổi. Sau mỗi lượt, gửi lại cả hai quyết định với mã yêu cầu cũ. Bản ghi đơn và tồn kho giữ nguyên cả bốn lần.
+- **Quyết định** — Chỉ bật tài khoản thứ hai trong bản sao kiểm thử review38 vì ứng dụng chính chỉ cho phép một tên Admin. Giữ nguyên mã xử lý hủy và quyền bản chính. Chưa xác nhận đăng nhập hai Admin trên bản gốc hay cơ chế khóa của SQL Server. Giữ đánh giá một phần cho môi trường gốc.
+- **55 — Đạt 4/4 vùng nhìn mô phỏng** gồm 320 × 300, 360 × 340, 375 × 320 và 412 × 360. Sau khi nhập địa chỉ và thu vùng nhìn, ô địa chỉ vẫn có tiêu điểm, tổng tiền hiện đúng, nút xác nhận nhìn thấy và chạm được để tới trang đơn hàng. Windows không nhận diện điện thoại kết nối và chưa có phiên điều khiển thiết bị. Còn thiếu thao tác bật bàn phím thật trên điện thoại nhỏ và kiểm tra lại khi bàn phím đang mở.
+- **Bằng chứng** — Chạy tests/live/run.ps1 -Cases review38,extra trên D với Kestrel, SQLite và dữ liệu giả. Build Release bản thử không lỗi, không cảnh báo. X01–X03 cũng đạt. Nhật ký build.log, review38.log và extra.log ở D:\coffee-qa\live\suite-2c8b10e6f8dd4cc5af86092c053ac015. Không phát hiện lỗi ứng dụng trong phạm vi đã chạy. Chỉ bổ sung kiểm thử và tài liệu.
 
 ## Quyết định kỹ thuật và lý do
 

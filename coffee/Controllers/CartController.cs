@@ -499,7 +499,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
         ModelState.Remove(nameof(model.RouteToken));
         ModelState.Remove(nameof(model.QuotedFee));
         ModelState.Remove(nameof(model.QuotedVoucher));
-        if (error != null) ModelState.AddModelError("", error);
+        if (error != null) ModelState.AddModelError(model.InvalidVoucher ? nameof(model.Voucher) : "", error);
         var transfer = transferSettings.ForCheckout(database, environment);
         model.TransferConfigured = transfer.IsAvailable;
         model.TransferAvailable = model.TransferConfigured && model.Total > 0;

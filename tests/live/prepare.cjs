@@ -34,6 +34,18 @@ adapt("Program.cs",[
     ["    database.Database.Migrate();",fs.readFileSync(path.join(__dirname,"seed.cs.txt"),"utf8")]
 ])
 adapt("Data/CafeDbContext.cs",[[/Latin1_General_100_CI_AS/g,"NOCASE"]])
+// SQLite has neither SQL Server collations nor accent-insensitive instr.
+// Compare only the small fixture catalog in memory, then retain SQL paging.
+adapt("Controllers/MenuController.cs",[
+    ["Latin1_General_100_BIN2","BINARY"],
+    ['items = items.Where(item => EF.Functions.Collate(item.Name, "Latin1_General_100_CI_AI").Contains(search));',
+     `var compare = System.Globalization.CultureInfo.GetCultureInfo("vi-VN").CompareInfo;
+            var catalog = await items.Select(i => new { i.Id, i.Name }).ToListAsync(cancellationToken);
+            var matchingIds = catalog.Where(i => compare.IndexOf(i.Name, search,
+                System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0)
+                .Select(i => i.Id).ToArray();
+            items = items.Where(i => matchingIds.Contains(i.Id));`]
+])
 adapt("Services/OrderRepository.cs",[
     [/var resource = [\s\S]*?if \(Exists\(order.Id/,"if (Exists(order.Id"],
     [" WITH (HOLDLOCK)",""],
@@ -47,4 +59,12 @@ adapt("Services/OrderOperations.cs",[
     ["N'transfer'","'transfer'"],["SYSUTCDATETIME()","CURRENT_TIMESTAMP"],
     ["SAVE TRANSACTION BeforeExpiry","SAVEPOINT BeforeExpiry"],
     ["ROLLBACK TRANSACTION BeforeExpiry","ROLLBACK TO BeforeExpiry"]
+])
+
+// Enable the second synthetic reviewer only in the isolated case 38 process.
+adapt("Controllers/AccountController.cs",[
+    ["if (normalized == AdminSetup.UserName.ToUpperInvariant())",
+     'var secondReviewer = normalized == "REVIEWER_QA" && Environment.GetEnvironmentVariable("QA_SECOND_REVIEWER") == "1";\n        if (secondReviewer || normalized == AdminSetup.UserName.ToUpperInvariant())'],
+    ["a.UserName == AdminSetup.UserName", 'a.UserName == (secondReviewer ? "reviewer_qa" : AdminSetup.UserName)'],
+    ['SignIn(admin.UserName, "admin",', 'SignIn(admin.UserName, secondReviewer ? "reviewer_qa" : "admin",']
 ])

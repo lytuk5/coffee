@@ -27,7 +27,8 @@ public static class CheckoutPricing
         model.Total = (int)Math.Min(total, int.MaxValue);
 
         if (!settings.TakingOrders) return "Quán đang ngừng nhận đơn. Giỏ hàng của bạn vẫn được giữ.";
-        if (!string.IsNullOrEmpty(model.Voucher) && !valid) return "Mã giảm giá không hợp lệ hoặc đã hết hiệu lực.";
+        model.InvalidVoucher = !string.IsNullOrEmpty(model.Voucher) && !valid;
+        if (model.InvalidVoucher) return "Mã giảm giá không hợp lệ hoặc đã hết hiệu lực.";
         if (total > int.MaxValue) return "Đơn quá lớn. Vui lòng giảm số lượng.";
         return requireRoute && quote == null ? "Vui lòng kiểm tra địa chỉ và chờ hệ thống tính phí giao." : null;
     }

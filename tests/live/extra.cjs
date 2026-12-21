@@ -44,11 +44,11 @@ require('./qa.cjs')(async ({page, login, init, checkout, form, post, stock, coun
         assert.equal(stock(id),0)
     })
 
-    await test('X04 touch checkout while visual viewport shrinks', async () => {
+    for(const [width,height,offset] of [[360,340],[320,300],[375,320],[412,360],[360,310,90]]) await test(width+'x'+height+' X04 touch checkout while visual viewport shrinks', async () => {
         const {chromium}=require('playwright-core')
         const browser=await chromium.launch(require('./opts.cjs'))
         try {
-            const context=await browser.newContext({isMobile:true,hasTouch:true,viewport:{width:360,height:780}})
+            const context=await browser.newContext({isMobile:true,hasTouch:true,viewport:{width,height:780}})
             await context.route(/^https?:\/\/(?!127\.0\.0\.1:39571)/,r=>r.abort())
             const p=await context.newPage()
             p.setDefaultTimeout(10000)
@@ -60,17 +60,23 @@ require('./qa.cjs')(async ({page, login, init, checkout, form, post, stock, coun
             await p.tap('#Address')
             await p.keyboard.insertText('Test nearby')
             await p.waitForFunction(()=>document.querySelector('[name=RouteToken]')?.value)
-            await p.setViewportSize({width:360,height:340})
+            if(offset===undefined)await p.setViewportSize({width,height})
+            else await p.evaluate(({height,offset})=>{
+                // Keyboard shrinks and pans only the visual viewport.
+                Object.defineProperties(visualViewport,{height:{value:height},offsetTop:{value:offset}})
+                visualViewport.dispatchEvent(new Event('resize'))
+                visualViewport.dispatchEvent(new Event('scroll'))
+            },{height,offset})
             await p.waitForTimeout(500)
             const info=await p.evaluate(()=>{
                 const visible=e=>{
                     const b=e.getBoundingClientRect()
-                    return b.top>=0 && b.bottom<=visualViewport.height &&
+                    return b.top>=visualViewport.offsetTop && b.bottom<=visualViewport.offsetTop+visualViewport.height &&
                         e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))
                 }
                 const state=document.querySelector('#checkout-state')
                 return {focused:document.activeElement.id, height:visualViewport.height,
-                    total:visible(state)&&state.textContent.includes(document.querySelector('.checkout-dialog-total strong').textContent),
+                    total:visible(state)&&!!document.querySelector(".checkout-dialog-total strong").textContent.trim()&&state.textContent.includes(document.querySelector('.checkout-dialog-total strong').textContent),
                     submit:visible(document.querySelector('[data-checkout-submit]'))}
             })
             console.log('mobile measurements',info)

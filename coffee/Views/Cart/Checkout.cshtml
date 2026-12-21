@@ -24,7 +24,7 @@
             <span> và @(Model.Items.Skip(2).Sum(i => i.Quantity)) phần khác</span>
         }
     </p>
-    <form method="post" asp-action="Checkout" class="checkout-dialog-form" novalidate>
+    <form method="post" asp-action="Checkout" class="checkout-dialog-form" data-postback="@(Context.Request.Method == "POST" ? "yes" : "no")" novalidate>
         <input type="hidden" asp-for="QuotedLoyaltyPercent" />
         <input type="hidden" asp-for="CheckoutToken" />
         <div asp-validation-summary="ModelOnly" role="alert" class="admin-validation"></div>
@@ -108,9 +108,10 @@
             <input type="hidden" asp-for="QuotedVoucher" />
             <label asp-for="Voucher">Mã giảm giá (nếu có)</label>
             <div class="shop-pair">
-                <input asp-for="Voucher" maxlength="60" placeholder="Nhập mã ưu đãi" />
+                <input asp-for="Voucher" aria-describedby="voucher-error" data-invalid="@(Model.InvalidVoucher ? "yes" : "no")" maxlength="60" placeholder="Nhập mã ưu đãi" />
                 <button class="btn-secondary" type="submit" name="preview" value="true" data-preview>Áp dụng</button>
             </div>
+            <span asp-validation-for="Voucher" id="voucher-error" role="alert"></span>
             <section class="checkout-bill" data-route="@Url.Action("Shipping")" data-remaining-ms="@Model.RouteRemainingMs"
                      data-subtotal="@Model.Items.Sum(i => i.LineTotal)" data-base="@(Model.Total - Model.QuotedFee)">
                 <details open>
@@ -152,7 +153,7 @@
         <div class="modal-actions">
             <span id="checkout-state" data-count="@Model.Items.Sum(i => i.Quantity)" role="status"></span>
             <a class="btn-secondary" asp-action="Index">Về giỏ hàng</a>
-            <button type="submit" class="btn-primary" data-checkout-submit aria-describedby="checkout-state" disabled="@(Model.RouteMeters == null)">Xác nhận đặt hàng</button>
+            <button type="submit" class="btn-primary" data-checkout-submit aria-describedby="checkout-state" disabled="@(Model.RouteMeters == null || Model.InvalidVoucher)">Xác nhận đặt hàng</button>
         </div>
     </form>
 </dialog>
