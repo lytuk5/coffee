@@ -5,6 +5,38 @@
 (function () {
     "use strict";
 
+    const {viewScope, scopeUrl, home} = document.body.dataset;
+    let leavingAccount = false;
+    async function verifyScope() {
+        if (leavingAccount || !scopeUrl) return;
+        try {
+            const response = await fetch(scopeUrl, {cache:"no-store"});
+            if (!response.ok || response.redirected) return;
+            if ((await response.json()).scope === viewScope || leavingAccount) return;
+            leavingAccount = true;
+            document.body.dataset.accountChanged = "true";
+            document.body.replaceChildren();
+            try { sessionStorage.removeItem("coffee.checkoutDraft"); } catch {}
+            location.replace(home);
+        } catch { /* Check again when connectivity returns. */ }
+    }
+    if ("BroadcastChannel" in window && viewScope) {
+        const sessions = new BroadcastChannel("coffee-session");
+        sessions.onmessage = event => { if (event.data !== viewScope) verifyScope(); };
+        sessions.postMessage(viewScope);
+    }
+    window.addEventListener("pageshow", e => { if (e.persisted) verifyScope(); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) verifyScope(); });
+    window.addEventListener("online", verifyScope);
+    try {
+        if (!navigator.cookieEnabled) throw new Error();
+        sessionStorage.setItem("coffee.storageProbe", "1");
+        sessionStorage.removeItem("coffee.storageProbe");
+    } catch {
+        const warning = document.querySelector("[data-storage-warning]");
+        if (warning) warning.hidden = false;
+    }
+
     const PLACEHOLDER = "/images/Menu/placeholder.svg";
     const formatCurrency = (n) => Number(n).toLocaleString("vi-VN") + "đ";
 
@@ -292,6 +324,7 @@
             headers: { "X-Cart-Update": "1" }, redirect: "error",
             signal: AbortSignal.timeout(15000)
         });
+        if (response.status === 409) location.reload();
         if (!response.ok) throw new Error("Cart update failed");
         return response;
     }

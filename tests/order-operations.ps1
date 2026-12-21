@@ -18,6 +18,8 @@ function Set-TestStatus($orderId, $target, $expected) {
 }
 Set-TestStatus $pendingId Delivered 0
 Set-TestStatus $pendingId Preparing 3
+$null = Submit '/AdminOrders/SetStatus' $adminHtml @{ id=$pendingId; status='Cancelled'; expectedStatus='Pending'; transferConfirmed='true' }
+Assert-Value (Invoke-TestSql "SELECT Status FROM Orders WHERE Id='$pendingId'") 3 "Stale cancellation"
 Set-TestStatus $pendingId Delivered 3
 Set-TestStatus $pendingId Shipping 4
 Set-TestStatus $pendingId Delivered 2

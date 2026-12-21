@@ -12,6 +12,9 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
     DeliveryRoutes routes, AddressLookup lookup, IHubContext<CafeChatHub> hub, ILogger<CartController> logger, BankTransfer transferSettings, IHostEnvironment environment) : Controller
 {
     [HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult ViewScope() => Json(new { scope = CustomerIdentity.ViewScope(User) });
+
+    [HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public IActionResult Summary()
     {
         var (count, total) = cart.GetSummary();
@@ -135,19 +138,24 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
         UpdateLine(key, delta: Math.Clamp(delta, -1, 1));
 
     [HttpPost]
-    public IActionResult SetQuantity(string key, int quantity)
+    public IActionResult SetQuantity(string key, int quantity, int? expectedQuantity = null)
     {
         if (ModelState.IsValid && quantity is >= 1 and <= 99)
-            return UpdateLine(key, quantity: quantity);
+            return UpdateLine(key, quantity: quantity, expectedQuantity: expectedQuantity);
 
         TempData["Error"] = "Số lượng phải là số nguyên từ 1 đến 99.";
         return CartResponse();
     }
 
-    private IActionResult UpdateLine(string key, int delta = 0, int? quantity = null)
+    private IActionResult UpdateLine(string key, int delta = 0, int? quantity = null, int? expectedQuantity = null)
     {
         var items = cart.GetItems();
         var line = items.Find(item => item.Key == key);
+        if (expectedQuantity.HasValue && line?.Quantity != expectedQuantity.Value)
+        {
+            TempData["Error"] = "Số lượng đã thay đổi ở tab khác. Vui lòng kiểm tra giỏ trước khi sửa lại.";
+            return CartResponse(items);
+        }
         if (line is null) return CartResponse(items);
 
         var next = quantity ?? (line.Quantity + delta);
@@ -382,7 +390,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
         if (owner.AccountId == null) cart.ClearSessionCart();
         try
         {
-            var version = await database.AdminAccounts.Select(a => (long?)a.LoginVersion).SingleOrDefaultAsync();
+            var version = await database.AdminAccounts.Where(a => a.UserName == CafeDuaHau.Services.AdminSetup.UserName).Select(a => (long?)a.LoginVersion).SingleOrDefaultAsync();
             await hub.Clients.Group($"chat-admins:{version}").SendAsync("NewOrder", order.Id);
         }
         catch (Exception ex) { logger.LogWarning(ex, "Could not notify admin of new order"); }

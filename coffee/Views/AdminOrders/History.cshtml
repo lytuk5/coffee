@@ -4,6 +4,43 @@
     <a asp-action="Index">← Quản lý đơn hàng</a>
     <h2>Nhật ký đơn hàng</h2>
     <p>Đơn #@ViewData["OrderId"] · Giờ Việt Nam</p>
+    @if (ViewData["IncidentOrder"] is Order order)
+    {
+        @if (order.Status is OrderStatus.Shipping or OrderStatus.Delivered)
+        {
+            <p><a asp-controller="DeliverySupport" asp-action="Index" asp-route-id="@order.Id">Điểm giao và yêu cầu hỗ trợ</a></p>
+        }
+        <details>
+            <summary>Ghi nhận sự cố giao hàng</summary>
+            <form asp-action="Incident" asp-route-id="@order.Id" method="post">
+                <p>Nhật ký lưu giờ và người ghi. Việc đổi phí, giao lại, hủy và hoàn tiền cần xử lý riêng.</p>
+                <label>Loại sự cố
+                    <select name="kind" required>
+                        <option value="">Chọn sự cố</option>
+                        @foreach (var type in CafeDuaHau.Services.OrderRepository.IncidentTypes)
+                        {
+                            <option value="@type.Key">@type.Value</option>
+                        }
+                    </select>
+                </label>
+                <p>Với món thiếu hoặc bị đổ, chọn món và nhập số phần bị ảnh hưởng.</p>
+                <label>Món
+                    <select name="itemId">
+                        <option value="">Không áp dụng</option>
+                        @foreach (var group in order.Items.GroupBy(i => i.ItemId))
+                        {
+                            <option value="@group.Key">@group.First().Name · @group.Sum(i => i.Quantity) phần</option>
+                        }
+                    </select>
+                </label>
+                <label>Số phần <input name="quantity" type="number" min="1" /></label>
+                <p><label>Diễn biến và hướng xử lý
+                    <textarea required name="note" maxlength="240" placeholder="Ghi thời điểm liên hệ, giờ hẹn hoặc kết quả trao đổi. Không ghi dữ liệu cá nhân."></textarea>
+                </label></p>
+                <button type="submit" class="btn-primary">Lưu nhật ký</button>
+            </form>
+        </details>
+    }
     @if (Model.Count == 0) { <p>Đơn này chưa có sự kiện được ghi lại.</p> }
     <div class="orders-list">
     @foreach (var entry in Model)

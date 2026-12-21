@@ -28,7 +28,7 @@ public partial class AccountController
     [Authorize(Roles = "Admin"), HttpGet]
     public IActionResult Security()
     {
-        var id = database.AdminAccounts.Select(a => a.Id).Single();
+        var id = database.AdminAccounts.Where(a => a.UserName == User.Identity!.Name).Select(a => a.Id).Single();
         return View(new FactorSetup(null, null, null, security.Enabled(id)));
     }
 
@@ -39,7 +39,7 @@ public partial class AccountController
     [Authorize(Roles = "Admin"), HttpPost, EnableRateLimiting("account-login")]
     public async Task<IActionResult> Security(string password, string? token, string? code)
     {
-        var admin = database.AdminAccounts.AsNoTracking().Single();
+        var admin = database.AdminAccounts.AsNoTracking().Single(a => a.UserName == User.Identity!.Name);
         var enabled = security.Enabled(admin.Id);
         if (ModelState.IsValid && PasswordMatches(admin, admin.PasswordHash, password))
         {

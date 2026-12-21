@@ -13,7 +13,7 @@
         </button>
         <small>Đặt lúc @((Model.CreatedAtUtc?.AddHours(7) ?? Model.CreatedAt).ToString("HH:mm · dd/MM/yyyy"))</small>
     </div>
-    @if (Model.AwaitsTransfer && !expired && !Model.TransferReportedAtUtc.HasValue) { <span class="status-pending">Chờ chuyển khoản</span> }
+    @if (Model.AwaitsTransfer && !Model.CancellationPending && !expired && !Model.TransferReportedAtUtc.HasValue) { <span class="status-pending">Chờ chuyển khoản</span> }
     <span class="status-@Model.Status.ToString().ToLowerInvariant()">@Model.Status.Label()</span>
 </div>
 @if (Model.AwaitsTransfer)
@@ -23,6 +23,10 @@
         @if (Model.TransferReportedAtUtc.HasValue)
         {
             <strong>Đã báo chuyển khoản. Quán đang kiểm tra sao kê, vui lòng không chuyển lại.</strong>
+        }
+        else if (Model.CancellationPending)
+        {
+            <strong>Tạm dừng thanh toán. Vui lòng không chuyển tiền trong lúc chờ duyệt hủy.</strong>
         }
         else if (expired)
         {

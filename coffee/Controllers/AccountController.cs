@@ -49,7 +49,7 @@ public partial class AccountController(CafeDbContext database, CartService cart,
         var normalized = form.UserName.Trim().ToUpperInvariant();
         if (normalized == AdminSetup.UserName.ToUpperInvariant())
         {
-            var admin = await database.AdminAccounts.AsNoTracking().SingleOrDefaultAsync();
+            var admin = await database.AdminAccounts.AsNoTracking().SingleOrDefaultAsync(a => a.UserName == AdminSetup.UserName);
             if (admin is not null && PasswordMatches(admin, admin.PasswordHash, form.Password))
             {
                 var code = Request.Form["AdminCode"].ToString().Trim();

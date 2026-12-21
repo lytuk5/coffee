@@ -8,6 +8,8 @@ public class CafeDbContext(DbContextOptions<CafeDbContext> options) : DbContext(
     public DbSet<OnlineSettings> OnlineSettings => Set<OnlineSettings>();
     public DbSet<CustomerCart> CustomerCarts => Set<CustomerCart>();
     public DbSet<SavedAddress> SavedAddresses => Set<SavedAddress>();
+    public DbSet<DeliveryChange> DeliveryChanges => Set<DeliveryChange>();
+    public DbSet<DeliveryClaim> DeliveryClaims => Set<DeliveryClaim>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<PaymentSettings> PaymentSettings => Set<PaymentSettings>();
     public DbSet<LoyaltySettings> LoyaltySettings => Set<LoyaltySettings>();

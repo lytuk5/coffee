@@ -1,0 +1,16 @@
+@model Order
+@if (Model.Status is OrderStatus.Preparing or OrderStatus.Shipping && Model.Items.Any(i => i.StockDeducted))
+{
+    <fieldset>
+        <legend>Số phần đã dùng nếu hủy đơn</legend>
+        @foreach (var group in Model.Items.Where(i => i.StockDeducted).GroupBy(i => i.ItemId))
+        {
+            var total = group.Sum(i => i.Quantity);
+            <label>@group.First().Name
+                <input type="number" min="0" max="@total" name="consumed[@group.Key]"
+                       value="@(Model.Status == OrderStatus.Shipping ? total : 0)" required /> / @total
+            </label>
+        }
+        <small>Kiểm tra số đã dùng trước khi hủy. Quán chỉ hoàn kho phần còn lại.</small>
+    </fieldset>
+}

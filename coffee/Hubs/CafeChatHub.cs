@@ -12,7 +12,7 @@ public class CafeChatHub(CafeDbContext database) : Hub
 {
     private async Task<string> CurrentAdminGroup()
     {
-        var version = await database.AdminAccounts.Select(a => (long?)a.LoginVersion)
+        var version = await database.AdminAccounts.Where(a => a.UserName == CafeDuaHau.Services.AdminSetup.UserName).Select(a => (long?)a.LoginVersion)
             .SingleOrDefaultAsync(Context.ConnectionAborted);
         return $"chat-admins:{version}";
     }

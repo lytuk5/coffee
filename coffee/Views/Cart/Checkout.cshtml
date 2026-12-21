@@ -84,6 +84,7 @@
             <small class="delivery-rate">@Model.DeliveryRate · Tính theo mét, làm tròn đến đồng</small>
             <partial name="_GeoapifyCredit" />
             <output id="address-result" class="delivery-result" aria-live="polite"></output>
+            <button type="button" class="btn-secondary" data-retry-shipping hidden>Tính lại phí giao</button>
             <input type="hidden" asp-for="DeliveryPin" />
             <input type="hidden" asp-for="RouteToken" />
             <span asp-validation-for="Address" class="field-validation-error"></span>
@@ -146,7 +147,7 @@
 
         @if (User.Identity?.IsAuthenticated != true)
         {
-            <p class="guest-hint">Tra đơn bằng mã đơn và số điện thoại.</p>
+            <p class="guest-hint">Tra đơn bằng mã đơn và số điện thoại người nhận đã nhập khi đặt hàng.</p>
         }
         <div class="modal-actions">
             <span id="checkout-state" data-count="@Model.Items.Sum(i => i.Quantity)" role="status"></span>

@@ -12,15 +12,15 @@ public partial class AdminOrdersController(OrderRepository orders, CafeDbContext
 {
     [HttpPost]
     public IActionResult ReviewCancellation(string id, Guid requestId, bool? approve, bool? paid,
-        bool? reported, bool checkedStatement, string? q, int page = 1, OrderStatus? stage = null, string? payment = null)
+        bool? reported, bool checkedStatement, string? q, [FromForm(Name = "consumed")] Dictionary<string, int>? consumed, int page = 1, OrderStatus? stage = null, string? payment = null)
     {
         var result = ModelState.IsValid && approve.HasValue && paid.HasValue && reported.HasValue
             ? orders.ReviewCancellation(id, requestId, approve.Value, paid.Value, reported.Value,
-                checkedStatement, User.Identity?.Name ?? "Admin")
+                checkedStatement, User.Identity?.Name ?? "Admin", consumed)
             : OrderStatusUpdateResult.Unchanged;
         if (result == OrderStatusUpdateResult.Updated)
             TempData["Success"] = approve == true
-                ? paid == true ? "Đã duyệt hủy. Cần hoàn tiền cho khách." : "Đã duyệt hủy và hoàn tồn kho."
+                ? paid == true ? "Đã duyệt hủy. Cần hoàn tiền cho khách." : "Đã duyệt hủy và cập nhật tồn kho."
                 : "Đã từ chối yêu cầu hủy. Đơn tiếp tục được xử lý.";
         else TempData["Error"] = result == OrderStatusUpdateResult.StockLimitExceeded
             ? "Không thể hoàn tồn kho. Yêu cầu hủy vẫn đang chờ xử lý."
@@ -30,6 +30,7 @@ public partial class AdminOrdersController(OrderRepository orders, CafeDbContext
 
     public IActionResult Index(string? q, int page = 1, OrderStatus? stage = null, string? payment = null, bool waitingTransfer = false)
     {
+        ViewData["OpenClaims"] = database.DeliveryClaims.Count(c => c.RepliedUtc == null);
         var result = orders.Dashboard(q, page, stage, waitingTransfer ? "waiting" : payment);
         var ids = result.Rows.Where(o => o.AssistedCustomerId.HasValue)
             .Select(o => o.AssistedCustomerId!.Value).Distinct().ToList();
@@ -66,17 +67,17 @@ public partial class AdminOrdersController(OrderRepository orders, CafeDbContext
 
     [HttpPost]
     public IActionResult SetStatus(string id, OrderStatus? status, string? q, OrderStatus? stage, string? payment,
-        int page = 1, bool waitingTransfer = false, bool transferConfirmed = false)
+        int page = 1, bool waitingTransfer = false, bool transferConfirmed = false, OrderStatus? expectedStatus = null, [FromForm(Name = "consumed")] Dictionary<string, int>? consumed = null)
     {
         var result = ModelState.IsValid && status is { } requestedStatus
-            ? orders.SetStatus(id, requestedStatus, transferConfirmed)
+            ? orders.SetStatus(id, requestedStatus, transferConfirmed, expectedStatus, consumed)
             : OrderStatusUpdateResult.Unchanged;
         if (result == OrderStatusUpdateResult.Updated)
             TempData["Success"] = status!.Value.Label();
         else
             TempData["Error"] = result == OrderStatusUpdateResult.StockLimitExceeded
                 ? "Không thể hủy đơn vì số lượng hoàn sẽ vượt giới hạn tồn kho. Hãy kiểm tra tồn kho rồi thử lại."
-                : "Không thể đổi trạng thái. Với đơn chuyển khoản, hãy xác nhận đã nhận tiền trước khi đánh dấu đã giao.";
+                : "Không thể đổi trạng thái. Hãy tải lại đơn và kiểm tra trạng thái mới nhất. Với đơn chuyển khoản, hãy xác nhận đã nhận tiền trước khi đánh dấu đã giao.";
 
         return RedirectToAction(nameof(Index), new { q, stage, payment, page, waitingTransfer });
     }
@@ -85,9 +86,19 @@ public partial class AdminOrdersController(OrderRepository orders, CafeDbContext
 
     public IActionResult History(string id)
     {
-        if (string.IsNullOrEmpty(id) || !database.Orders.Any(o => o.Id == id)) return NotFound();
+        var order = database.Orders.AsNoTracking().SingleOrDefault(o => o.Id == id);
+        if (order == null) return NotFound();
+        ViewData["IncidentOrder"] = order;
         ViewData["OrderId"] = id;
         return View(orders.History(id));
+    }
+
+    [HttpPost]
+    public IActionResult Incident(string id, string kind, string note, string? itemId, int? quantity)
+    {
+        var ok = ModelState.IsValid && orders.RecordIncident(id, kind, note, itemId, quantity, User.Identity?.Name ?? "Admin");
+        TempData[ok ? "Success" : "Error"] = ok ? "Đã lưu vào nhật ký đơn." : "Kiểm tra loại sự cố, món, số phần và ghi chú.";
+        return RedirectToAction(nameof(History), new { id });
     }
 
     [HttpPost]

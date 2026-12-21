@@ -1,0 +1,80 @@
+@model Order
+@{
+    ViewData["Title"] = "Hỗ trợ giao hàng";
+    var admin = User.IsInRole("Admin");
+    var owner = ViewData["Owner"] is true;
+    var change = ViewData["Change"] as DeliveryChange;
+    var claim = ViewData["Claim"] as DeliveryClaim;
+}
+<section class="view delivery-support">
+    <a asp-action="Index" asp-controller="@(admin ? "AdminOrders" : "Orders")">← Danh sách đơn hàng</a>
+    <h1>Hỗ trợ đơn #@(Model.Id[^6..].ToUpperInvariant())</h1>
+    <p>@Model.Status.Label() · Tổng tiền @Money.Format(Model.TotalAmount)</p>
+    @if (Model.Status == OrderStatus.Shipping)
+    {
+        <h2>Điểm giao hiện tại</h2>
+        <p>@Model.DeliveryAddress · Phí @Money.Format(Model.DeliveryFee)</p>
+        @if (change != null)
+        {
+            <h2>@(change.AcceptedUtc.HasValue ? "Lịch giao đã xác nhận" : "Đề nghị của quán")</h2>
+            <p>@change.Address · @change.ScheduledUtc.AddHours(7).ToString("HH:mm dd/MM/yyyy") (giờ Việt Nam)</p>
+            <p>Phí giao @Money.Format(change.Fee) · Tổng cộng @Money.Format(Model.TotalAmount - Model.DeliveryFee + change.Fee)</p>
+            @if (owner && !change.AcceptedUtc.HasValue && !Model.CancellationPending && change.ScheduledUtc > DateTime.UtcNow)
+            {
+                <form asp-action="Accept" asp-route-id="@Model.Id" method="post">
+                    <input type="hidden" name="revision" value="@change.Revision" />
+                    <button class="btn-primary" data-confirm="Đồng ý địa chỉ, phí và giờ hẹn mới?">Xác nhận thay đổi</button>
+                </form>
+            }
+            else if (!change.AcceptedUtc.HasValue && change.ScheduledUtc <= DateTime.UtcNow)
+            {
+                <p>Đề nghị đã hết hạn. Vui lòng liên hệ quán để hẹn lại.</p>
+            }
+        }
+        @if (admin && change?.AcceptedUtc == null && !Model.CancellationPending)
+        {
+            <form asp-action="Propose" asp-route-id="@Model.Id" method="post">
+                <h2>Đề nghị đổi điểm giao</h2>
+                <input type="hidden" name="previous" value="@change?.Revision" />
+                <label>Địa chỉ mới<input name="address" required minlength="5" maxlength="400" value="@change?.Address" /></label>
+                <label>Phí giao mới (đồng)<input name="fee" type="number" min="0" required value="@(change?.Fee ?? Model.DeliveryFee)" readonly="@(Model.PaymentMethod != "cash")" /></label>
+                <label>Giờ giao dự kiến (giờ Việt Nam)<input name="localTime" type="datetime-local" required /></label>
+                <button class="btn-primary">Gửi đề nghị cho người đặt</button>
+            </form>
+        }
+        @if (change?.AcceptedUtc == null)
+        {
+            <p>Địa chỉ cũ có hiệu lực cho đến khi người đặt xác nhận. Tải lại để xem đề nghị mới nhất.</p>
+        }
+    }
+    @if (claim != null)
+    {
+        <h2>Yêu cầu đã gửi lúc @claim.SubmittedUtc.AddHours(7).ToString("HH:mm dd/MM/yyyy")</h2>
+        <p>@claim.Description</p>
+        <img asp-append-version="false" src="@Url.Action("Photo", new { id = Model.Id })" alt="Ảnh món nhận được" />
+        @if (claim.RepliedUtc.HasValue)
+        {
+            <h2>Quán đã phản hồi</h2>
+            <p>@claim.Reply</p>
+        }
+        else if (admin)
+        {
+            <form asp-action="Reply" asp-route-id="@Model.Id" method="post">
+                <label>Phản hồi cho người đặt<textarea name="reply" maxlength="400" required></textarea></label>
+                <button class="btn-primary">Gửi phản hồi</button>
+            </form>
+        }
+        else { <p>Đang chờ quán phản hồi.</p> }
+    }
+    else if (Model.Status == OrderStatus.Delivered && owner)
+    {
+        <form asp-action="Claim" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data">
+            <h2>Báo sự cố sau giao</h2>
+            <p>Mỗi đơn gửi một lần. Chỉ chụp món cần hỗ trợ, tránh để lộ người, số điện thoại và địa chỉ.</p>
+            <label>Mô tả sự cố<textarea name="description" maxlength="400" required></textarea></label>
+            <label>Ảnh JPG hoặc PNG, tối đa 3 MB<input type="file" name="photo" accept="image/jpeg,image/png" required /></label>
+            <button class="btn-primary">Gửi yêu cầu</button>
+        </form>
+    }
+    else if (Model.Status == OrderStatus.Delivered) { <p>Chưa có yêu cầu từ người đặt.</p> }
+</section>

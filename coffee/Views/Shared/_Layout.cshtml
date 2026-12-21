@@ -57,7 +57,7 @@
     <link rel="stylesheet" href="~/css/online.css" asp-append-version="true" />
     <script src="~/js/online.js" asp-append-version="true" defer></script>
 </head>
-<body class="@(menuIndex ? "coffee-redesign" : dishPage ? "dish-page" : "")">
+<body data-view-scope="@CafeDuaHau.Services.CustomerIdentity.ViewScope(User)" data-scope-url="@Url.Action("ViewScope", "Cart")" data-home="@Url.Action("Index", "Menu")" class="@(menuIndex ? "coffee-redesign" : dishPage ? "dish-page" : "")">
 
     <a class="skip-link" href="#app-root">Chuyển đến nội dung chính</a>
 
@@ -162,6 +162,7 @@
     }
 
     <main id="app-root" class="app-root" tabindex="-1">
+        <p data-storage-warning role="alert" hidden>Trình duyệt đang chặn lưu trữ. Hãy bật cookie và bộ nhớ phiên cho trang này để giữ giỏ hàng và thông tin khi tải lại.</p>
         @RenderBody()
     </main>
 

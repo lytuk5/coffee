@@ -27,8 +27,17 @@ public class StoreController(CafeDbContext db) : Controller
     }
 
     [HttpGet, ResponseCache(NoStore = true)]
-    public IActionResult Latest() => Json(db.Orders.OrderByDescending(o => o.CreatedAt)
-        .ThenByDescending(o => o.Id).Select(o => o.Id).FirstOrDefault() ?? "");
+    public IActionResult Latest()
+    {
+        var latest = db.Orders.OrderByDescending(o => o.CreatedAt)
+            .ThenByDescending(o => o.Id).Select(o => o.Id).FirstOrDefault() ?? "";
+        var active = db.Orders.Where(o => o.Status == OrderStatus.Pending ||
+            o.Status == OrderStatus.Preparing || o.Status == OrderStatus.Shipping);
+        var cancellations = active.Count(o => o.CancellationRequestId != null && o.CancellationDeniedUtc == null);
+        var pending = active.Count(o => o.Status == OrderStatus.Pending &&
+            (o.CancellationRequestId == null || o.CancellationDeniedUtc != null));
+        return Json(new { latest, pending, cancellations });
+    }
 }
 
 [Authorize(Roles = "Customer")]

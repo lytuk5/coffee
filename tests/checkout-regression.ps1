@@ -220,7 +220,7 @@ if (!$Webhook -and !$env:BankTransfer__WebhookApiKey) {
     $adminPage = (Get-Page '/AdminOrders').Content
     $null = Submit '/Orders/ReportTransfer' $adminPage @{id=$id}
     if ((Invoke-TestSql "SELECT COUNT(*) FROM Orders WHERE Id='$id' AND TransferReportedAtUtc IS NOT NULL") -ne '0') { throw 'Non-owner reported a transfer' }
-    $null = Submit '/AdminOrders/SetStatus' $adminPage @{id=$id; status='Cancelled'}
+    $null = Submit '/AdminOrders/SetStatus' $adminPage @{id=$id; status='Cancelled'; expectedStatus='Pending'}
     if ((Invoke-TestSql $checkStock) -ne '4') { throw 'Manual reconciliation bypassed' }
     foreach ($attempt in 1..2) {
         $null = Submit '/AdminOrders/RejectManualTransfer' $adminPage @{id=$id; checkedStatement='true'; reported='false'}

@@ -1,0 +1,1 @@
+module.exports={headless:true,args:['--disable-breakpad','--disable-crash-reporter','--disable-gpu','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','--disk-cache-dir='+__dirname+'/cache','--crash-dumps-dir='+__dirname+'/crash']}

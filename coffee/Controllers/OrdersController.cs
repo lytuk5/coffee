@@ -70,7 +70,7 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
     {
         var order = orders.Find(id, OrderOwner.From(HttpContext));
         if (order == null || order.PaymentMethod != "transfer") return NotFound();
-        if (!bankTransfer.CanDisplayPayment(environment) || order.BankTransferDemo || order.TransferReportedAtUtc.HasValue || !order.AwaitsTransfer || order.DeadlineUtc <= DateTime.UtcNow)
+        if (!bankTransfer.CanDisplayPayment(environment) || order.CancellationPending || order.BankTransferDemo || order.TransferReportedAtUtc.HasValue || !order.AwaitsTransfer || order.DeadlineUtc <= DateTime.UtcNow)
             return RedirectToAction(nameof(Index), null, new { page }, $"order-{id}");
         ViewData["PaymentOrder"] = order;
         ViewData["OrderPage"] = Math.Max(1, page);
@@ -89,14 +89,14 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
     public IActionResult PaymentStatus(string id)
     {
         var order = orders.Find(id, OrderOwner.From(HttpContext));
-        return order?.PaymentMethod == "transfer" ? Json(new { awaiting = order.AwaitsTransfer && !order.TransferReportedAtUtc.HasValue, expired = order.DeadlineUtc <= DateTime.UtcNow }) : NotFound();
+        return order?.PaymentMethod == "transfer" ? Json(new { awaiting = order.AwaitsTransfer && !order.CancellationPending && !order.TransferReportedAtUtc.HasValue, expired = order.DeadlineUtc <= DateTime.UtcNow }) : NotFound();
     }
 
     [HttpGet]
     public IActionResult TransferQr(string id)
     {
         var order = orders.Find(id, OrderOwner.From(HttpContext));
-        if (!bankTransfer.CanDisplayPayment(environment) || order is not { BankTransferDemo: false, AwaitsTransfer: true, TransferReportedAtUtc: null } || order.DeadlineUtc <= DateTime.UtcNow
+        if (!bankTransfer.CanDisplayPayment(environment) || order is not { BankTransferDemo: false, CancellationPending: false, AwaitsTransfer: true, TransferReportedAtUtc: null } || order.DeadlineUtc <= DateTime.UtcNow
             || BankQrReader.PaymentPayload(order) is not string payload) return NotFound();
         return File(PngByteQRCodeHelper.GetQRCode(payload, QRCodeGenerator.ECCLevel.M, 6), "image/png");
     }
@@ -123,6 +123,7 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
             .ToDictionary(item => item.Id);
         var cartItems = cart.GetItems();
         var added = 0;
+        var accepted = new List<string>();
         var unavailable = new HashSet<string>();
         foreach (var line in order.Items)
         {
@@ -150,11 +151,16 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
                 ImageUrl = item.ImageUrl
             };
             var existing = cartItems.Find(entry => entry.Key == newLine.Key);
+            if (existing == null && cartItems.Count >= CartService.MaxLines)
+            {
+                unavailable.Add(line.Name);
+                continue;
+            }
             var quantityInCart = cartItems.Where(entry => entry.ItemId == item.Id).Sum(entry => entry.Quantity);
             var stockRoom = item.StockQuantity.HasValue ? item.StockQuantity.Value - quantityInCart : line.Quantity;
             var quantity = Math.Min(line.Quantity, Math.Min(stockRoom, 99 - (existing?.Quantity ?? 0)));
             if (quantity < line.Quantity)
-                unavailable.Add(line.Name);
+                unavailable.Add($"{line.Name} (thiếu {line.Quantity - Math.Max(0, quantity)} phần)");
             if (quantity <= 0)
                 continue;
 
@@ -170,6 +176,7 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
                 existing.Price = newLine.Price;
                 existing.ImageUrl = newLine.ImageUrl;
             }
+            accepted.Add($"{line.Name} × {quantity}");
             added += quantity;
         }
 
@@ -182,7 +189,7 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
         }
 
         cart.Save(cartItems);
-        TempData["Success"] = $"Đã thêm {added} phần vào giỏ hàng theo giá hiện tại.";
+        TempData["Success"] = $"Đã thêm {added} phần theo giá hiện tại. {string.Join(", ", accepted)}. Vui lòng kiểm tra lại ghi chú, đặc biệt nếu bạn có dị ứng.";
         return RedirectToAction("Index", "Cart");
     }
 

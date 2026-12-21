@@ -1,0 +1,83 @@
+require('./qa.cjs')(async ({page, login, init, checkout, form, post, stock, count, order, latest, sql, val, go, base, test, assert}) => {
+    const left = await page(360), right = await page(1280)
+    const id = await init(left)
+    await go(right, '/Menu')
+    sql('UPDATE MenuItems SET StockQuantity=1 WHERE Id=?',id)
+    await test('X01 two guest sessions compete for the last item', async () => {
+        for (const p of [left, right]) {
+            await post(p,'/Cart/Add',{itemId:id,size:'M',quantity:1})
+            await p.evaluate(()=>location.assign('/Cart/Checkout'))
+            await p.waitForSelector('#Address')
+            await p.fill('#RecipientName','QA guest')
+            await p.fill('#RecipientPhone','0900000003')
+            await p.fill('#Address','Test nearby')
+            await p.waitForFunction(()=>!!document.querySelector('[name=RouteToken]').value)
+        }
+        const requests = await Promise.all([form(left),form(right)])
+        const replies = await Promise.all([left,right].map((p,i)=>post(p,'/Cart/Checkout',requests[i])))
+        assert.equal(replies.filter(r=>r.headers().location?.includes('/Orders')).length,1)
+        assert.equal(stock(id),0)
+        assert.equal(count(),1)
+        assert.equal(val('select sum(Quantity) from OrderItems'),1)
+    })
+    await test('X02 unconfigured admin record cannot break primary login or notifications', async () => {
+        sql("INSERT INTO AdminAccounts(UserName,PasswordHash,LoginVersion) SELECT 'inactive_qa',PasswordHash,0 FROM AdminAccounts WHERE UserName='admin'")
+        const admin=await page(1440)
+        await login(admin)
+        await go(admin,'/AdminOrders')
+        await admin.waitForSelector('[data-latest]:visible')
+        assert.equal(await admin.locator('dialog#order-'+latest().Id).count(),1)
+        await go(admin,'/Account/Security')
+        assert.equal(await admin.locator('#account-logout').count(),1)
+    })
+    await test('X03 unrelated guest cannot cancel or view private support', async () => {
+        const outsider=await page()
+        await go(outsider,'/Menu')
+        const key=latest().Id
+        const result=await outsider.request.get(base+'/DeliverySupport/Index/'+key)
+        assert.equal(result.status(),404)
+        const response=await outsider.request.post(base+'/Orders/Cancel',{form:{
+            id:key,__RequestVerificationToken:await outsider.locator('input[name=__RequestVerificationToken]').first().inputValue()
+        },maxRedirects:0})
+        assert(response.status()<500)
+        assert.equal(order(key).Status,0)
+        assert.equal(stock(id),0)
+    })
+
+    await test('X04 touch checkout while visual viewport shrinks', async () => {
+        const {chromium}=require('playwright-core')
+        const browser=await chromium.launch(require('./opts.cjs'))
+        try {
+            const context=await browser.newContext({isMobile:true,hasTouch:true,viewport:{width:360,height:780}})
+            await context.route(/^https?:\/\/(?!127\.0\.0\.1:39571)/,r=>r.abort())
+            const p=await context.newPage()
+            p.setDefaultTimeout(10000)
+            const product=await init(p)
+            await post(p,'/Cart/Add',{itemId:product,size:'M',quantity:1})
+            await p.evaluate(()=>location.assign('/Cart/Checkout'))
+            await p.fill('#RecipientName','Mobile QA')
+            await p.fill('#RecipientPhone','0900000003')
+            await p.tap('#Address')
+            await p.keyboard.insertText('Test nearby')
+            await p.waitForFunction(()=>document.querySelector('[name=RouteToken]')?.value)
+            await p.setViewportSize({width:360,height:340})
+            await p.waitForTimeout(500)
+            const info=await p.evaluate(()=>{
+                const visible=e=>{
+                    const b=e.getBoundingClientRect()
+                    return b.top>=0 && b.bottom<=visualViewport.height &&
+                        e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))
+                }
+                const state=document.querySelector('#checkout-state')
+                return {focused:document.activeElement.id, height:visualViewport.height,
+                    total:visible(state)&&state.textContent.includes(document.querySelector('.checkout-dialog-total strong').textContent),
+                    submit:visible(document.querySelector('[data-checkout-submit]'))}
+            })
+            console.log('mobile measurements',info)
+            assert.equal(info.focused,'Address')
+            assert(info.total&&info.submit)
+            await p.tap('[data-checkout-submit]')
+            await p.waitForURL('**/Orders**')
+        } finally { await browser.close() }
+    })
+})

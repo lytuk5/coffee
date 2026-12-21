@@ -16,6 +16,10 @@ public sealed class ChatGuard : IHubFilter, IDisposable
         var context = connection.Context;
         live[context.ConnectionId] = (context.UserIdentifier!, context.User?.FindFirstValue("session_id"), context.Abort);
         try { await next(connection); }
+        catch (OperationCanceledException) when (context.ConnectionAborted.IsCancellationRequested)
+        {
+            live.TryRemove(context.ConnectionId, out _);
+        }
         catch { live.TryRemove(context.ConnectionId, out _); throw; }
     }
 
@@ -48,7 +52,7 @@ public sealed class ChatGuard : IHubFilter, IDisposable
         var admin = user.IsInRole("Admin");
         var customerId = admin ? Guid.Empty : Guid.Parse(id);
         long? version = admin
-            ? await db.AdminAccounts.Select(a => (long?)a.LoginVersion).SingleOrDefaultAsync()
+            ? await db.AdminAccounts.Where(a => a.UserName == CafeDuaHau.Services.AdminSetup.UserName).Select(a => (long?)a.LoginVersion).SingleOrDefaultAsync()
             : await db.CustomerAccounts.Where(c => c.Id == customerId).Select(c => (long?)c.LoginVersion).SingleOrDefaultAsync();
         if (version == null || user.FindFirstValue(admin ? AdminAccount.LoginVersionClaim :
                 CafeDuaHau.Services.CustomerIdentity.LoginVersionClaim) != version.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))

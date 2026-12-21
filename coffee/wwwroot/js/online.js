@@ -28,18 +28,22 @@
             const address = fields.Address;
             const version = fields.CheckoutToken.value;
             const names = ["RecipientName", "RecipientPhone", "Address", "Note"];
+            if (fields.PointsUserName) names.push("PointsUserName");
+            names.push("Voucher");
             let restoreTransfer = false;
             if (version && draft?.version === version && draft.path === location.pathname &&
                 draft.until > Date.now() && names.every(key => typeof draft.values?.[key] === "string")) {
                 restoreTransfer = draft.method === "transfer";
+                voucherDirty = fields.Voucher.value !== draft.values.Voucher;
                 for (const key of names) fields[key].value = draft.values[key];
+                if (voucherDirty) changed();
                 fields.RouteToken.value = fields.DeliveryPin.value = "";
                 const book = form.querySelector("[data-address-book]");
                 if (book) book.selectedIndex = 0;
             }
             fields.PaymentMethod.addEventListener("change", () => { restoreTransfer = false; });
             window.addEventListener("pagehide", () => {
-                if (!version) return;
+                if (!version || document.body?.dataset.accountChanged) return;
                 try {
                     const values = Object.fromEntries(names.map(key => [key, fields[key].value]));
                     sessionStorage.setItem(draftKey, JSON.stringify({
@@ -59,9 +63,12 @@
                 state.textContent = (high ? "Phí giao cao hơn tiền món. " : "") +
                     "Giao " + money(fee) + " · Tổng " + state.dataset.count + " phần " + money(amount);
             }
+            const retryButton = form.querySelector("[data-retry-shipping]");
+            retryButton.addEventListener("click", () => calculate(true));
             let pending, timer;
             function invalidate() {
                 pending?.abort();
+                retryButton.hidden = true;
                 state.classList.remove("high-fee");
                 state.textContent = address.value.trim() ? "Đang tính phí giao…" : "Nhập địa chỉ để tính phí và đặt hàng.";
                 form.dataset.quoteDirty = "true";
@@ -92,6 +99,8 @@
                     return;
                 }
                 const controller = pending = new AbortController();
+                let retryScheduled = false;
+                const timeout = setTimeout(() => controller.abort("timeout"), 15000);
                 state.textContent = "Đang tính quãng đường…";
                 try {
                     const body = new URLSearchParams({
@@ -106,6 +115,7 @@
                         const seconds = Number(header) || (Date.parse(header) - Date.now()) / 1000;
                         const delay = seconds > 0 ? Math.ceil(seconds) : 60;
                         if (delay > 1800) throw new Error("Quá lượt tính phí. Vui lòng thử lại sau.");
+                        retryScheduled = true;
                         timer = setTimeout(() => calculate(true, false), delay * 1000);
                         throw new Error("Sẽ tự tính lại phí sau " + (delay === 60 ? "một phút" : delay + " giây") + ".");
                     }
@@ -138,10 +148,15 @@
                     if (renew) output.textContent += " Đã tính lại phí. Kiểm tra tổng tiền trước khi xác nhận.";
                     scheduleRefresh(result.remainingMs);
                 } catch (error) {
-                    if (controller.signal.aborted) return;
+                    if (pending !== controller || address.value.trim() !== destination ||
+                        (controller.signal.aborted && controller.signal.reason !== "timeout")) return;
+                    retryButton.hidden = retryScheduled;
                     state.textContent = "Chưa có phí giao. Xem thông báo ở ô địa chỉ.";
                     feeLabel.textContent = "—";
-                    output.textContent = error.constructor === Error ? error.message : "Chưa tính được phí. Vui lòng thử lại.";
+                    output.textContent = controller.signal.reason === "timeout" ? "Tính phí quá lâu. Vui lòng thử lại." :
+                        error?.constructor === Error ? error.message : "Chưa tính được phí. Vui lòng thử lại.";
+                } finally {
+                    clearTimeout(timeout);
                 }
             }
             address.addEventListener("input", () => {
@@ -168,7 +183,7 @@
 
     const alert = document.querySelector("[data-latest]");
     if (alert) {
-        let audio, last;
+        let audio, last, latestTimer, latestRequest;
         const bell = document.querySelector("[data-order-audio]");
         function ring() {
             if (!audio) return;
@@ -193,17 +208,41 @@
             alert.hidden = false;
             ring();
         }
-        window.addEventListener("order-arrived", e => arrived(e.detail));
+        // SignalR may replay several arrivals just after the browser reconnects.
+        function refreshCounts() {
+            latestRequest?.abort();
+            latestRequest = null;
+            clearTimeout(latestTimer);
+            latestTimer = setTimeout(checkLatest, 250);
+        }
+        window.addEventListener("order-arrived", e => {
+            arrived(e.detail);
+            refreshCounts();
+        });
+        window.addEventListener("online", refreshCounts);
         async function checkLatest() {
+            clearTimeout(latestTimer);
+            latestRequest?.abort();
+            const request = latestRequest = new AbortController();
+            const timeout = setTimeout(() => request.abort(), 10000);
             const previous = last;
             try {
-                const response = await fetch(alert.dataset.latest, {cache: "no-store"});
+                const response = await fetch(alert.dataset.latest, {cache: "no-store", signal: request.signal});
                 if (!response.ok || response.redirected || previous !== last) return;
-                const id = await response.json();
-                if (last === undefined) last = id;
-                else arrived(id);
+                const {latest, pending, cancellations} = await response.json();
+                if (request.signal.aborted || previous !== last) return;
+                if (last !== undefined) arrived(latest);
+                last = latest;
+                alert.hidden = !pending && !cancellations;
+                alert.textContent = pending + " đơn chờ xử lý · " + cancellations + " yêu cầu hủy · Xem đơn";
             } catch { /* Retry after reconnecting. */ }
-            finally { setTimeout(checkLatest, 30000); }
+            finally {
+                clearTimeout(timeout);
+                if (latestRequest === request) {
+                    latestRequest = null;
+                    latestTimer = setTimeout(checkLatest, 30000);
+                }
+            }
         }
         checkLatest();
     }
@@ -234,7 +273,9 @@
             if (!response.ok || response.redirected) return;
             const stages = await response.json();
             const changed = cards.filter(c => stages[c.dataset.live] != null &&
-                (stages[c.dataset.live].status !== Number(c.dataset.stage) || stages[c.dataset.live].review !== c.dataset.review));
+                (stages[c.dataset.live].status !== Number(c.dataset.stage) || stages[c.dataset.live].review !== c.dataset.review ||
+                 stages[c.dataset.live].reported !== (c.dataset.reported === "1") ||
+                 stages[c.dataset.live].confirmed !== (c.dataset.confirmed === "1")));
             if (!changed.length) return;
             const result = await fetch(location.href, {cache: "no-store"});
             if (!result.ok || result.redirected) return;

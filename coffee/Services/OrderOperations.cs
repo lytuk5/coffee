@@ -6,10 +6,45 @@ namespace CafeDuaHau.Services;
 public sealed record OrderEvent(string OrderId, DateTime OccurredUtc, string Actor, string Detail, bool IsRefund);
 public sealed record TransferReview(long TransactionId, string? OrderId, int Amount, int? Expected,
     string Reason, DateTime ReceivedUtc, string? Resolution, DateTime? ResolvedUtc, string? ResolvedBy);
-public sealed record OperationsPage(List<Order> Refunds, List<TransferReview> Reviews, int Page, bool More);
+public sealed record OperationsPage(List<Order> Refunds, List<TransferReview> Reviews, int Page, bool More)
+{
+    public Dictionary<string, long> SplitTotals { get; init; } = [];
+}
 
 public partial class OrderRepository
 {
+    public static readonly IReadOnlyDictionary<string, string> IncidentTypes =
+        new Dictionary<string, string>
+        {
+            ["contact"] = "Không liên lạc được với người nhận",
+            ["address"] = "Đề nghị đổi địa chỉ, chờ xác nhận phí và giờ giao",
+            ["refused"] = "Khách từ chối nhận COD",
+            ["retry"] = "Hẹn giao lại",
+            ["refund"] = "Đề nghị đối soát để hoàn tiền",
+            ["missing"] = "Thiếu món",
+            ["spill"] = "Đổ món",
+            ["resolved"] = "Đã xử lý sự cố"
+        };
+
+    public bool RecordIncident(string id, string? kind, string? note, string? itemId, int? quantity, string actor)
+    {
+        note = note?.Trim();
+        if (kind == null || !IncidentTypes.TryGetValue(kind, out var label) ||
+            string.IsNullOrEmpty(note) || note.Length > 240) return false;
+        var order = database.Orders.AsNoTracking().SingleOrDefault(o => o.Id == id);
+        if (order == null || (kind == "refused" && order.PaymentMethod != "cash")) return false;
+        if (kind is "missing" or "spill")
+        {
+            var items = order.Items.Where(i => i.ItemId == itemId).ToList();
+            if (quantity is not > 0 || quantity > items.Sum(i => i.Quantity)) return false;
+            label += $" · {items[0].Name} × {quantity}";
+        }
+        var detail = $"{label} — {note}";
+        if (detail.Length > 512) return false;
+        Log(id, actor, detail);
+        return true;
+    }
+
     private void Log(string id, string actor, string detail) =>
         database.Database.ExecuteSqlInterpolated(
             $"INSERT INTO OrderEvents(OrderId,Actor,Detail) VALUES({id},{actor},{detail})");
@@ -103,7 +138,15 @@ public partial class OrderRepository
         var reviews = database.Database.SqlQueryRaw<TransferReview>("SELECT * FROM TransferReviews")
             .OrderBy(r => r.ResolvedUtc != null).ThenByDescending(r => r.ReceivedUtc).ThenBy(r => r.TransactionId)
             .Skip(offset).Take(size + 1).ToList();
-        return new(refunds.Take(size).ToList(), reviews.Take(size).ToList(), page, refunds.Count > size || reviews.Count > size);
+        var ids = reviews.Take(size).Where(r => r.OrderId != null).Select(r => r.OrderId!).Distinct().ToArray();
+        // Include other pages, but never count wrong-account or ambiguous transfers.
+        var totals = database.Database.SqlQueryRaw<TransferReview>("SELECT * FROM TransferReviews")
+            .Where(r => r.OrderId != null && ids.Contains(r.OrderId) && r.Reason == "Sai số tiền" && r.ResolvedUtc == null)
+            .GroupBy(r => r.OrderId!).Where(g => g.Count() > 1)
+            .Select(g => new { Id = g.Key, Amount = g.Sum(r => (long)r.Amount) })
+            .ToDictionary(g => g.Id, g => g.Amount);
+        return new(refunds.Take(size).ToList(), reviews.Take(size).ToList(), page, refunds.Count > size || reviews.Count > size)
+            { SplitTotals = totals };
     }
 
     public bool ConfirmRefund(string id, string actor, string reference)

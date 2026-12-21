@@ -31,6 +31,11 @@
             <h3>SePay #@row.TransactionId · @row.Reason</h3>
             <p>@row.ReceivedUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm") · Đã nhận @Money.Format(row.Amount)</p>
             @if (row.OrderId != null) { <p>Đơn #@row.OrderId</p> }
+            @if (row.OrderId != null && row.Reason == "Sai số tiền" && row.ResolvedUtc == null &&
+                 Model.SplitTotals.TryGetValue(row.OrderId, out var total))
+            {
+                <p data-split-total="@total">Tổng các khoản lệch tiền chưa xử lý của đơn @Money.Format(total). Đối chiếu từng giao dịch trước khi xác nhận.</p>
+            }
             @if (row.Expected is int due) { <p>Cần thanh toán @Money.Format(due)</p> }
             @if (row.ResolvedUtc is DateTime at)
             {

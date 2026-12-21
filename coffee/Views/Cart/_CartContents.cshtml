@@ -72,6 +72,7 @@
                             </form>
                             <form method="post" asp-action="SetQuantity" class="cart-quantity-form">
                                 <input type="hidden" name="key" value="@item.Key" />
+                                <input type="hidden" name="expectedQuantity" value="@item.Quantity" />
                                 <input type="number" name="quantity" class="quantity-input" value="@item.Quantity"
                                        min="1" max="@maximum" step="1" inputmode="numeric" required
                                        aria-label="Số lượng @item.Name" aria-describedby="@errorId" />

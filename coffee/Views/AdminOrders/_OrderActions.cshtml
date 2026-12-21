@@ -3,6 +3,7 @@
 @if (order.CancellationPending)
 {
     <form method="post" asp-action="ReviewCancellation" asp-route-id="@order.Id" class="od-controls">
+        <partial name="_ConsumedStock" model="order" />
         <input type="hidden" name="requestId" value="@order.CancellationRequestId" />
         <input type="hidden" name="paid" value="@(order.TransferConfirmedAtUtc.HasValue ? "true" : "false")" />
         <input type="hidden" name="reported" value="@(order.TransferReportedAtUtc.HasValue ? "true" : "false")" />
@@ -15,7 +16,7 @@
             <button class="od-button od-next" asp-action="ConfirmManualTransfer" asp-route-id="@order.Id" data-confirm="Đã đối chiếu và nhận đủ @Money.Format(order.TotalAmount)?">Đã nhận tiền</button>
             <label><input type="checkbox" name="checkedStatement" value="true" /> Đã kiểm tra sao kê, chưa nhận tiền</label>
         }
-        <button class="od-button od-cancel" name="approve" value="true" data-confirm="@(order.TransferConfirmedAtUtc.HasValue ? "Duyệt hủy và ghi nhận cần hoàn tiền cho khách?" : "Duyệt hủy và hoàn tồn kho?")">Duyệt hủy</button>
+        <button class="od-button od-cancel" name="approve" value="true" data-confirm="@(order.TransferConfirmedAtUtc.HasValue ? "Duyệt hủy và ghi nhận cần hoàn tiền cho khách?" : "Duyệt hủy và hoàn kho phần chưa dùng?")">Duyệt hủy</button>
         <button class="od-button" name="approve" value="false" data-confirm="Từ chối hủy và tiếp tục xử lý đơn?">Từ chối hủy</button>
     </form>
 }
@@ -25,6 +26,8 @@ else if (order.Status is OrderStatus.Pending or OrderStatus.Preparing or OrderSt
         <input type="hidden" name="stage" value="@Model.Dashboard.Stage" />
         <input type="hidden" name="payment" value="@Model.Dashboard.Payment" />
         <input type="hidden" name="page" value="@Model.Dashboard.Page" />
+        <partial name="_ConsumedStock" model="order" />
+        <input type="hidden" name="expectedStatus" value="@order.Status" />
         <input type="hidden" name="transferConfirmed" value="@(order.TransferConfirmedAtUtc.HasValue ? "true" : "false")" />
         <input type="hidden" name="q" value="@Model.Dashboard.Query" />
         @if (order.AwaitsTransfer && order.ManualTransfer)

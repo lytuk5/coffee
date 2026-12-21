@@ -41,9 +41,13 @@
             {
 
 
-                <div class="history-card" data-live="@(order.CanReorder ? "" : order.Id)" data-stage="@((int)order.Status)" data-review="@(order.CancellationDeniedUtc.HasValue ? "denied" : order.CancellationPending ? "pending" : "")" id="order-@order.Id">
+                <div class="history-card" data-live="@(order.CanReorder ? "" : order.Id)" data-stage="@((int)order.Status)" data-reported="@(order.TransferReportedAtUtc.HasValue ? "1" : "0")" data-confirmed="@(order.TransferConfirmedAtUtc.HasValue ? "1" : "0")" data-review="@(order.CancellationDeniedUtc.HasValue ? "denied" : order.CancellationPending ? "pending" : "")" id="order-@order.Id">
                     <partial name="_OrderHeading" model="order" />
                     <partial name="_OrderDetails" model="order" />
+                    @if (order.Status is OrderStatus.Shipping or OrderStatus.Delivered)
+                    {
+                        <a asp-controller="DeliverySupport" asp-action="Index" asp-route-id="@order.Id">@(order.Status == OrderStatus.Shipping ? "Kiểm tra thay đổi điểm giao" : "Báo sự cố và xem phản hồi")</a>
+                    }
                     <div class="history-actions">
                     <strong>Tổng tiền: @Money.Format(order.TotalAmount)</strong>
                     @if (order.CanReorder)
@@ -95,7 +99,11 @@
                     {
                         @if (order.CancellationPending)
                         {
-                            <p role="status">Đang chờ quán duyệt hủy. Đơn vẫn có hiệu lực.</p>
+                            <p role="status">Đang chờ quán duyệt hủy. Đơn vẫn có hiệu lực. Nếu đổi ý, hãy liên hệ quán và cung cấp mã đơn.</p>
+                            @if (User.IsInRole("Customer") && !order.AwaitsTransfer)
+                            {
+                                <button type="button" class="pay-btn" data-contact-order="@(order.Id[^6..].ToUpperInvariant())">Nhắn quán</button>
+                            }
                         }
                         else if (order.CancellationDeniedUtc.HasValue)
                         {

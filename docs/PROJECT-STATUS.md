@@ -141,3 +141,11 @@ Các kịch bản khác nằm trong [routing.ps1](../tests/routing.ps1), [order-
 Tạo `docs/TEST-PLAN.md`, `docs/TEST-RESULTS.md` và `docs/BUG-REPORT.md` khi bắt đầu đợt kiểm thử toàn diện. Ghi phiên bản, môi trường, dữ liệu giả, các bước, mong đợi, thực tế, mức độ, nguyên nhân, cách sửa và kết quả chạy lại. Tách ca đạt, lỗi, bị chặn và chưa chạy. Không ghi thông tin cá nhân hoặc khóa bí mật.
 
 Sau mỗi đợt, cập nhật mốc mã nguồn, bằng chứng và việc còn mở trong tài liệu này. Kiểm tra `git diff --check`, build, kiểm thử hồi quy và đối chiếu commit với GitHub sau khi đẩy.
+
+## Cập nhật ngày 21/12/2026 · nhánh tu
+
+Mốc mới thay thế tình trạng môi trường cũ. SDK 10.0.405 trên D đã build Release thành công. Codex chạy độc lập 47 kiểm tra C#, 12 kiểm tra mô hình và 24 kiểm tra JS. Chưa chạy SQL Server hoặc trình duyệt thật. Mã đang ở máy, chưa push. Xem [báo cáo](../REPORT.md), [63 ca](TEST-RESULTS.md), [quy trình](TEST-PLAN.md) và [lỗi](BUG-REPORT.md) trước khi tiếp tục.
+
+## Bàn giao mới nhất ngày 21/12/2026
+
+Đã chạy 39 ca còn mở. Toàn bảng có 40 ca đạt môi trường thử, 21 đạt mức thành phần, 2 ca kiểm tra một phần (38, 55). Đọc [quyết định mới](../REPORT.md), [kết quả](TEST-RESULTS.md), [bằng chứng](QA-EVIDENCE.md) và [bộ chạy](TEST-PLAN.md). Mã cục bộ nhánh tu chưa push. Migration DeliverySupport đã kiểm tra mô hình và tạo SQL ngoại tuyến, chưa áp dụng lên dữ liệu thật. Trước triển khai cần kiểm tra SQL Server cô lập và quy định lưu ảnh. Chưa có hai tài khoản Admin riêng để thử đồng thời hoặc điện thoại vật lý để xác nhận bàn phím. Không gán kết quả của Codex cho Antigravity.

@@ -12,6 +12,7 @@ public class CartService(IHttpContextAccessor http, CafeDbContext database)
     private Guid? CustomerId => http.HttpContext!.User.IsInRole("Customer")
         ? CustomerIdentity.GetId(http.HttpContext.User) : null;
 
+    internal const int MaxLines = 50;
     internal const string GuestCartKey = "cart:guest:v2";
 
     private string SessionKey
@@ -29,11 +30,16 @@ public class CartService(IHttpContextAccessor http, CafeDbContext database)
     private string VersionKey => SessionKey + ":version";
     private ISession Session => http.HttpContext!.Session;
 
+    // Keep a missing row as part of the snapshot too. A second Find could
+    // otherwise overwrite a cart just created by another request.
+    private bool readEmptyCart;
+
     public List<CartItem> GetItems()
     {
         var json = CustomerId is Guid id
             ? database.CustomerCarts.Find(id)?.ItemsJson
             : Session.GetString(SessionKey);
+        readEmptyCart = json == null && CustomerId.HasValue;
         if (string.IsNullOrEmpty(json)) return [];
         try
         {
@@ -50,7 +56,7 @@ public class CartService(IHttpContextAccessor http, CafeDbContext database)
         var json = JsonSerializer.Serialize(items);
         if (CustomerId is Guid id)
         {
-            var row = database.CustomerCarts.Find(id);
+            var row = readEmptyCart ? null : database.CustomerCarts.Find(id);
             if (row == null)
             {
                 if (items.Count == 0) return;
@@ -62,7 +68,14 @@ public class CartService(IHttpContextAccessor http, CafeDbContext database)
                 row.ItemsJson = json;
                 row.Revision = Guid.NewGuid();
             }
-            database.SaveChanges();
+            try { database.SaveChanges(); readEmptyCart = false; }
+            catch (DbUpdateException ex) when (ex.Entries.Count == 1 &&
+                ex.Entries[0].Entity is CustomerCart &&
+                (ex is DbUpdateConcurrencyException ||
+                 ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 }))
+            {
+                throw new CartConflictException();
+            }
             return;
         }
 
@@ -100,7 +113,7 @@ public class CartService(IHttpContextAccessor http, CafeDbContext database)
     {
         var items = GetItems();
         var existing = items.FirstOrDefault(i => i.Key == newItem.Key);
-        if ((existing == null && items.Count >= 50) ||
+        if ((existing == null && items.Count >= MaxLines) ||
             (existing?.Quantity ?? 0) + newItem.Quantity > 99 ||
             (stockQuantity is int stock &&
                 items.Where(i => i.ItemId == newItem.ItemId).Sum(i => i.Quantity) + newItem.Quantity > stock))

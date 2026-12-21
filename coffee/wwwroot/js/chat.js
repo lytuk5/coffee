@@ -34,15 +34,16 @@
         else minimize.focus();
     });
 
-    document.querySelectorAll("[data-contact-order]").forEach(button => {
-        button.addEventListener("click", () => {
-            if (panel.hidden) launcher.click();
-            if (!input.value.trim() || input.value === input.dataset.draft) {
-                input.value = "Hỗ trợ đơn #" + button.dataset.contactOrder + " ";
-                input.dataset.draft = input.value;
-            }
-            if (!input.disabled) input.focus();
-        });
+    // Polling replaces order cards, including their contact buttons.
+    document.addEventListener("click", event => {
+        const button = event.target.closest("[data-contact-order]");
+        if (!button) return;
+        if (panel.hidden) launcher.click();
+        if (!input.value.trim() || input.value === input.dataset.draft) {
+            input.value = "Hỗ trợ đơn #" + button.dataset.contactOrder + " ";
+            input.dataset.draft = input.value;
+        }
+        if (!input.disabled) input.focus();
     });
 
     minimize.addEventListener("click", () => {

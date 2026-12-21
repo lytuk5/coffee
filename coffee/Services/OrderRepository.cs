@@ -29,14 +29,14 @@ public partial class OrderRepository(CafeDbContext database)
             : database.Orders.Where(order => false);
     }
 
-    public sealed record OrderStage(OrderStatus Status, string Review);
+    public sealed record OrderStage(OrderStatus Status, string Review, bool Reported, bool Confirmed);
 
     public Dictionary<string, OrderStage> Stages(OrderOwner owner, string[] ids) =>
         ForOwner(owner).Where(o => ids.Contains(o.Id)).Select(o => new
         {
-            o.Id, o.Status,
+            o.Id, o.Status, Reported = o.TransferReportedAtUtc.HasValue, Confirmed = o.TransferConfirmedAtUtc.HasValue,
             Review = o.CancellationDeniedUtc != null ? "denied" : o.CancellationRequestId != null ? "pending" : ""
-        }).ToDictionary(o => o.Id, o => new OrderStage(o.Status, o.Review));
+        }).ToDictionary(o => o.Id, o => new OrderStage(o.Status, o.Review, o.Reported, o.Confirmed));
 
     public List<string> WaitingIds(OrderOwner owner, string[] ids) =>
         AwaitingTransfer(ForOwner(owner)).Where(o => ids.Contains(o.Id)).Select(o => o.Id).ToList();
@@ -79,6 +79,7 @@ public partial class OrderRepository(CafeDbContext database)
         if (stage.HasValue) orders = orders.Where(o => o.Status == stage.Value);
         orders = payment switch
         {
+            "support" => orders.Where(o => database.DeliveryClaims.Any(c => c.OrderId == o.Id && c.RepliedUtc == null)),
             "cancellation" => PendingCancellations(orders),
             "review" => stage is null or OrderStatus.Pending ? review : orders.Where(o => false),
             "waiting" => AwaitingTransfer(orders),
@@ -196,7 +197,7 @@ public partial class OrderRepository(CafeDbContext database)
         // Roll back inventory and the cart together if another device changed the order.
         if (order.CustomerAccountId is Guid id &&
             database.CustomerCarts.Where(c => c.CustomerId == id && c.Revision == cartRevision).ExecuteDelete() != 1)
-            return (null, false, true);
+            throw new CartConflictException();
 
         database.Orders.Add(order);
         database.SaveChanges();
@@ -248,13 +249,13 @@ public partial class OrderRepository(CafeDbContext database)
     public OrderStatusUpdateResult Expire(string id) =>
         Change(Expired(), id, OrderStatus.Cancelled, "Hệ thống", "Đã hủy do quá hạn chuyển khoản");
 
-    public OrderStatusUpdateResult SetStatus(string id, OrderStatus status, bool transferConfirmed)
+    public OrderStatusUpdateResult SetStatus(string id, OrderStatus status, bool transferConfirmed, OrderStatus? expectedStatus, Dictionary<string, int>? consumed = null)
     {
         var active = ActiveOrders(database.Orders).Where(o => o.CancellationRequestId == null || o.CancellationDeniedUtc != null);
         if (status == OrderStatus.Cancelled)
-            return Change(active.Where(o => (!o.ManualTransfer || o.TransferConfirmedAtUtc.HasValue) &&
+            return Change(active.Where(o => o.Status == expectedStatus && (!o.ManualTransfer || o.TransferConfirmedAtUtc.HasValue) &&
                 o.TransferConfirmedAtUtc.HasValue == transferConfirmed),
-                id, status, "Quản trị viên");
+                id, status, "Quản trị viên", consumed: consumed);
 
         OrderStatus? previous = status switch
         {
@@ -269,20 +270,27 @@ public partial class OrderRepository(CafeDbContext database)
     }
 
     private OrderStatusUpdateResult Change(IQueryable<Order> orders, string id, OrderStatus status,
-        string actor, string? detail = null)
+        string actor, string? detail = null, Dictionary<string, int>? consumed = null)
     {
         using var transaction = database.Database.BeginTransaction();
-        var result = ApplyChange(orders, id, status, actor, detail);
+        var result = ApplyChange(orders, id, status, actor, detail, consumed);
         if (result == OrderStatusUpdateResult.Updated) transaction.Commit();
         return result;
     }
 
     private OrderStatusUpdateResult ApplyChange(IQueryable<Order> orders, string orderId, OrderStatus status,
-        string actor, string? detail)
+        string actor, string? detail, Dictionary<string, int>? consumed = null)
     {
         var utcNow = DateTime.UtcNow;
         var now = utcNow.AddHours(7);
         DateTime? deliveredAtUtc = status == OrderStatus.Delivered ? utcNow : null;
+        if (status == OrderStatus.Cancelled)
+        {
+            // Old forms cannot silently restock prepared products.
+            var reportedIds = consumed?.Keys.ToArray() ?? Array.Empty<string>();
+            orders = orders.Where(o => o.Status == OrderStatus.Pending ||
+                !o.Items.Any(line => line.StockDeducted && !reportedIds.Contains(line.ItemId)));
+        }
         var updated = orders
             .Where(order => order.Id == orderId)
             .ExecuteUpdate(update => update
@@ -297,12 +305,21 @@ public partial class OrderRepository(CafeDbContext database)
             var lines = database.Orders.Where(order => order.Id == orderId)
                 .SelectMany(order => order.Items)
                 .Where(line => line.StockDeducted)
-                .Select(line => new { line.ItemId, line.Quantity })
+                .Select(line => new { line.ItemId, line.Quantity, line.Name })
                 .ToList();
 
-            foreach (var group in lines.GroupBy(line => line.ItemId).OrderBy(group => group.Key))
+            var groups = lines.GroupBy(line => line.ItemId).OrderBy(group => group.Key).ToList();
+            if (consumed != null && consumed.Keys.Except(groups.Select(g => g.Key)).Any())
+                return OrderStatusUpdateResult.Unchanged;
+            foreach (var group in groups)
             {
-                var quantity = group.Sum(line => (long)line.Quantity);
+                var ordered = group.Sum(line => (long)line.Quantity);
+                var used = consumed?.GetValueOrDefault(group.Key) ?? 0;
+                if (used < 0 || used > ordered) return OrderStatusUpdateResult.Unchanged;
+                var quantity = ordered - used;
+                if (used > 0)
+                    Log(orderId, actor, $"Đã dùng {used}/{ordered} phần {group.First().Name}, hoàn kho {quantity} phần.");
+                if (quantity == 0) continue;
                 var stockedItem = database.MenuItems.Where(item => item.Id == group.Key && item.StockQuantity != null);
                 var restored = stockedItem.Where(item => item.StockQuantity <= int.MaxValue - quantity)
                     .ExecuteUpdate(update => update

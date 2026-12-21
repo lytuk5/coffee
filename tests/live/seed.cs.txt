@@ -1,0 +1,10 @@
+    database.Database.OpenConnection();
+    ((Microsoft.Data.Sqlite.SqliteConnection)database.Database.GetDbConnection()).CreateCollation("Latin1_General_100_CI_AS",StringComparer.OrdinalIgnoreCase.Compare);
+    if(database.Database.EnsureCreated()) {
+    database.Database.ExecuteSqlRaw("CREATE TABLE OrderEvents(OrderId TEXT, Actor TEXT, Detail TEXT, IsRefund INTEGER DEFAULT 0, OccurredUtc TEXT DEFAULT CURRENT_TIMESTAMP); CREATE UNIQUE INDEX UX_Refund ON OrderEvents(OrderId) WHERE IsRefund=1; CREATE TABLE TransferReviews(TransactionId INTEGER PRIMARY KEY,OrderId TEXT,Amount INTEGER,Expected INTEGER,Reason TEXT,ReceivedUtc TEXT DEFAULT CURRENT_TIMESTAMP,Resolution TEXT,ResolvedUtc TEXT,ResolvedBy TEXT); CREATE TABLE SecurityEvents(Actor TEXT,Activity TEXT,Outcome TEXT); CREATE TABLE AdminFactors(AdminId INTEGER,ProtectedSecret TEXT,LastStep INTEGER,RecoveryHash BLOB);");
+    var a=new AdminAccount{UserName="admin"};
+    a.PasswordHash=new Microsoft.AspNetCore.Identity.PasswordHasher<AdminAccount>().HashPassword(a,Environment.GetEnvironmentVariable("COFFEE_TEST_PASSWORD")!);
+    database.AdminAccounts.Add(a);
+    var cfg=database.OnlineSettings.Single();
+    cfg.ShopAddress="Test store";cfg.ShopPin="106.705600,10.787800";cfg.PricePerKm=5000;cfg.FreeKm=0;cfg.MaxKm=10;cfg.Paused=false;cfg.Opens=cfg.Closes;cfg.Coupons="SALE=10";
+    database.SaveChanges(); }

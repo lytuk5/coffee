@@ -43,14 +43,14 @@ public partial class OrderRepository
     }
 
     public OrderStatusUpdateResult ReviewCancellation(string id, Guid requestId, bool approve,
-        bool paid, bool reported, bool checkedStatement, string actor)
+        bool paid, bool reported, bool checkedStatement, string actor, Dictionary<string, int>? consumed = null)
     {
         var rows = PendingCancellations(database.Orders).Where(o => o.Id == id &&
             o.CancellationRequestId == requestId && o.TransferConfirmedAtUtc.HasValue == paid &&
             o.TransferReportedAtUtc.HasValue == reported);
         if (approve)
             return Change(rows.Where(o => !o.ManualTransfer || paid || checkedStatement),
-                id, OrderStatus.Cancelled, actor, paid ? "Duyệt hủy đơn, cần hoàn tiền" : "Duyệt yêu cầu hủy đơn");
+                id, OrderStatus.Cancelled, actor, paid ? "Duyệt hủy đơn, cần hoàn tiền" : "Duyệt yêu cầu hủy đơn", consumed);
 
         using var tx = database.Database.BeginTransaction();
         var changed = rows.ExecuteUpdate(set => set

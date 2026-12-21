@@ -14,10 +14,14 @@ public sealed class GuestVisit(RequestDelegate next)
         if (context.User.Identity?.IsAuthenticated != true &&
             HttpMethods.IsGet(request.Method) &&
             request.Headers["Sec-Fetch-Dest"] == "document" &&
-            request.Headers["Sec-Fetch-Site"] != "same-origin" &&
+            // Chrome can restore a document with same-origin headers after the last
+            // browser window closed. Only a live navigation marks the next request.
+            (request.Headers["Sec-Fetch-Site"] != "same-origin" || request.Cookies["coffee.nav"] != "1") &&
             (context.Session.GetString(OrderOwner.GuestSessionKey) != null ||
              context.Session.GetString(CartService.GuestCartKey) != null))
         {
+            context.Response.Headers.CacheControl = "no-store";
+            var internalVisit = request.Headers["Sec-Fetch-Site"] == "same-origin" ? "1" : "0";
             var token = antiforgery.GetAndStoreTokens(context).RequestToken!;
             var root = HtmlEncoder.Default.Encode(request.PathBase.Value ?? "");
             context.Response.ContentType = "text/html; charset=utf-8";
@@ -26,7 +30,7 @@ public sealed class GuestVisit(RequestDelegate next)
                 <title>Đang mở Dưa Hấu Coffee</title></head>
                 <body><p>Đang kiểm tra phiên mua hàng…</p>
                 <script src="{root}/js/guest-visit.js" data-reset="{root}/Cart/NewGuestVisit"
-                    data-token="{HtmlEncoder.Default.Encode(token)}"></script></body></html>
+                    data-internal="{internalVisit}" data-token="{HtmlEncoder.Default.Encode(token)}"></script></body></html>
                 """);
             return;
         }

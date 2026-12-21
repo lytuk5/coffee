@@ -115,6 +115,7 @@ builder.Services.AddControllersWithViews(options =>
 {
     // Tự động kiểm tra anti-forgery token cho mọi request POST
     options.Filters.Add<AuditFilter>();
+    options.Filters.Add<CartConflictFilter>();
     options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
 });
 

@@ -19,15 +19,22 @@
     const timer = sheet.querySelector("time");
     const status = sheet.querySelector(".pay-check");
     const original = status.textContent;
-    const deadline = performance.now() + Number(sheet.dataset.seconds) * 1000;
-    const back = () => window.location.replace(sheet.dataset.back);
+    const duration = Number(sheet.dataset.seconds) * 1000;
+    const deadline = performance.now() + duration;
+    const wallDeadline = Date.now() + duration;
+    let leaving = false;
+    const back = () => {
+        if (leaving) return;
+        leaving = true;
+        sheet.querySelector(".pay-columns").hidden = true;
+        clearInterval(interval);
+        window.location.replace(sheet.dataset.back);
+    };
     function tick() {
-        const seconds = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+        const seconds = Math.max(0, Math.ceil(Math.min(deadline - performance.now(), wallDeadline - Date.now()) / 1000));
         timer.textContent = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, "0")).join(":");
         if (!seconds) {
-            sheet.querySelector(".pay-columns").hidden = true;
             sheet.querySelector(".pay-clock span").textContent = "Đã hết hạn. Không chuyển tiền.";
-            clearInterval(interval);
             back();
         }
     }
@@ -35,7 +42,9 @@
     tick();
     let pending = false;
     async function check() {
-        if (pending || document.hidden) return;
+        if (leaving || document.hidden) return;
+        tick();
+        if (leaving || pending) return;
         pending = true;
         try {
             const response = await fetch(sheet.dataset.check, { cache: "no-store", signal: AbortSignal.timeout(8000) });
@@ -48,6 +57,7 @@
             status.textContent = "Chưa kiểm tra được. Đang thử lại…";
         } finally { pending = false; }
     }
+    if (leaving) return;
     setInterval(check, 4000);
     document.addEventListener("visibilitychange", check);
     window.addEventListener("pageshow", event => { if (event.persisted) check(); });
