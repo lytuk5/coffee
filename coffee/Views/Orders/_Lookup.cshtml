@@ -10,15 +10,15 @@
 <section class="order-lookup" id="tra-cuu" aria-labelledby="lookup-title">
     <h1 id="lookup-title"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg> Tra cứu đơn hàng</h1>
     <div class="lookup-intro">
-        @if (admin) { <span>Tìm đơn của mọi khách hàng.</span> }
+        @if (admin) { <span>Tra cứu đơn của mọi khách hàng trong 1 tháng gần nhất.</span> }
         else if (User.IsInRole("Customer") && !demo)
         {
-            <span>Tìm trong các đơn của tài khoản này.</span>
+            <span>Tra cứu đơn của tài khoản này trong 1 tháng gần nhất, kể cả đơn đã hủy.</span>
             <a asp-controller="Addresses" asp-action="Index">Sổ địa chỉ</a>
         }
         else
         {
-            <span>@(demo ? "Nhập số điện thoại người nhận để xem các đơn đã đặt, kể cả đơn đã hủy. Nhập mã để xem một đơn." : "Nhập số điện thoại người nhận hoặc mã đơn để xem các đơn vãng lai, kể cả đơn đã hủy. Đăng nhập để xem đơn của tài khoản.")</span>
+            <span>@(demo ? "Chỉ tra cứu được đơn đặt trong 1 tháng gần nhất, kể cả đơn đã hủy." : "Tra cứu đơn vãng lai trong 1 tháng gần nhất, kể cả đơn đã hủy. Đăng nhập để xem đơn của tài khoản.")</span>
             @if (!User.IsInRole("Customer"))
             {
             <a data-open-login asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Url.Action("Index", "Orders")"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 5 0 0 1 16 0v2"/></svg> Đăng nhập</a>
@@ -36,7 +36,7 @@
     </form>
     @if (ViewData["LookupFailed"] is true)
     {
-        <p role="alert">@(ViewData["LookupError"] ?? "Không tìm thấy đơn phù hợp. Hãy kiểm tra số điện thoại hoặc mã đơn hàng.")</p>
+        <p role="alert">@(ViewData["LookupError"] ?? "Không tìm thấy đơn phù hợp trong 1 tháng gần nhất. Hãy kiểm tra số điện thoại hoặc mã đơn hàng.")</p>
     }
     @if (result != null)
     {

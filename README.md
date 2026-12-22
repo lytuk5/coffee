@@ -2,6 +2,8 @@
 
 ## Tra cứu đơn và quyền sở hữu
 
+Mục **Tra cứu đơn hàng** chỉ tìm đơn đặt trong 1 tháng gần nhất tính đến thời điểm tra cứu theo giờ Việt Nam, áp dụng cho cả số điện thoại và mã đơn. Giới hạn này không xóa đơn cũ và không thay đổi lịch sử cá nhân hay trang quản lý đơn của quán.
+
 Tra cứu theo số điện thoại người nhận hiển thị các đơn vãng lai tự đặt, gồm cả đơn hủy. Người ngoài phiên chỉ thấy mã ngắn, thời gian và trạng thái. Mã trùng cần số điện thoại hoặc mã đầy đủ. Tài khoản khách chỉ tra đơn của mình. Riêng bản Demo chạy trên máy cục bộ với LocalDB CafeDuaHauTest_WebDemo còn cho xem danh sách món và tổng tiền đơn tự đặt ngoài phiên, đồng thời ẩn thông tin người nhận và thao tác quản lý đơn. Phân trang tra cứu dùng mốc thời gian và mã đơn được bảo vệ, gắn với phiên và có hạn 10 phút.
 
 Migration OrderOrigin đánh dấu đơn do quán tạo, kể cả không có tài khoản nhận điểm. Đơn cũ không đủ dữ liệu xác định nguồn chỉ hiện trong lịch sử của chủ đơn và với quản trị viên. Xem [quy tắc hủy và hoàn tiền](docs/ORDER-CANCELLATION.md).
@@ -154,7 +156,7 @@ Dùng PowerShell 7, SQL Server LocalDB, sqlcmd, Node.js, Chrome và playwright-c
 
 Khi khởi động, EF Core tự tạo bảng `CustomerCarts` qua migration cùng tên. Giỏ thành viên được lưu theo tài khoản trên SQL Server và dùng lại được khi đăng nhập trên thiết bị khác. Sau khi đăng nhập hoặc đăng ký, khách có thể chuyển từng dòng từ giỏ khách trong cùng phiên sang giỏ tài khoản hoặc giữ riêng. Hệ thống kiểm tra phiên bản, giá, tùy chọn, số lượng và tồn kho trước khi chuyển. Các dòng chưa chọn vẫn ở giỏ khách. Giỏ quản trị viên tách riêng theo phiên. Khi kết nối trở lại, website đọc lại giỏ từ máy chủ. Thao tác chưa gửi được khi mất mạng cần thực hiện lại sau khi kiểm tra giỏ và đơn đã đặt.
 
-Vào **Đơn của tôi → Tra cứu đơn hàng** và nhập số điện thoại người nhận để xem lịch sử, bao gồm đơn đã hủy. Có thể nhập riêng mã 6 ký tự hoặc mã đầy đủ để tìm một đơn. Khi trùng mã ngắn, hãy dùng mã đầy đủ. Quyền xem chi tiết phụ thuộc vào phiên đặt đơn và tài khoản đăng nhập. Giới hạn 6 lượt mỗi phút trên mỗi IP.
+Vào **Đơn của tôi → Tra cứu đơn hàng** và nhập số điện thoại người nhận để xem các đơn trong 1 tháng gần nhất, bao gồm đơn đã hủy. Có thể nhập riêng mã 6 ký tự hoặc mã đầy đủ để tìm một đơn. Khi trùng mã ngắn, hãy dùng mã đầy đủ. Quyền xem chi tiết phụ thuộc vào phiên đặt đơn và tài khoản đăng nhập. Giới hạn 6 lượt mỗi phút trên mỗi IP.
 
 Đơn thành viên đã giao được cộng 1 điểm nếu không dùng điểm giảm giá. Khi đơn dùng điểm bị hủy, ưu đãi được hoàn lại.
 

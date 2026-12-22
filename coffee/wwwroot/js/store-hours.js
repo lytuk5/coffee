@@ -27,7 +27,6 @@
             button.disabled = blocked || !!button.closest(".view-cart").querySelector("input:invalid");
             button.textContent = open ? "Tiếp tục đặt hàng" : title;
         });
-        document.dispatchEvent(new Event("store:changed"));
         if (!open) {
             each("[data-open-item], .dish-buttons button, #modal-confirm", el => el.disabled = true);
         } else if (changed) {

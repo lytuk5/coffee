@@ -414,23 +414,6 @@
             const retryButton = form.querySelector("[data-retry-shipping]");
             const choices = form.querySelector(".delivery-choices");
             let selection;
-            // An explicit choice on the menu takes precedence over the saved default.
-            // Never restore the menu fee or use it to authorize an order.
-            if (form.dataset.postback !== "yes") {
-                try {
-                    const key = "coffee.menuDestination";
-                    const choice = JSON.parse(sessionStorage.getItem(key));
-                    sessionStorage.removeItem(key);
-                    if (choice?.scope === document.body.dataset.viewScope && choice.until > Date.now()
-                        && typeof choice.label === "string" && choice.label.length <= 400 && typeof choice.id === "string") {
-                        selection = choice;
-                        address.value = choice.label;
-                        fields.RouteToken.value = fields.DeliveryPin.value = "";
-                        const book = form.querySelector("[data-address-book]");
-                        if (book) book.selectedIndex = 0;
-                    }
-                } catch { /* Use the normal address form when storage is unavailable. */ }
-            }
             const locate = form.querySelector("[data-locate]");
             const pinStatus = form.querySelector("#pin-status");
             const usePin = form.querySelector("[data-use-pin]");
@@ -601,11 +584,7 @@
                     const result = await response.json();
                     if (controller.signal.aborted || address.value.trim() !== destination) return;
                     suggest(result.choices, destination);
-                    if (selection && !response.ok && !result.deliveryPin) {
-                        const fromMenu = selection.scope !== undefined;
-                        selection = null;
-                        if (fromMenu && response.status === 400) return calculate(renew, retry);
-                    }
+                    if (selection && !response.ok && !result.deliveryPin) selection = null;
                     if (!response.ok || !result.token) throw new Error(result.error || "Không tìm thấy đường đi.");
                     addressHelp.hidden = true;
                     fields.RouteToken.value = result.token;

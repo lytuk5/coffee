@@ -267,7 +267,8 @@ var http = new DefaultHttpContext { User=new ClaimsPrincipal(new ClaimsIdentity(
     new Claim(ClaimTypes.Role,"Customer"), new Claim(ClaimTypes.NameIdentifier,account.ToString("N"))],"test")) };
 var accessor=new HttpContextAccessor { HttpContext=http };
 var cart=new CartService(accessor,db);
-var controller=new OrdersController(repo,db,cart,null!,null!,protection) {
+var lookupClock = new LookupClock(new DateTimeOffset(2026,2,15,0,0,0,TimeSpan.Zero));
+var controller=new OrdersController(repo,db,cart,null!,null!,protection,lookupClock) {
     ControllerContext=new() { HttpContext=http }, TempData=new TempDataDictionary(http,new FakeTemp()) };
 List<CartItem> Rows(int n)=>Enumerable.Range(0,n).Select(x=>new CartItem { ItemId=item.Id,Note=x.ToString(),Quantity=1 }).ToList();
 cart.Save(Rows(50));
@@ -293,7 +294,7 @@ catch(CartConflictException) { db.ChangeTracker.Clear(); Check(cart.GetItems().C
 
 db.ChangeTracker.Clear();
 var guestHttp=new DefaultHttpContext { Session=new EmptySession() };
-var guest=new OrdersController(repo,db,cart,null!,null!,protection) {
+var guest=new OrdersController(repo,db,cart,null!,null!,protection,lookupClock) {
     ControllerContext=new() { HttpContext=guestHttp }, TempData=new TempDataDictionary(guestHttp,new FakeTemp()) };
 var sampleName = "Nguyễn Hạ Vy";
 var sampleAddress = "10 Đường Thử Nghiệm, Phường 5, Quận 3, Thành phố Hồ Chí Minh";
@@ -358,7 +359,7 @@ Check(guest.ViewData["LookupResult"]==null,"paging token bound to owner");
 var assistedPhone="0901234001";
 foreach (var staff in new bool?[]{null,true})
     db.Orders.Add(new Order {Id=Guid.NewGuid().ToString("N"),CreatedByStaff=staff,CustomerPhone=assistedPhone,
-        CustomerKey=new string('c',64),CreatedAt=DateTime.UtcNow});
+        CustomerKey=new string('c',64),CreatedAt=lookupClock.Now.UtcDateTime.AddDays(-1)});
 db.SaveChanges();
 await guest.Lookup(assistedPhone);
 Check(guest.ViewData["LookupFailed"] is true && guest.ViewData["LookupResult"]==null,"staff without points and unknown legacy excluded");
@@ -373,6 +374,62 @@ await guest.Lookup("not a code");
 Check(guest.ViewData["LookupResult"]==null && guest.ViewData["LookupFailed"] is true,"invalid search clears results");
 db.CustomerAccounts.Where(c=>c.Id==account).ExecuteUpdate(u=>u.SetProperty(c=>c.PhoneNumber,"0000000001"));
 Check(db.Orders.AsNoTracking().Single(o=>o.Id==old.Id).CustomerPhone==old.CustomerPhone,"18 phone snapshot");
+
+
+var boundaryNow = new DateTimeOffset(2024, 3, 30, 17, 30, 0, TimeSpan.Zero); // 00:30 on March 31 in Vietnam
+var boundaryUtc = new DateTime(2024, 2, 28, 17, 30, 0, DateTimeKind.Utc); // 00:30 on February 29
+var boundaryLocal = boundaryUtc.AddHours(7);
+lookupClock.Now = boundaryNow;
+const string windowPhone = "0902222222";
+const string windowKey = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+Order WindowOrder(char prefix, string suffix, DateTime? utc, DateTime local)
+{
+    var order = new Order { Id=new string(prefix,26)+suffix, CustomerPhone=windowPhone, CustomerKey=windowKey,
+        CreatedByStaff=false, CreatedAt=local, CreatedAtUtc=utc, Status=Cancelled };
+    db.Orders.Add(order);
+    return order;
+}
+var expiredUtc = WindowOrder('1',"abc123",boundaryUtc.AddSeconds(-1),boundaryLocal.AddDays(4));
+var recentUtc = WindowOrder('2',"abc123",boundaryUtc,boundaryLocal.AddDays(-4));
+var expiredLegacy = WindowOrder('3',"abc124",null,boundaryLocal.AddSeconds(-1));
+var recentLegacy = WindowOrder('4',"abc125",null,boundaryLocal);
+var futureUtc = WindowOrder('5',"abc126",boundaryNow.UtcDateTime.AddMinutes(1),boundaryLocal);
+var futureLegacy = WindowOrder('6',"abc127",null,boundaryNow.UtcDateTime.AddHours(7).AddMinutes(1));
+db.SaveChanges();
+guestHttp.Session=new EmptySession(windowKey);
+await guest.Lookup(windowPhone);
+Check(LookupResult(guest) is { Total:2, Pages:1, Orders.Count:2 } &&
+    LookupResult(guest).Orders.All(o => o.Placed==boundaryLocal && o.Stage==Cancelled),
+    "one calendar month, Vietnam midnight and leap day, includes cancelled orders exactly at cutoff");
+await guest.Lookup("#ABC123");
+Check(LookupResult(guest).Orders.Single().HistoryId==recentUtc.Id,"expired suffix does not make a recent short code ambiguous");
+await guest.Lookup("#"+recentLegacy.Id);
+Check(LookupResult(guest).Orders.Single().HistoryId==recentLegacy.Id,"legacy local time can match by full ID");
+foreach (var code in new[]{ expiredUtc.Id, "#ABC124", expiredLegacy.Id, futureUtc.Id, futureLegacy.Id })
+{
+    await guest.Lookup(code);
+    Check(guest.ViewData["LookupFailed"] is true && guest.ViewData["LookupResult"]==null && guest.ViewData["LookupError"]==null,
+        "expired and future orders return the usual no-match result for "+code[^6..]);
+}
+guestHttp.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role,"Admin")],"test"));
+await guest.Lookup(expiredUtc.Id);
+Check(guest.ViewData["LookupResult"]==null,"lookup window applies to staff in the customer search form");
+guestHttp.User = new ClaimsPrincipal();
+for (var i=0; i<10; i++)
+    WindowOrder('7',"abba"+i.ToString("x2"),boundaryUtc.AddDays(2),boundaryLocal.AddDays(2));
+db.SaveChanges();
+await guest.Lookup(windowPhone);
+var firstPage = LookupResult(guest);
+Check(firstPage is { Total:12, Pages:2, Orders.Count:10, Cursor:not null },"only orders inside the window count toward lookup pages");
+await guest.Lookup(null,firstPage.Cursor,2);
+Check(LookupResult(guest).Orders.Count==2,"only in-window orders appear on the last page");
+lookupClock.Now = boundaryNow.AddSeconds(1);
+await guest.Lookup(null,firstPage.Cursor,2);
+Check(guest.ViewData["LookupResult"]==null,"a valid pagination cursor cannot bring back orders that just expired");
+await guest.Lookup(windowPhone);
+Check(LookupResult(guest) is { Total:10, Pages:1, Cursor:null },"expired orders no longer contribute to totals or pagination");
+Check(db.Orders.Count(o=>o.CustomerPhone==windowPhone)==16,"lookup does not delete older orders");
+lookupClock.Now = new DateTimeOffset(2026,2,15,0,0,0,TimeSpan.Zero);
 
 foreach (var isManual in new[]{true,false})
 {
@@ -428,4 +485,10 @@ class FakeTemp : ITempDataProvider
 {
     public IDictionary<string,object> LoadTempData(HttpContext context) => new Dictionary<string,object>();
     public void SaveTempData(HttpContext context,IDictionary<string,object> values) {}
+}
+
+sealed class LookupClock(DateTimeOffset now) : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = now;
+    public override DateTimeOffset GetUtcNow() => Now;
 }

@@ -10,13 +10,13 @@ namespace CafeDuaHau.Controllers;
 
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class OrdersController(OrderRepository orders, CafeDbContext database, CartService cart, BankTransfer bankTransfer, IWebHostEnvironment environment,
-    IDataProtectionProvider protection) : Controller
+    IDataProtectionProvider protection, TimeProvider? clock = null) : Controller
 {
     [HttpGet]
     public IActionResult Stages([FromQuery] string[] ids) =>
         Json(orders.Stages(OrderOwner.From(HttpContext), ids.Take(OrderRepository.HistoryPageSize).ToArray()));
 
-    private sealed record LookupCursor(string Phone, int Total, int Page, DateTime FirstTime, string FirstId,
+    private sealed record LookupCursor(string Phone, DateTime AsOfUtc, int Page, DateTime FirstTime, string FirstId,
         DateTime LastTime, string LastId);
 
     [HttpPost]
@@ -50,7 +50,7 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
         const int size = 10;
         var ct = HttpContext.RequestAborted;
         var input = lookup?.Trim() ?? "";
-        var pager = protection.CreateProtector("Orders.Lookup.Phone.v2", CustomerIdentity.ViewScope(User),
+        var pager = protection.CreateProtector("Orders.Lookup.Phone.v3", CustomerIdentity.ViewScope(User),
             admin ? "admin" : member ? "member" : "guest", owner.CheckoutKey ?? "none").ToTimeLimitedDataProtector();
         LookupCursor? boundary = null;
         if (cursor != null && input.Length == 0)
@@ -88,8 +88,17 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
             ViewData["LookupError"] = "Mã ngắn trùng nhiều đơn. Hãy nhập mã đầy đủ hoặc số điện thoại người nhận.";
             return Results();
         }
-        query = Match(query);
-        var total = boundary?.Total ?? (byPhone ? await query.CountAsync(ct) : 1);
+        // Keep the original upper bound when paging, but never return an order that has aged out.
+        // Older rows store only the local time in Vietnam (UTC+7).
+        var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        var throughUtc = boundary?.AsOfUtc ?? now;
+        var throughLocal = throughUtc.AddHours(7);
+        var sinceLocal = now.AddHours(7).AddMonths(-1);
+        var sinceUtc = sinceLocal.AddHours(-7);
+        query = Match(query).Where(o => o.CreatedAtUtc.HasValue
+            ? o.CreatedAtUtc >= sinceUtc && o.CreatedAtUtc <= throughUtc
+            : o.CreatedAt >= sinceLocal && o.CreatedAt <= throughLocal);
+        var total = byPhone ? await query.CountAsync(ct) : 1;
         var pages = Math.Max(1, (int)Math.Ceiling(total / (double)size));
         if (page < 1 || page > pages) return Results();
         var backwards = boundary != null && page < boundary.Page;
@@ -123,7 +132,7 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
         if (!byPhone && rows.Count > 1) return Ambiguous();
         if (backwards) rows.Reverse();
         var nextCursor = pages > 1 ? pager.Protect(System.Text.Json.JsonSerializer.Serialize(
-            new LookupCursor(phone, total, page, rows[0].CreatedAt, rows[0].Id, rows[^1].CreatedAt, rows[^1].Id)),
+            new LookupCursor(phone, throughUtc, page, rows[0].CreatedAt, rows[0].Id, rows[^1].CreatedAt, rows[^1].Id)),
             TimeSpan.FromMinutes(10)) : null;
         var ids = rows.Where(o => demo || o.Own).SelectMany(o => o.Items).Select(i => i.ItemId).Distinct().ToList();
         var images = await database.MenuItems.AsNoTracking().Where(m => ids.Contains(m.Id))
@@ -133,7 +142,6 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
         HashSet<string> refunded = paidCancellations.Count == 0 ? [] :
             await database.Database.SqlQueryRaw<string>("SELECT OrderId AS [Value] FROM OrderEvents WHERE IsRefund=1")
                 .Where(id => paidCancellations.Contains(id)).ToHashSetAsync(ct);
-        var now = DateTime.UtcNow;
         var available = bankTransfer?.CanDisplayPayment(environment) == true;
         var matches = rows.Select(o => new LookupOrder(
             o.Id[^6..].ToUpperInvariant(), o.Status, o.Status.Label(), Order.OriginLabel(o.CreatedByStaff, o.AssistedCustomerId, o.CustomerAccountId),

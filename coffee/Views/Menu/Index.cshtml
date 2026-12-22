@@ -14,7 +14,7 @@
 }
 
 @inject CafeDuaHau.Data.CafeDbContext Db
-@{ var shop = Db.OnlineSettings.Find(1)!; var hours = StoreHours.Current(shop); }
+@{ var hours = StoreHours.Current(Db.OnlineSettings.Find(1)!); }
 <partial name="_StoreHours" model="hours" />
 <section class="coffee-hero" aria-labelledby="coffee-hero-title">
     <div class="coffee-hero-copy">
@@ -66,12 +66,6 @@
         }
     </div>
 
-    @if (!User.IsInRole("Admin"))
-    {
-        <div data-store-hide hidden="@(!hours.Open)">
-            <partial name="_DeliveryEstimate" model="shop" />
-        </div>
-    }
     <form method="get" asp-controller="Menu" asp-action="Index" asp-fragment="thuc-don" class="menu-toolbar">
         <div class="coffee-menu-category">
             <label for="menu-category">Phân loại món</label>
