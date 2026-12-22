@@ -1,7 +1,7 @@
 @model Order
 <header class="main-header pay-header">
     <div class="header-container">
-        <a class="logo-area" asp-controller="Menu" asp-action="Index">
+        <a class="logo-area" asp-controller="Menu" asp-action="Index" aria-label="Về thực đơn Dưa hấu coffee">
             <img src="~/images/logo.svg" alt="" class="logo-img" />
             <span class="logo-text">Dưa hấu coffee</span>
         </a>
@@ -14,7 +14,7 @@
                 <button type="button" class="account-orb tone-@(User.FindFirst("avatar_color")?.Value)" data-profile-url="@Url.Action("Profile","Account")" aria-label="Thông tin tài khoản">@char.ToUpperInvariant(User.Identity.Name?.FirstOrDefault(char.IsLetter) ?? 'A')</button>
                 <form hidden id="account-logout" method="post" asp-controller="Account" asp-action="Logout"></form>
             }
-            <a class="pay-btn" asp-controller="Orders" asp-action="Index" asp-route-page="@ViewData["OrderPage"]" asp-fragment="order-@Model.Id">Xem đơn và yêu cầu hủy</a>
+            <a class="pay-btn" asp-controller="Orders" asp-action="Index" asp-route-page="@ViewData["OrderPage"]" asp-fragment="order-@Model.Id">Xem đơn hàng</a>
         </div>
     </div>
 </header>

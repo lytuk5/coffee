@@ -1,20 +1,28 @@
 (() => {
     const form = document.querySelector(".checkout-dialog-form");
-    // Consume once, including on navigation away from checkout or after logout.
+    // Only the signed-in address book can carry a checkout draft through a save.
     const draftKey = "coffee.checkoutDraft";
     let draft;
     try {
         const raw = sessionStorage.getItem(draftKey);
-        sessionStorage.removeItem(draftKey);
         draft = JSON.parse(raw);
+        const scope = document.body?.dataset?.viewScope;
+        const inBook = document.querySelector("[data-checkout-addresses]") && scope && scope !== "guest";
+        if (!inBook || !draft?.viaBook || draft.scope !== scope || draft.until <= Date.now()) {
+            sessionStorage.removeItem(draftKey);
+        }
+        if (draft?.scope !== scope) draft = null;
     } catch { /* Checkout still works without browser storage. */ }
     if (form) {
         const preview = form.querySelector("[data-preview]");
         const route = form.querySelector("[data-route]");
         const state = form.querySelector("#checkout-state");
         let voucherDirty = false;
+        const points = form.elements.SkipLoyalty;
+        let savedChoice = points?.value;
+        const pointsChanged = () => points?.value !== savedChoice;
         const changed = () => {
-            state.textContent = rejected() ? "Mã không hợp lệ. Hãy sửa hoặc xóa mã giảm giá." : "Bấm Cập nhật tiền để kiểm tra mã giảm giá.";
+            state.textContent = rejected() ? "Mã không hợp lệ. Hãy sửa hoặc xóa mã giảm giá." : pointsChanged() ? "Bấm Cập nhật tiền để xác nhận lựa chọn dùng điểm." : "Bấm Cập nhật tiền để kiểm tra mã giảm giá.";
             form.dataset.quoteDirty = "true";
             preview.textContent = "Cập nhật tiền";
             form.querySelector(".checkout-dialog-total strong").textContent = "Cần cập nhật";
@@ -33,6 +41,11 @@
             const names = ["RecipientName", "RecipientPhone", "Address", "Note"];
             if (fields.PointsUserName) names.push("PointsUserName");
             names.push("Voucher");
+            let toBook = false;
+            const defaultAddress = form.dataset.defaultAddress || "";
+            form.querySelector("[data-manage-addresses]")?.addEventListener("click", e => {
+                toBook = !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
+            });
             let restoreTransfer = false;
             let pendingReview;
             // A normal POST returns the current server quote. Reloading that POST can
@@ -46,36 +59,49 @@
                 if (typeof draft.review?.count === "string" && /^\d{1,5}$/.test(draft.review.count) &&
                     (draft.review.amount === null || (Number.isSafeInteger(draft.review.amount) && draft.review.amount >= 0)))
                     pendingReview = draft.review;
-                voucherDirty = originalVoucher !== draft.values.Voucher.trim();
-                for (const key of names) fields[key].value = draft.values[key];
+                if (points && typeof draft.keepPoints === "boolean") {
+                    points.value = String(draft.keepPoints);
+                    const toggle = form.querySelector("[data-use-points]");
+                    if (toggle && !toggle.disabled) toggle.checked = !draft.keepPoints;
+                }
+                voucherDirty = pointsChanged() || originalVoucher !== draft.values.Voucher.trim();
+                const changedDefault = draft.viaBook && draft.previousDefault !== defaultAddress;
+                for (const key of names) {
+                    if (key !== "Address" || !changedDefault) fields[key].value = draft.values[key];
+                }
                 if (voucherError) voucherError.hidden = !rejected();
                 if (voucherDirty) changed();
                 fields.RouteToken.value = fields.DeliveryPin.value = "";
                 const book = form.querySelector("[data-address-book]");
-                if (book) book.selectedIndex = 0;
+                if (book && !changedDefault) book.selectedIndex = 0;
             }
             fields.PaymentMethod.addEventListener("change", () => { restoreTransfer = false; });
             window.addEventListener("pagehide", () => {
+                resetPin();
                 if (!version || document.body?.dataset.accountChanged) return;
                 try {
                     const values = Object.fromEntries(names.map(key => [key, fields[key].value]));
                     sessionStorage.setItem(draftKey, JSON.stringify({
-                        version, method: fields.PaymentMethod.value, path: location.pathname, until: Date.now() + 60000, values,
+                        version, method: fields.PaymentMethod.value, path: location.pathname, values, keepPoints: points?.value === "true",
+                        scope: document.body?.dataset?.viewScope, viaBook: toBook, previousDefault: defaultAddress,
+                        until: Date.now() + (toBook ? 300000 : 60000),
                         review: needsReview() ? { count: reviewCount, amount: reviewAmount } : undefined
                     }));
                 } catch { /* Storage disabled. */ }
             });
             let distance = route.querySelector("[data-distance]");
             const output = form.querySelector(".delivery-result");
+            const addressHelp = form.querySelector("#address-help");
             const submit = form.querySelector("[data-checkout-submit]");
             const notice = form.querySelector("[data-availability]");
             let closed = Boolean(notice?.dataset?.availability && !notice.hidden);
             let checking = false;
             let checkingPreview = false;
             let queuedPreview = null;
-            const pricingInputs = ["Address", "Voucher", "PointsUserName"];
+            const pricingInputs = ["Address", "Voucher", "PointsUserName", "SkipLoyalty"];
             const previewKey = () => JSON.stringify(pricingInputs.map(key => fields[key]?.value));
             let composingAddress = false;
+            let locating, candidate;
             let refreshDeferred = false;
             const review = form.querySelector("[data-review-cart]");
             const showBill = form.querySelector("[data-show-bill]");
@@ -94,6 +120,7 @@
             // Keep the last complete quote across shop closure, network retries and invalidation.
             let quotedAmount = fields.RouteToken.value && !voucherDirty
                 ? Number(route.dataset.base) + Number(fields.QuotedFee.value) : null;
+            let quotedAddress = quotedAmount === null ? null : address.value.trim();
             let reviewAmount = null;
             let reviewCount = null;
             function requireReview(before) {
@@ -128,7 +155,7 @@
             }
             showBill?.addEventListener("click", inspectBill);
             function updateOrderButton() {
-                submit.disabled = closed || composingAddress || voucherDirty || !fields.RouteToken.value || needsReview();
+                submit.disabled = !!locating || closed || composingAddress || voucherDirty || !fields.RouteToken.value || needsReview();
                 if (needsReview()) state.textContent = "Hóa đơn đã đổi. Kiểm tra lại trước khi đặt.";
             }
             acceptCart?.addEventListener("click", () => {
@@ -142,7 +169,12 @@
                 else address.focus();
             });
             form.addEventListener?.("submit", event => {
-                if (composingAddress || needsReview()) {
+                if (locating && event.submitter !== preview) {
+                    event.preventDefault();
+                    locate.focus();
+                    return;
+                }
+                if (composingAddress || needsReview() || ((pointsChanged() || checkingPreview) && event.submitter === preview)) {
                     event.preventDefault();
                     if (composingAddress) return;
                     if (event.submitter === preview) {
@@ -166,7 +198,7 @@
                         const stale = await requestQuote(applyingVoucher);
                         if (!stale || composingAddress || queuedPreview !== previewKey()) break;
                         applyingVoucher = true;
-                    } while (needsReview() && !document.body?.dataset.accountChanged);
+                    } while (!document.body?.dataset.accountChanged);
                 } finally {
                     queuedPreview = null;
                     checkingPreview = false;
@@ -174,11 +206,11 @@
             }
             const closedMessage = notice?.textContent;
             async function requestQuote(applyingVoucher) {
-                if (!closed) invalidate();
+                if (!closed && (!applyingVoucher || !fields.RouteToken.value)) invalidate();
                 closed = true;
                 submit.disabled = true;
                 notice.hidden = false;
-                notice.textContent = applyingVoucher ? "Đang kiểm tra mã giảm giá và tính lại tổng tiền…" : "Quán đang nhận đơn. Đang cập nhật giá và phí giao…";
+                notice.textContent = applyingVoucher ? "Đang cập nhật ưu đãi và tổng tiền…" : "Quán đang nhận đơn. Đang cập nhật giá và phí giao…";
                 if (composingAddress) {
                     refreshDeferred = true;
                     notice.textContent = "Nhập xong địa chỉ để cập nhật hóa đơn.";
@@ -212,22 +244,21 @@
                         return true;
                     }
                     // Preserve inputs, focus, and handlers. Only copy server-rendered quote fields.
-                    for (const key of ["CheckoutToken", "QuotedLoyaltyPercent", "QuotedFee",
+                    for (const key of ["CheckoutToken", "QuotedLoyaltyPercent", "QuotedLoyaltyCost", "SkipLoyalty", "QuotedFee",
                         "QuotedVoucher", "RouteToken", "DeliveryPin"]) {
                         fields[key].value = next.elements[key].value;
                     }
-                    // A background request must not silently accept another tab’s cart.
+                    // A background request must not silently accept another tab's cart.
                     const cartChanged = version !== fields.CheckoutToken.value;
+                    if (cartChanged) resetPin();
                     version = fields.CheckoutToken.value;
                     const dialog = form.closest("dialog");
                     for (const selector of ["#checkout-dialog-title", ".checkout-items", ".delivery-rate:not(#address-help)"]) {
                         const current = dialog.querySelector(selector), fresh = doc.querySelector("#checkout-dialog " + selector);
                         if (current && fresh) current.replaceChildren(...fresh.childNodes);
                     }
-                    const points = dialog.querySelector(".points-note");
-                    const updatedPoints = doc.querySelector("#checkout-dialog .points-note");
-                    if (points) points.remove();
-                    if (updatedPoints) dialog.querySelector(".login-dialog-heading").after(updatedPoints);
+                    savedChoice = points.value;
+                    form.querySelector("[data-loyalty-panel]").replaceChildren(...next.querySelector("[data-loyalty-panel]").childNodes);
                     const bill = next.querySelector("[data-route]");
                     route.replaceChildren(...bill.childNodes);
                     Object.assign(route.dataset, bill.dataset);
@@ -251,18 +282,21 @@
                     rejectedVoucher = fields.Voucher.dataset.invalid === "yes" ? fields.Voucher.value.trim() : "";
                     originalVoucher = rejectedVoucher ? "" : fields.Voucher.value.trim();
                     voucherDirty = !!rejectedVoucher;
+                    showDiscount();
+                    addressHelp.hidden = !!fields.RouteToken.value;
                     const nextAmount = Number(route.dataset.base) + Number(fields.QuotedFee.value);
                     const amountChanged = quotedAmount !== null && fields.RouteToken.value &&
                         !voucherDirty && nextAmount !== quotedAmount;
-                    if (cartChanged || amountChanged || needsReview()) requireReview(priorCount);
+                    if (cartChanged || (amountChanged && !applyingVoucher) || needsReview()) requireReview(priorCount);
                     preview.textContent = "Áp dụng";
                     closed = false;
                     updateReviewButton();
                     notice.dataset.revision = nextNotice.dataset.revision;
                     notice.textContent = closedMessage;
                     notice.hidden = true;
-                    if (!fields.RouteToken.value) calculate(true);
+                    if (!fields.RouteToken.value) calculate(!applyingVoucher);
                     else {
+                        showDiscount();
                         renderQuote(Number(fields.QuotedFee.value));
                         scheduleRefresh(route.dataset.remainingMs);
                     }
@@ -315,6 +349,7 @@
                 updateReviewButton();
                 if (voucherDirty) return changed();
                 const amount = Number(route.dataset.base) + fee;
+                quotedAddress = address.value.trim();
                 quotedAmount = amount;
                 if (needsReview()) requireReview(state.dataset.count);
                 total.textContent = money(amount);
@@ -322,8 +357,6 @@
                 if (transfer) transfer.textContent = money(amount);
                 fields.PaymentMethod.options[0].textContent = amount ? "Thanh toán khi nhận hàng (COD)" : "Không cần thanh toán";
                 fields.PaymentMethod.options[1].disabled = !amount || !transfer;
-                if (transfer) form.querySelector("#transfer-help").textContent = amount
-                    ? "Chọn chuyển khoản để xem thông tin sau khi đặt đơn." : "Đơn này không có số tiền cần chuyển.";
                 if (restoreTransfer && transfer && amount) fields.PaymentMethod.value = "transfer";
                 restoreTransfer = false;
                 if (!amount || !transfer) fields.PaymentMethod.value = "cash";
@@ -332,8 +365,45 @@
                 showQuote(fee, amount);
                 updateOrderButton();
             }
+            const applied = form.querySelector(".voucher-applied");
+            function showDiscount() {
+                if (typeof CustomEvent === "function")
+                    form.dispatchEvent(new CustomEvent("checkout:offers", {
+                        detail: { applied: originalVoucher, dirty: voucherDirty }
+                    }));
+                const amount = Number(fields.QuotedVoucher?.value);
+                if (!applied) return;
+                const line = route.querySelector("[data-voucher-line]");
+                if (line) line.hidden = voucherDirty;
+                const free = route.dataset.freeship === "yes";
+                if (free && fields.RouteToken.value) {
+                    feeLabel.textContent = voucherDirty ? "Cần cập nhật" : "Freeship · 0đ";
+                    output.hidden = voucherDirty;
+                } else output.hidden = false;
+                applied.hidden = voucherDirty || !originalVoucher;
+                const benefit = free ? "Freeship · Miễn phí giao hàng"
+                    : amount > 0 ? "−" + money(amount) : "Mã hợp lệ, không giảm thêm";
+                applied.querySelector("span").textContent = applied.hidden ? ""
+                    : "Đã áp dụng " + originalVoucher + " · " + benefit;
+            }
+            form.querySelector("[data-clear-voucher]")?.addEventListener("click", () => {
+                fields.Voucher.value = "";
+                fields.Voucher.dispatchEvent(new Event("input", { bubbles: true }));
+                fields.Voucher.focus();
+                form.requestSubmit(preview);
+            });
+            showDiscount();
+            form.addEventListener?.("change", event => {
+                if (!event.target.matches("[data-use-points]")) return;
+                points.value = String(!event.target.checked);
+                voucherDirty = true;
+                changed();
+                showDiscount();
+                form.requestSubmit(preview);
+            });
             fields.Voucher.addEventListener("input", () => {
-                voucherDirty = fields.Voucher.value.trim() !== originalVoucher;
+                voucherDirty = pointsChanged() || fields.Voucher.value.trim() !== originalVoucher;
+                showDiscount();
                 if (needsReview()) requireReview(state.dataset.count);
                 if (voucherError) voucherError.hidden = !rejected();
                 if (voucherDirty) return changed();
@@ -344,6 +414,101 @@
             const retryButton = form.querySelector("[data-retry-shipping]");
             const choices = form.querySelector(".delivery-choices");
             let selection;
+            // An explicit choice on the menu takes precedence over the saved default.
+            // Never restore the menu fee or use it to authorize an order.
+            if (form.dataset.postback !== "yes") {
+                try {
+                    const key = "coffee.menuDestination";
+                    const choice = JSON.parse(sessionStorage.getItem(key));
+                    sessionStorage.removeItem(key);
+                    if (choice?.scope === document.body.dataset.viewScope && choice.until > Date.now()
+                        && typeof choice.label === "string" && choice.label.length <= 400 && typeof choice.id === "string") {
+                        selection = choice;
+                        address.value = choice.label;
+                        fields.RouteToken.value = fields.DeliveryPin.value = "";
+                        const book = form.querySelector("[data-address-book]");
+                        if (book) book.selectedIndex = 0;
+                    }
+                } catch { /* Use the normal address form when storage is unavailable. */ }
+            }
+            const locate = form.querySelector("[data-locate]");
+            const pinStatus = form.querySelector("#pin-status");
+            const usePin = form.querySelector("[data-use-pin]");
+            function resetPin(message = "") {
+                if (!locate) return;
+                const wasLocating = !!locating;
+                locating?.abort();
+                locating = candidate = null;
+                pinStatus.textContent = message;
+                usePin.hidden = true;
+                usePin.textContent = "";
+                locate.querySelector("span").textContent = "Dùng vị trí hiện tại (tùy chọn)";
+                if (wasLocating) updateOrderButton();
+            }
+            function chooseAddress(item) {
+                resetPin();
+                selection = item;
+                address.value = item.label;
+                fields.DeliveryPin.value = "";
+                const book = form.querySelector("[data-address-book]");
+                if (book) book.selectedIndex = 0;
+                form.querySelector("[data-move-area]").hidden = true;
+                calculate();
+            }
+            usePin?.addEventListener("click", () => {
+                if (candidate) chooseAddress(candidate);
+            });
+            locate?.addEventListener("click", () => {
+                if (locating) return resetPin();
+                if (!window.isSecureContext || !navigator.geolocation)
+                    return resetPin("Không thể định vị. Dùng HTTPS hoặc nhập địa chỉ thủ công.");
+                const controller = locating = new AbortController();
+                updateOrderButton();
+                const { signal } = controller;
+                const previous = address.value;
+                const token = fields.CheckoutToken.value;
+                const stale = () => {
+                    if (signal.aborted) return true;
+                    if (previous === address.value && token === fields.CheckoutToken.value) return false;
+                    resetPin();
+                    return true;
+                };
+                locate.querySelector("span").textContent = "Hủy định vị";
+                pinStatus.textContent = "Đang lấy vị trí hiện tại…";
+                navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+                    if (stale()) return;
+                    if (coords.accuracy > 100)
+                        return resetPin("Vị trí chưa chính xác. Thử lại hoặc nhập địa chỉ.");
+                    pinStatus.textContent = "Đang tìm địa chỉ gần ghim…";
+                    try {
+                        const body = new URLSearchParams({
+                            nearPin: coords.longitude.toFixed(6) + "," + coords.latitude.toFixed(6),
+                            checkoutToken: token, __RequestVerificationToken: fields.__RequestVerificationToken.value
+                        });
+                        const response = await fetch(route.dataset.route, {
+                            method: "POST", body, signal: AbortSignal.any([signal, AbortSignal.timeout(12000)])
+                        });
+                        if (stale()) return;
+                        if (response.status === 429) return resetPin("Quá nhiều yêu cầu. Thử lại sau ít phút.");
+                        const result = await response.json();
+                        if (stale()) return;
+                        if (!response.ok || !result.choices?.length)
+                            return resetPin(result.error || "Không tìm thấy địa chỉ. Vui lòng nhập tay.");
+                        candidate = result.choices[0];
+                        pinStatus.textContent = "Kiểm tra địa chỉ gần ghim trước khi chọn.";
+                        usePin.textContent = "Dùng địa chỉ này · " + candidate.label;
+                        usePin.hidden = false;
+                        locate.querySelector("span").textContent = "Bỏ ghim";
+                    } catch {
+                        if (!stale()) resetPin("Không tra được vị trí. Thử lại hoặc nhập địa chỉ.");
+                    }
+                }, error => {
+                    if (!stale()) resetPin(error.code === 1
+                        ? "Bạn chưa cấp quyền vị trí. Hãy nhập địa chỉ hoặc cho phép định vị."
+                        : "Không lấy được vị trí. Thử lại hoặc nhập địa chỉ.");
+                }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+            });
+
             function suggest(items, destination) {
                 for (const item of items || []) {
                     const button = document.createElement("button");
@@ -356,11 +521,7 @@
                     button.append(title,detail);
                     button.addEventListener("click", () => {
                         if (address.value.trim() !== destination) return;
-                        selection = item;
-                        address.value = item.label;
-                        fields.DeliveryPin.value = "";
-                        form.querySelector("[data-move-area]").hidden = true;
-                        calculate();
+                        chooseAddress(item);
                     });
                     choices.append(button);
                 }
@@ -374,6 +535,7 @@
                 reconnect = retryScheduled = false;
                 pending?.abort();
                 choices.replaceChildren();
+                addressHelp.hidden = false;
                 if (selection && selection.label !== address.value.trim()) selection = null;
                 retryButton.hidden = true;
                 state.textContent = address.value.trim() ? "Đang tính phí giao…" : "Nhập địa chỉ để tính phí và đặt hàng.";
@@ -382,8 +544,11 @@
                 clearTimeout(timer);
                 fields.RouteToken.value = "";
                 fields.QuotedFee.value = "0";
+                route.dataset.grossFee = "";
+                showDiscount();
                 if (needsReview()) requireReview(state.dataset.count);
                 distance.textContent = "";
+                output.hidden = false;
                 output.textContent = "";
                 feeLabel.textContent = address.value.trim() ? "Đang tính…" : "—";
                 total.textContent = "—";
@@ -436,15 +601,29 @@
                     const result = await response.json();
                     if (controller.signal.aborted || address.value.trim() !== destination) return;
                     suggest(result.choices, destination);
-                    if (selection && !response.ok && !result.deliveryPin) selection = null;
+                    if (selection && !response.ok && !result.deliveryPin) {
+                        const fromMenu = selection.scope !== undefined;
+                        selection = null;
+                        if (fromMenu && response.status === 400) return calculate(renew, retry);
+                    }
                     if (!response.ok || !result.token) throw new Error(result.error || "Không tìm thấy đường đi.");
+                    addressHelp.hidden = true;
                     fields.RouteToken.value = result.token;
-                    fields.QuotedFee.value = result.fee;
+                    const free = route.dataset.freeship === "yes";
+                    const fee = free ? 0 : result.fee;
+                    route.dataset.grossFee = String(result.fee);
+                    fields.QuotedFee.value = fee;
                     fields.DeliveryPin.value = result.deliveryPin;
                     distance.textContent = "· " + (result.meters < 1000 ? result.meters + " m" : (result.meters / 1000).toLocaleString("vi-VN") + " km");
-                    output.textContent = [result.location, distance.textContent.slice(2)].filter(Boolean).join(" · ");
-                    feeLabel.textContent = result.fee ? money(result.fee) : "Miễn phí";
-                    renderQuote(result.fee);
+                    output.textContent = result.location === destination
+                        ? "Cách quán " + distance.textContent.slice(2)
+                        : [result.location, distance.textContent.slice(2)].filter(Boolean).join(" · ");
+                    output.textContent += " · " + (fee ? "Phí giao " + money(fee) : "Miễn phí giao hàng");
+                    feeLabel.textContent = fee ? money(fee) : "Miễn phí";
+                    showDiscount();
+                    if (renew && review && !voucherDirty && quotedAddress === destination && quotedAmount !== null &&
+                        quotedAmount !== Number(route.dataset.base) + fee) requireReview(state.dataset.count);
+                    renderQuote(fee);
                     if (renew) output.textContent += " Đã tính lại phí. Kiểm tra tổng tiền trước khi xác nhận.";
                     scheduleRefresh(result.remainingMs);
                 } catch (error) {
@@ -462,10 +641,12 @@
                 }
             }
             address.addEventListener("compositionstart", () => {
+                resetPin();
                 composingAddress = true;
                 invalidate();
             });
             function addressChanged(event) {
+                resetPin();
                 selection = null;
                 const book = form.querySelector("[data-address-book]");
                 if (book) book.selectedIndex = 0;
@@ -483,13 +664,15 @@
                 addressChanged(event);
             });
             form.querySelector("[data-address-book]")?.addEventListener("change", event => {
+                resetPin();
                 const selected = event.target.selectedOptions[0];
                 selection = null;
                 address.value = selected.value;
                 fields.DeliveryPin.value = "";
                 calculate();
             });
-            if (!fields.RouteToken.value) calculate();
+            if (pointsChanged() && !closed) refreshPreview(true);
+            else if (!fields.RouteToken.value) calculate();
             else {
                 const fee = Number(fields.QuotedFee.value);
                 if (voucherDirty) changed();
@@ -566,20 +749,62 @@
     }
 
     const list = document.querySelector("[data-stages]");
-    function scheduleCancellation(root) {
+    function scheduleOrderTimers(root) {
+        for (const panel of root.querySelectorAll(".transfer-payment[data-seconds]")) {
+            const card = panel.closest?.("[data-live]");
+            const deadline = Date.now() + Number(panel.dataset.seconds) * 1000;
+            if (card) card.dataset.refreshAt = String(deadline);
+        }
         for (const form of root.querySelectorAll("form[data-direct-ms]")) {
             const delay = Number(form.dataset.directMs);
-            if (delay <= 0) continue;
-            setTimeout(() => {
-                form.elements.requestApproval.value = "true";
-                form.querySelector("small").textContent = "Đã hết 5 phút. Chỉ hủy khi quán đồng ý.";
-                const button = form.querySelector("button");
-                button.textContent = "Yêu cầu hủy đơn";
-                button.dataset.confirm = "Gửi yêu cầu hủy toàn bộ đơn đến quán?";
-            }, delay);
+            const expire = () => {
+                const notice = form.parentElement?.querySelector(".cancel-expired");
+                if (notice) notice.hidden = false;
+                form.remove();
+            };
+            if (!(delay > 0)) expire();
+            else setTimeout(expire, delay);
         }
     }
-    if (list) scheduleCancellation(list);
+    if (list) scheduleOrderTimers(list);
+
+    // New orders can push an old card onto another page. Reconcile by order ID
+    // without detaching a review the customer is currently writing.
+    function reconcileHistory(page) {
+        const incoming = page.querySelector("[data-stages]");
+        if (!incoming) return;
+        const rows = [...incoming.querySelectorAll("[data-live]")];
+        const current = new Map([...list.querySelectorAll("[data-live]")].map(card => [card.id, card]));
+        for (const card of current.values()) {
+            if (incoming.querySelector("#" + card.id)) continue;
+            const editing = card.querySelector(".order-review[open]") ||
+                [...card.querySelectorAll(".order-review textarea, .order-review input[type=radio]")]
+                    .some(field => field.type === "radio" ? field.checked !== field.defaultChecked : field.value !== field.defaultValue);
+            if (!editing) card.remove();
+            else if (!card.dataset.draft) {
+                card.dataset.draft = "true";
+                const note = document.createElement("p");
+                note.textContent = "Đơn đã sang trang khác. Bạn vẫn có thể hoàn tất đánh giá tại đây.";
+                card.prepend(note);
+            }
+        }
+        // Within a customer's history existing rows retain their relative order.
+        let cursor = list.firstElementChild;
+        for (const row of rows) {
+            const old = current.get(row.id);
+            if (old && !old.dataset.live) {
+                cursor = old.nextElementSibling;
+                continue;
+            }
+            if (old) old.replaceWith(row);
+            else list.insertBefore(row, cursor);
+            scheduleOrderTimers(row);
+            cursor = row.nextElementSibling;
+        }
+        const footer = page.querySelector(".history-footer");
+        if (footer) document.querySelector(".history-footer")?.replaceWith(footer);
+    }
+
     async function watchOrders() {
         const cards = [...list.querySelectorAll("[data-live]")].filter(c => c.dataset.live);
         if (!cards.length) return;
@@ -591,16 +816,19 @@
             if (!response.ok || response.redirected) return;
             const stages = await response.json();
             const changed = cards.filter(c => stages[c.dataset.live] != null &&
-                (stages[c.dataset.live].status !== Number(c.dataset.stage) || stages[c.dataset.live].review !== c.dataset.review ||
+                (Date.now() >= Number(c.dataset.refreshAt) || stages[c.dataset.live].status !== Number(c.dataset.stage) ||
+                 stages[c.dataset.live].review !== c.dataset.review ||
                  stages[c.dataset.live].reported !== (c.dataset.reported === "1") ||
                  stages[c.dataset.live].confirmed !== (c.dataset.confirmed === "1")));
             if (!changed.length) return;
             const result = await fetch(location.href, {cache: "no-store"});
             if (!result.ok || result.redirected) return;
             const page = new DOMParser().parseFromString(await result.text(), "text/html");
+            if (page.body && page.body.dataset.viewScope !== document.body.dataset.viewScope) return;
+            if (changed.some(card => !page.getElementById(card.id))) return reconcileHistory(page);
             for (const card of changed) {
                 const next = page.getElementById(card.id);
-                if (next) { card.replaceWith(next); scheduleCancellation(next); }
+                if (next) { card.replaceWith(next); scheduleOrderTimers(next); }
             }
         } catch { /* Keep previous order details while offline. */ }
         finally { setTimeout(watchOrders, 5000); }

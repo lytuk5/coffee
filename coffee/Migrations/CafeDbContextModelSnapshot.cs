@@ -574,6 +574,9 @@ namespace do_an_1.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
+                    b.Property<bool?>("CreatedByStaff")
+                        .HasColumnType("bit");
+
                     b.Property<Guid?>("AssistedCustomerId")
                         .HasColumnType("uniqueidentifier");
 
@@ -674,6 +677,9 @@ namespace do_an_1.Migrations
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<int?>("FreeShippingDiscount")
+                        .HasColumnType("int");
 
                     b.Property<string>("Voucher")
                         .HasColumnType("nvarchar(max)");
@@ -991,6 +997,9 @@ namespace do_an_1.Migrations
                             b1.Property<string>("Note")
                                 .IsRequired()
                                 .HasColumnType("nvarchar(max)");
+
+                            b1.Property<int?>("OriginalPrice")
+                                .HasColumnType("int");
 
                             b1.Property<int>("Price")
                                 .HasColumnType("int");

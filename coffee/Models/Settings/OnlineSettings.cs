@@ -28,17 +28,24 @@ public class OnlineSettings : IValidatableObject
         (Opens < Closes ? now >= Opens && now < Closes : now >= Opens || now < Closes));
 
     [NotMapped] public bool TakingOrders => IsOpen(TimeOnly.FromDateTime(DateTime.UtcNow.AddHours(7)));
-    [NotMapped] public Dictionary<string,int> Vouchers => Parse(Coupons);
-
-    private static Dictionary<string,int> Parse(string? text)
+    public Dictionary<string, int?> ReadVouchers(ISet<string>? visibleCodes = null)
     {
-        var values = new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var line in (text ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        // A null value means free shipping. A missing key is an invalid code.
+        var values = new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in (Coupons ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var pair = line.Split('=', StringSplitOptions.TrimEntries);
-            if (pair.Length != 2 || pair[0].Length is 0 or > 60 || pair[0].Contains("::") ||
-                !int.TryParse(pair[1], out int amount) || amount is < 1 or > 100 || !values.TryAdd(pair[0], amount))
+            if (pair.Length != 2 || pair[0].Length is 0 or > 60 || pair[0].Contains("::") || pair[0].Any(char.IsControl))
                 throw new FormatException();
+            int? amount = null;
+            var (benefit, visible) = CouponInput.SplitBenefit(pair[1]);
+            if (!benefit.Equals("FREESHIP", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!int.TryParse(benefit, out var percent) || percent is < 1 or > 100) throw new FormatException();
+                amount = percent;
+            }
+            if (!values.TryAdd(pair[0], amount)) throw new FormatException();
+            if (visible) visibleCodes?.Add(pair[0]);
         }
         return values;
     }
@@ -53,7 +60,7 @@ public class OnlineSettings : IValidatableObject
             return [new ValidationResult("Phạm vi giao tối đa phải bằng hoặc lớn hơn số km miễn phí.", [nameof(MaxKm)])];
         if (!double.IsFinite(FreeKm))
             return [new ValidationResult("Kiểm tra số km miễn phí.", [nameof(FreeKm)])];
-        try { _ = Vouchers; }
+        try { _ = ReadVouchers(); }
         catch (FormatException) { return [new ValidationResult("Kiểm tra tên mã, mã trùng và phần trăm giảm.", [nameof(Coupons)])]; }
         return [];
     }

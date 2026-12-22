@@ -42,6 +42,7 @@ html, body {
 }
 
 html {
+    background-color: var(--color-bg);
     scroll-padding-top: var(--header-height);
 }
 
@@ -553,5 +554,38 @@ a {
         min-width: 0;
         max-width: none;
         width: 100%;
+    }
+}
+
+/* Animate incoming content only. No outgoing snapshots across account changes,
+   no hidden first frame, and no transforms on ancestors of fixed controls. */
+@media screen and (prefers-reduced-motion: no-preference) {
+    @keyframes coffee-page {
+        from { opacity: .94; }
+        to { opacity: 1; }
+    }
+    @keyframes coffee-rise {
+        from { translate: 0 4px; opacity: .9; }
+        to { translate: 0 0; opacity: 1; }
+    }
+    @keyframes coffee-dialog {
+        from { translate: 0 6px; opacity: .84; }
+        to { translate: 0 0; opacity: 1; }
+    }
+
+    #app-root { animation: coffee-page 150ms ease-out; }
+    .coffee-menu .menu-grid, .dish-view .dish-price, .nav-btn[aria-current] {
+        animation: coffee-rise 170ms ease-out;
+    }
+    dialog[open], .mobile-menu-toggle[aria-expanded="true"] + .main-nav {
+        animation: coffee-dialog 160ms ease-out;
+    }
+    .dish-sizes label, .size-option span, .menu-quick-filters button,
+    .review-filter-options a, .category-tab {
+        transition: color 130ms, background-color 130ms, border-color 130ms, scale 100ms;
+    }
+    :is(.dish-sizes label, .size-option span, .menu-quick-filters button,
+        .review-filter-options a, .category-tab, .nav-btn, .btn-primary, .btn-secondary):active {
+        scale: .98;
     }
 }

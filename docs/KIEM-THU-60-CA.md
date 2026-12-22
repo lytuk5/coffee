@@ -75,7 +75,7 @@
 
 | Mã | Thao tác | Kết quả mong đợi |
 |---|---|---|
-| 37 | Yêu cầu hủy lúc 4 phút 59 giây, máy chủ nhận lúc 5 phút | Chuyển sang yêu cầu duyệt |
+| 37 | Yêu cầu hủy lúc 4 phút 59 giây, máy chủ nhận lúc 5 phút | Từ chối yêu cầu, giữ nguyên đơn, điểm và tồn kho |
 | 38 | Hai quản trị viên cùng duyệt và từ chối | Chỉ một kết quả có hiệu lực |
 | 39 | Từ chối hủy sau khi QR đã hết hạn | Hướng dẫn đối soát, không hiện QR hết hạn |
 | 40 | Hủy khi đã pha một phần | Chỉ hoàn kho phần chưa sử dụng |

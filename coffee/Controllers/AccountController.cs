@@ -142,6 +142,7 @@ public partial class AccountController(CafeDbContext database, CartService cart,
     {
         chat.Disconnect(User.FindFirstValue(ClaimTypes.NameIdentifier)!, User.FindFirstValue("session_id"));
         HttpContext.Session.Remove(ResetSessionKey);
+        cart.DismissGuestCart();
         if (User.IsInRole("Admin")) cart.ClearSessionCart();
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return RedirectToAction("Index", "Menu");
@@ -219,6 +220,7 @@ public partial class AccountController(CafeDbContext database, CartService cart,
              new Claim(ClaimTypes.Role, role),
              new Claim(versionClaim, loginVersion.ToString(System.Globalization.CultureInfo.InvariantCulture))], scheme);
         if (recovered) identity.AddClaim(new Claim("recovered", "1"));
+        if (role == "Customer") cart.OfferGuestCart(identity.FindFirst("session_id")!.Value);
         HttpContext.Items["AuthenticatedActor"] = userName;
         return HttpContext.SignInAsync(scheme, new ClaimsPrincipal(identity), role == "Admin"
             ? new AuthenticationProperties { ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(20), AllowRefresh = true }

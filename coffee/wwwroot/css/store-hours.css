@@ -1,0 +1,12 @@
+.store-hours.shop-hours {
+    display:flex; align-items:center; justify-content:center; flex-wrap:wrap;
+    gap:4px 14px; margin:0 0 14px; font-size:14px; line-height:1.45;
+}
+.store-hours[data-open="yes"] { background:#e8f5eb; color:#185636 }
+.store-hours strong::before {
+    content:""; display:inline-block; width:8px; height:8px; border-radius:50%;
+    background:currentColor; margin-right:8px; vertical-align:1px;
+}
+.store-hours small { font-size:inherit }
+[data-store-message] { color:#703d13; font-size:14px; font-weight:600 }
+[data-store-hide][hidden], [data-store-message][hidden] { display:none !important }

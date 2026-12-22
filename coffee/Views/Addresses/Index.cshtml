@@ -1,7 +1,7 @@
 @model List<SavedAddress>
 @inject CafeDuaHau.Services.CartService Cart
 @{ ViewData["Title"] = "Sổ địa chỉ"; }
-<section class="shop-panel">
+<section class="shop-panel" data-checkout-addresses>
     @if (Cart.Count > 0)
     {
         <a asp-controller="Cart" asp-action="Checkout">← Quay lại thanh toán</a>

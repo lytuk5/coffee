@@ -1,0 +1,181 @@
+@inject IConfiguration Config
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Hosting
+@{
+    var result = ViewData["LookupResult"] as OrderLookupPage;
+    var demo = ViewData["DemoLookup"] is true;
+    var admin = User.IsInRole("Admin");
+    var phone = Config["Shop:SupportPhone"]?.Trim();
+    var canCall = !string.IsNullOrEmpty(phone) && System.Text.RegularExpressions.Regex.IsMatch(phone, @"^(0|\+84)[0-9]{9,10}$");
+}
+<section class="order-lookup" id="tra-cuu" aria-labelledby="lookup-title">
+    <h1 id="lookup-title"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg> Tra cứu đơn hàng</h1>
+    <div class="lookup-intro">
+        @if (admin) { <span>Tìm đơn của mọi khách hàng.</span> }
+        else if (User.IsInRole("Customer") && !demo)
+        {
+            <span>Tìm trong các đơn của tài khoản này.</span>
+            <a asp-controller="Addresses" asp-action="Index">Sổ địa chỉ</a>
+        }
+        else
+        {
+            <span>@(demo ? "Nhập số điện thoại người nhận để xem các đơn đã đặt, kể cả đơn đã hủy. Nhập mã để xem một đơn." : "Nhập số điện thoại người nhận hoặc mã đơn để xem các đơn vãng lai, kể cả đơn đã hủy. Đăng nhập để xem đơn của tài khoản.")</span>
+            @if (!User.IsInRole("Customer"))
+            {
+            <a data-open-login asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Url.Action("Index", "Orders")"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 5 0 0 1 16 0v2"/></svg> Đăng nhập</a>
+            }
+        }
+    </div>
+    <form method="post" asp-action="Lookup" class="lookup-search" autocomplete="off">
+        <label for="lookup-query">Nhập số điện thoại hoặc mã đơn hàng</label>
+        <div class="lookup-input">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h4l2 5-3 2c1 3 4 6 7 7l2-3 5 2v4C12 24 0 12 4 3Z"/></svg>
+            <input id="lookup-query" type="search" name="lookup" required maxlength="33" autocomplete="off"
+                   enterkeyhint="search" placeholder="SĐT hoặc mã đơn #79A641" />
+        </div>
+        <button class="btn-primary" type="submit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg> Tìm kiếm</button>
+    </form>
+    @if (ViewData["LookupFailed"] is true)
+    {
+        <p role="alert">@(ViewData["LookupError"] ?? "Không tìm thấy đơn phù hợp. Hãy kiểm tra số điện thoại hoặc mã đơn hàng.")</p>
+    }
+    @if (result != null)
+    {
+        <p role="status">Tìm thấy @result.Total đơn hàng@(demo && !admin ? " trong bản Demo" : !admin && User.IsInRole("Customer") ? " của bạn" : "") @if (result.Total > 1) { <span>Mới nhất trước</span> }</p>
+        @if (!admin)
+        {
+            <p class="lookup-privacy"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 11h14v10H5z M8 11V7a4 4 0 1 1 8 0v4"/></svg> @(result.Orders.Any(o => o.Total == null) ? "Đơn ngoài phiên chỉ hiện mã, thời gian và trạng thái. Mở phiên đặt hàng để xem chi tiết." : "Thông tin người nhận được bảo vệ. Chọn từng đơn để xem chi tiết.")</p>
+        }
+        @for (var i = 0; i < result.Orders.Count; i++)
+        {
+            var order = result.Orders[i];
+            @if (order.Total is null)
+            {
+                <div class="lookup-card lookup-summary">
+                    <div><strong>Đơn #@order.Code</strong><time>@order.Placed.ToString("HH:mm · dd/MM/yyyy")</time></div>
+                    <b class="lookup-state lookup-@order.Stage">@order.Status</b>
+                </div>
+                continue;
+            }
+            <details class="lookup-card" open="@(i == 0)">
+                <summary>
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+                    <span>
+                        <strong><span class="lookup-prefix">Mã đơn: </span><span class="lookup-short">Đơn </span>#@order.Code</strong>
+                        <button type="button" class="lookup-copy" data-copy="@order.Code" aria-label="Sao chép mã đơn @order.Code">
+                            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 9h12v12H9z M5 15H3V3h12v2"/></svg><span aria-live="polite"></span>
+                        </button>
+                        <time>@order.Placed.ToString("HH:mm · dd/MM/yyyy")</time>
+                    </span>
+                    <b class="lookup-state lookup-@order.Stage">@(order.Progress?.Label ?? (order.Stage == OrderStatus.Pending ? "Đã đặt hàng" : order.Status))</b>
+                </summary>
+                <div class="lookup-body">
+                    @if (admin) { <p class="lookup-privacy">@order.Origin</p> }
+                    @if (order.HistoryId != null && order.CancellationNotice == null)
+                    {
+                        <partial name="_DeliverySteps" model="order.Stage" />
+                    }
+                    @if (order.Progress?.TransferNotice is string notice)
+                    {
+                        <p class="lookup-notice">@notice</p>
+                    }
+                    @if (order.CancellationNotice is not null)
+                    {
+                        <p class="lookup-privacy">@order.CancellationNotice</p>
+                    }
+                    @if (order.Name != null)
+                    {
+                    <dl>
+                        <div><dt><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 5 0 0 1 16 0v2"/></svg> Người nhận</dt><dd>@order.Name</dd></div>
+                        <div><dt><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h4l2 5-3 2c1 3 4 6 7 7l2-3 5 2v4C12 24 0 12 4 3Z"/></svg> Số điện thoại</dt><dd>@order.Phone</dd></div>
+                        <div><dt><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg> Địa chỉ giao</dt><dd>@order.Address</dd></div>
+                        <div><dt><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3z M3 10h18M6 15h4"/></svg> Thanh toán</dt><dd>@order.Payment</dd></div>
+                    </dl>
+                    }
+                    <ul aria-label="Món đã đặt">
+                        @foreach (var item in order.Items)
+                        {
+                            var src = result.Images.TryGetValue(item.ItemId, out var image)
+                                ? CafeDuaHau.Services.MenuImages.Thumbnail(Hosting, Url, image) : Url.Content("~/images/Menu/placeholder.svg");
+                            <li>
+                                <img src="@src" data-menu-fallback width="38" height="38" alt="" loading="lazy" />
+                                <span>@item.Quantity × @item.Name @(string.IsNullOrWhiteSpace(item.Size) ? "" : $"(Size {item.Size})")</span>
+                                <b>@Money.Format((long)item.Price * item.Quantity)</b>
+                            </li>
+                        }
+                    </ul>
+                    <div class="lookup-fee">Phí giao hàng <span>@(order.FreeShippingDiscount.HasValue ? "Freeship (0đ)" : order.DeliveryFee == 0 ? "Miễn phí (0đ)" : Money.Format(order.DeliveryFee))</span></div>
+                    @if (order.LoyaltyAmount is int loyalty)
+                    {
+                        @if (loyalty > 0)
+                        {
+                            <div class="lookup-fee">Ưu đãi thành viên <span>−@Money.Format(loyalty)</span></div>
+                        }
+                        @if (order.Discount > loyalty)
+                        {
+                            <div class="lookup-fee">Mã giảm giá @order.Voucher <span>−@Money.Format(order.Discount - loyalty)</span></div>
+                        }
+                    }
+                    else if (order.Discount > 0)
+                    {
+                        <div class="lookup-fee">Giảm giá <span>−@Money.Format(order.Discount)</span></div>
+                    }
+                    <div class="lookup-total">@(order.Stage == OrderStatus.Cancelled ? "Giá trị đơn đã hủy" : "Tổng tiền thanh toán") <strong>@Money.Format(order.Total.Value)</strong></div>
+                    @if (order.HistoryId != null)
+                    {
+                        <a class="lookup-history" asp-action="Locate" asp-route-id="@order.HistoryId">Xem đơn #@order.Code trong lịch sử</a>
+                    }
+                    <div class="lookup-actions">
+                        @if (!admin)
+                        {
+                            @if (canCall) { <a href="tel:@phone"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h4l2 5-3 2c1 3 4 6 7 7l2-3 5 2v4C12 24 0 12 4 3Z"/></svg> Gọi hỗ trợ</a> }
+                            else { <button type="button" data-contact-order="@order.Code"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v13H9l-6 4zM7 9h10M7 13h6"/></svg> Liên hệ quán</button> }
+                        }
+                        <details class="lookup-bill">
+                            <summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M8 3h8v4H8zM9 12h6M9 16h6"/></svg> <span>Xem hóa đơn</span><span>Thu gọn</span></summary>
+                            <div>
+                                <strong>Chi tiết đơn #@order.Code</strong>
+                                @foreach (var item in order.Items)
+                                {
+                                    <p><b>@item.Name @item.Size</b> <span>
+                                        @if (item.OriginalPrice is int original && original > item.Price)
+                                        {
+                                            <del>@Money.Format(original)</del>
+                                        }
+                                        @Money.Format(item.Price) × @item.Quantity
+                                    </span></p>
+                                    @if (!string.IsNullOrWhiteSpace(item.Preferences)) { <small>@item.Preferences</small> }
+                                    @if (!string.IsNullOrWhiteSpace(item.ItemNote)) { <small>Ghi chú món · @item.ItemNote</small> }
+                                }
+                                @if (order.LoyaltyAmount.HasValue)
+                                {
+                                    <partial name="_OrderBill" model="OrderBill.From(order)" />
+                                }
+                                else
+                                {
+                                    <p>Tiền món <b>@Money.Format(order.Items.Sum(x => (long)x.Quantity * x.Price))</b></p>
+                                    @if (order.Discount > 0) { <p>Giảm giá <span>−@Money.Format(order.Discount)</span></p> }
+                                    <p>Phí giao hàng <span>@Money.Format(order.DeliveryFee)</span></p>
+                                }
+                                @if (order.Payment != null) { <p>Thanh toán <span>@order.Payment</span></p> }
+                                <p class="lookup-bill-total">@(order.Stage == OrderStatus.Cancelled ? "Giá trị đơn đã hủy" : "Tổng thanh toán") <b>@Money.Format(order.Total.Value)</b></p>
+                            </div>
+                        </details>
+                    </div>
+                </div>
+            </details>
+        }
+        @if (result.Pages > 1)
+        {
+            <form method="post" asp-action="Lookup" class="lookup-pager">
+                <input type="hidden" name="cursor" value="@result.Cursor" />
+                <button class="pay-btn" name="page" value="@(result.Page - 1)" disabled="@(result.Page == 1)">Trang trước</button>
+                <span>@result.Page / @result.Pages</span>
+                <button class="pay-btn" name="page" value="@(result.Page + 1)" disabled="@(result.Page == result.Pages)">Trang sau</button>
+            </form>
+        }
+    }
+    @if (ViewData["LookupFailed"] != null)
+    {
+        <a class="pay-btn" asp-action="Index">Về đơn hàng của tôi</a>
+    }
+</section>

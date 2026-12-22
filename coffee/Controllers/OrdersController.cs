@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using CafeDuaHau.Data;
 using CafeDuaHau.Models;
 using CafeDuaHau.Services;
@@ -8,49 +9,198 @@ using QRCoder;
 namespace CafeDuaHau.Controllers;
 
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public class OrdersController(OrderRepository orders, CafeDbContext database, CartService cart, BankTransfer bankTransfer, IWebHostEnvironment environment) : Controller
+public class OrdersController(OrderRepository orders, CafeDbContext database, CartService cart, BankTransfer bankTransfer, IWebHostEnvironment environment,
+    IDataProtectionProvider protection) : Controller
 {
     [HttpGet]
     public IActionResult Stages([FromQuery] string[] ids) =>
         Json(orders.Stages(OrderOwner.From(HttpContext), ids.Take(OrderRepository.HistoryPageSize).ToArray()));
 
+    private sealed record LookupCursor(string Phone, int Total, int Page, DateTime FirstTime, string FirstId,
+        DateTime LastTime, string LastId);
+
     [HttpPost]
     [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("order-lookup")]
-    public async Task<IActionResult> Lookup([FromForm] string? lookup)
+    public async Task<IActionResult> Lookup([FromForm] string? lookup, [FromForm] string? cursor = null,
+        [FromForm] int page = 1)
     {
-        if (User.Identity?.IsAuthenticated == true) return RedirectToAction(nameof(Index));
-        var input = lookup?.Trim() ?? "";
-        ViewData["LookupInput"] = input.Length <= 33 ? input : "";
+        // Return only read-only results. The normal history includes private notes and actions.
+        IActionResult Results() => View("Index", new List<Order>());
         ViewData["LookupFailed"] = true;
-        var code = input.TrimStart('#').ToLowerInvariant();
-        var phone = new string(input.Where(c => !char.IsWhiteSpace(c) && c != '.' && c != '-').ToArray());
-        var byPhone = phone.Length == 10 && phone.StartsWith('0') && phone.All(char.IsAsciiDigit);
-        var byCode = code.Length is 6 or 32 && code.All(Uri.IsHexDigit);
-        if (input.Length <= 33 && (byPhone || byCode))
+        ViewData.Remove("LookupResult");
+        ViewData.Remove("LookupError");
+        var owner = OrderOwner.From(HttpContext);
+        var admin = User.IsInRole("Admin");
+        var member = User.IsInRole("Customer");
+        var guest = !admin && !member;
+        var query = database.Orders.AsNoTracking();
+        var demo = IsLocalDemo();
+        ViewData["DemoLookup"] = demo;
+        if (!admin && !demo)
         {
-            var query = database.Orders.AsNoTracking()
-                .Where(o => o.CustomerAccountId == null && o.AssistedCustomerId == null);
-            if (byPhone)
-                query = query.Where(o => o.CustomerPhone == phone)
-                    .OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id);
+            if (member)
+                query = query.Where(o => o.CustomerAccountId == owner.AccountId && o.CustomerAccountId != null);
             else
-                query = code.Length == 6 ? query.Where(o => o.Id.EndsWith(code)) : query.Where(o => o.Id == code);
-
-            var matches = await query.Select(o => o.Status).Take(byPhone ? 1 : 2).ToListAsync();
-            if (matches.Count == 1)
-            {
-                ViewData["LookupFailed"] = false;
-                var title = byPhone ? "Đơn gần nhất" : $"Đơn #{code[^6..].ToUpperInvariant()}";
-                ViewData["LookupResult"] = $"{title} · {matches[0].Label()}";
-            }
-            else if (matches.Count > 1)
-                ViewData["LookupError"] = "Mã ngắn trùng nhiều đơn. Hãy nhập mã đầy đủ hoặc số điện thoại người nhận.";
+                query = query.Where(o => o.CustomerAccountId == null && o.AssistedCustomerId == null &&
+                    (o.CreatedByStaff == false || (owner.GuestKey != null && o.CustomerKey == owner.GuestKey && o.CreatedByStaff == null)));
         }
-        return Index();
+        else if (!admin)
+            query = query.Where(o => o.CreatedByStaff != true && o.AssistedCustomerId == null);
+
+        const int size = 10;
+        var ct = HttpContext.RequestAborted;
+        var input = lookup?.Trim() ?? "";
+        var pager = protection.CreateProtector("Orders.Lookup.Phone.v2", CustomerIdentity.ViewScope(User),
+            admin ? "admin" : member ? "member" : "guest", owner.CheckoutKey ?? "none").ToTimeLimitedDataProtector();
+        LookupCursor? boundary = null;
+        if (cursor != null && input.Length == 0)
+        {
+            if (cursor.Length > 1024) return Results();
+            try
+            {
+                boundary = System.Text.Json.JsonSerializer.Deserialize<LookupCursor>(pager.Unprotect(cursor));
+                if (boundary == null || Math.Abs((long)page - boundary.Page) != 1) return Results();
+                input = boundary.Phone;
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                ViewData["LookupError"] = "Phiên tra cứu đã hết hạn. Vui lòng nhập lại số điện thoại.";
+                return Results();
+            }
+        }
+        else page = 1;
+        if (input.Length > 33) return Results();
+        var code = input.StartsWith('#') ? input[1..].ToLowerInvariant() : input.ToLowerInvariant();
+        var phone = new string(input.Where(c => !char.IsWhiteSpace(c) && c != '.' && c != '-').ToArray());
+        if (phone.StartsWith("+84") && phone.Length == 12) phone = "0" + phone[3..];
+        var byPhone = phone.Length == 10 && phone.StartsWith('0') && phone.All(char.IsAsciiDigit);
+        if (!byPhone && !(code.Length is 6 or 32 && code.All(Uri.IsHexDigit)))
+        {
+            ViewData["LookupError"] = "Nhập số điện thoại 10 chữ số hoặc mã đơn gồm 6 hay 32 ký tự.";
+            return Results();
+        }
+
+        IQueryable<Order> Match(IQueryable<Order> source) => byPhone
+            ? source.Where(o => o.CustomerPhone == phone)
+            : code.Length == 6 ? source.Where(o => o.Id.EndsWith(code)) : source.Where(o => o.Id == code);
+        IActionResult Ambiguous()
+        {
+            ViewData["LookupError"] = "Mã ngắn trùng nhiều đơn. Hãy nhập mã đầy đủ hoặc số điện thoại người nhận.";
+            return Results();
+        }
+        query = Match(query);
+        var total = boundary?.Total ?? (byPhone ? await query.CountAsync(ct) : 1);
+        var pages = Math.Max(1, (int)Math.Ceiling(total / (double)size));
+        if (page < 1 || page > pages) return Results();
+        var backwards = boundary != null && page < boundary.Page;
+        // Seek from a signed edge of the current page. Inserting newer orders cannot shift page 2.
+        if (boundary != null)
+        {
+            query = backwards
+                ? query.Where(o => o.CreatedAt > boundary.FirstTime ||
+                    (o.CreatedAt == boundary.FirstTime && string.Compare(o.Id, boundary.FirstId) > 0))
+                : query.Where(o => o.CreatedAt < boundary.LastTime ||
+                    (o.CreatedAt == boundary.LastTime && string.Compare(o.Id, boundary.LastId) < 0));
+        }
+        var sorted = backwards ? query.OrderBy(o => o.CreatedAt).ThenBy(o => o.Id)
+            : query.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id);
+        // A matching phone or code never grants access to order actions or contact details.
+        // Outside the local demo, other guest sessions see a summary only.
+        var key = owner.GuestKey;
+        var rows = await sorted.Take(byPhone ? size : 2)
+            .Select(o => new
+            {
+                o.Id, o.Status, o.CreatedAtUtc, o.CreatedAt,
+                o.CancellationRequestId, o.CancellationDeniedUtc, o.TransferReportedAtUtc, o.TransferConfirmedAtUtc, o.ManualTransfer,
+                Own = admin || (member && o.CustomerAccountId == owner.AccountId && o.CustomerAccountId != null)
+                    || (guest && key != null && o.CustomerAccountId == null && o.CustomerKey == key),
+                o.CustomerName, o.CustomerPhone, o.DeliveryAddress,
+                o.CreatedByStaff, o.AssistedCustomerId, o.CustomerAccountId,
+                o.TotalAmount, o.PaymentMethod, o.BankTransferDemo, o.DeliveryFee, o.VoucherDiscount, o.LoyaltyDiscountAmount, o.LoyaltyDiscountPercent, o.FreeShippingDiscount, o.Voucher,
+                Items = o.Items.Select(i => new { i.ItemId, i.Name, i.Size, i.Price, i.OriginalPrice, i.Quantity, i.Sugar, i.Ice, i.Topping, i.Note }).ToList()
+            }).ToListAsync(ct);
+        if (rows.Count == 0) return Results();
+        if (!byPhone && rows.Count > 1) return Ambiguous();
+        if (backwards) rows.Reverse();
+        var nextCursor = pages > 1 ? pager.Protect(System.Text.Json.JsonSerializer.Serialize(
+            new LookupCursor(phone, total, page, rows[0].CreatedAt, rows[0].Id, rows[^1].CreatedAt, rows[^1].Id)),
+            TimeSpan.FromMinutes(10)) : null;
+        var ids = rows.Where(o => demo || o.Own).SelectMany(o => o.Items).Select(i => i.ItemId).Distinct().ToList();
+        var images = await database.MenuItems.AsNoTracking().Where(m => ids.Contains(m.Id))
+            .Select(m => new { m.Id, m.ImageUrl }).ToDictionaryAsync(m => m.Id, m => m.ImageUrl, ct);
+        var paidCancellations = rows.Where(o => o.Own && o.Status == OrderStatus.Cancelled &&
+            o.TransferConfirmedAtUtc.HasValue && !o.BankTransferDemo).Select(o => o.Id).ToList();
+        HashSet<string> refunded = paidCancellations.Count == 0 ? [] :
+            await database.Database.SqlQueryRaw<string>("SELECT OrderId AS [Value] FROM OrderEvents WHERE IsRefund=1")
+                .Where(id => paidCancellations.Contains(id)).ToHashSetAsync(ct);
+        var now = DateTime.UtcNow;
+        var available = bankTransfer?.CanDisplayPayment(environment) == true;
+        var matches = rows.Select(o => new LookupOrder(
+            o.Id[^6..].ToUpperInvariant(), o.Status, o.Status.Label(), Order.OriginLabel(o.CreatedByStaff, o.AssistedCustomerId, o.CustomerAccountId),
+            o.CreatedAtUtc?.AddHours(7) ?? o.CreatedAt,
+            admin ? o.CustomerName : o.Own ? Privacy.OrderName(o.CustomerName) : null,
+            admin ? o.CustomerPhone : o.Own ? Privacy.OrderPhone(o.CustomerPhone) : null,
+            admin ? o.DeliveryAddress : o.Own ? Privacy.OrderArea(o.DeliveryAddress) : null,
+            !o.Own ? null : o.TotalAmount == 0 ? "Không cần thanh toán" : o.BankTransferDemo ? "Chuyển khoản mô phỏng" :
+            o.PaymentMethod == "transfer" ? "Chuyển khoản" : "Tiền mặt (COD)",
+            demo || o.Own ? o.Items.Select(i => new LookupItem(i.ItemId, i.Name, i.Size, i.Price, i.Quantity,
+                o.Own ? CafeDuaHau.Helpers.DrinkLabel.Format(i.Sugar, i.Ice, i.Topping) : null,
+                o.Own ? i.Note : null, o.Own ? i.OriginalPrice : null)).ToList() : [],
+            demo || o.Own ? o.DeliveryFee : 0,
+            demo || o.Own ? o.VoucherDiscount + o.LoyaltyDiscountAmount : 0, demo || o.Own ? o.TotalAmount : null,
+            demo || o.Own ? o.FreeShippingDiscount : null,
+            o.Own ? OrderProgress.For(new Order
+            {
+                Status = o.Status, CreatedAt = o.CreatedAt, CreatedAtUtc = o.CreatedAtUtc, RefundRecorded = refunded.Contains(o.Id),
+                PaymentMethod = o.PaymentMethod, ManualTransfer = o.ManualTransfer, BankTransferDemo = o.BankTransferDemo,
+                TransferReportedAtUtc = o.TransferReportedAtUtc, TransferConfirmedAtUtc = o.TransferConfirmedAtUtc,
+                CancellationRequestId = o.CancellationRequestId, CancellationDeniedUtc = o.CancellationDeniedUtc
+            }, now, available) : null,
+            o.Own && !admin ? o.Id : null,
+            !o.Own || o.Status is OrderStatus.Delivered or OrderStatus.Cancelled || !o.CancellationRequestId.HasValue
+                ? null : o.CancellationDeniedUtc.HasValue
+                    ? "Quán đã từ chối yêu cầu hủy. Vui lòng liên hệ quán nếu cần hỗ trợ."
+                    : $"{o.Status.Label()} · Đơn vẫn có hiệu lực đến khi quán duyệt hủy.",
+            o.Own ? o.Voucher : null, o.Own ? o.LoyaltyDiscountAmount : null,
+            o.Own ? o.LoyaltyDiscountPercent : 0)).ToList();
+        ViewData["LookupFailed"] = false;
+        ViewData["LookupResult"] = new OrderLookupPage(matches, total, page, pages,
+            nextCursor, images);
+        return Results();
+    }
+
+    private bool IsLocalDemo()
+    {
+        if (bankTransfer?.Demo != true || !environment.IsDevelopment() ||
+            HttpContext.Connection.RemoteIpAddress is not { } ip || !System.Net.IPAddress.IsLoopback(ip))
+            return false;
+        var connection = database.Database.GetDbConnection();
+        return connection.Database == "CafeDuaHauTest_WebDemo" &&
+            connection.DataSource.Equals(@"(localdb)\MSSQLLocalDB", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Calculate the current page only when the customer opens the link. New orders may have shifted it.
+    [HttpGet]
+    public async Task<IActionResult> Locate(string id)
+    {
+        var owner = OrderOwner.From(HttpContext);
+        if (owner.IsEmpty || !Guid.TryParseExact(id, "N", out _)) return NotFound();
+        var history = database.Orders.AsNoTracking();
+        history = owner.AccountId.HasValue
+            ? history.Where(o => o.CustomerAccountId == owner.AccountId)
+            : history.Where(o => o.CustomerAccountId == null && o.CustomerKey == owner.GuestKey);
+        var offset = await history.Where(o => o.Id == id)
+            .Select(o => (int?)history.Count(x => x.CreatedAt > o.CreatedAt ||
+                (x.CreatedAt == o.CreatedAt && string.Compare(x.Id, o.Id) > 0)))
+            .SingleOrDefaultAsync(HttpContext.RequestAborted);
+        if (!offset.HasValue) return NotFound();
+        var page = offset.Value / OrderRepository.HistoryPageSize + 1;
+        return RedirectToAction(nameof(Index), null, new { page }, $"order-{id}");
     }
 
     public IActionResult Index(int page = 1)
     {
+        ViewData["DemoLookup"] = IsLocalDemo();
         var owner = OrderOwner.From(HttpContext);
         var result = orders.GetByOwner(owner, page);
         var history = result.Orders;
@@ -219,13 +369,15 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
         var result = orders.Cancel(id, OrderOwner.From(HttpContext), requestApproval);
         if (result == OrderStatusUpdateResult.Updated)
             TempData["Success"] = "Đã hủy đơn hàng thành công.";
+        else if (result == OrderStatusUpdateResult.PaidCancellation)
+            TempData["Success"] = "Đã hủy đơn. Bạn có thể theo dõi trạng thái hoàn tiền trong Đơn của tôi.";
         else if (result == OrderStatusUpdateResult.Requested)
             TempData["Success"] = "Đã gửi yêu cầu hủy. Đơn vẫn có hiệu lực đến khi quán duyệt.";
         else
             TempData["Error"] = result == OrderStatusUpdateResult.StockLimitExceeded
                 ? "Chưa thể hủy đơn vì tồn kho đã đạt giới hạn. Vui lòng liên hệ cửa hàng."
-                : "Không thể hủy đơn hàng này.";
+                : "Không thể hủy đơn này. Chỉ nhận yêu cầu trong 5 phút đầu, khi đơn còn hiệu lực.";
 
-        return RedirectToAction(nameof(Index), new { page });
+        return RedirectToAction(nameof(Index), null, new { page }, $"order-{id}");
     }
 }

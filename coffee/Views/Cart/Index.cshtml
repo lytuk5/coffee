@@ -2,4 +2,40 @@
 @{
     ViewData["Title"] = "Giỏ hàng";
 }
+<link rel="stylesheet" href="~/css/cart-edit.css" asp-append-version="true" />
 <partial name="_CartContents" model="Model" />
+
+<template id="cart-edit-template">
+    <dialog class="cart-edit-dialog" aria-labelledby="cart-edit-title">
+        <form method="post" asp-action="EditLine">
+            <input type="hidden" name="key" />
+            <input type="hidden" name="revision" />
+            <input type="hidden" name="expectedPrice" />
+            <input type="hidden" name="expectedName" />
+            <input type="hidden" name="drink" />
+            <h2 id="cart-edit-title"></h2>
+            <label data-count-label>Số phần muốn sửa
+                <select name="editCount"></select>
+            </label>
+            <label data-size-label>Kích cỡ và giá mỗi phần
+                <select name="size" required></select>
+            </label>
+            <partial name="_DrinkOptions" />
+            <label>Ghi chú cho món
+                <textarea name="note" maxlength="200" rows="2" placeholder="Ví dụ, để đá riêng"></textarea>
+            </label>
+            <div class="cart-edit-preview" role="status">
+                <strong data-edit-price></strong>
+                <small data-edit-message></small>
+            </div>
+            <div class="cart-edit-buttons">
+                <button type="button" class="btn-secondary" data-edit-cancel>Hủy</button>
+                <button type="submit" class="btn-primary">Lưu thay đổi</button>
+            </div>
+        </form>
+    </dialog>
+</template>
+
+@section Scripts {
+    <script src="~/js/cart-edit.js" asp-append-version="true"></script>
+}

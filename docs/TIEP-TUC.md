@@ -5,7 +5,7 @@ Thư mục D:\học tập\lập trình web\do_an\Coffe. Kho lytuk5/coffee. Lúc 
 ## Ràng buộc
 - Chỉ dùng ổ D kể cả thư mục làm việc, tệp tạm, cache và dữ liệu thử. Không mở ứng dụng ghi hồ sơ ổ C. Không chạy website mặc định vì Program.cs tự migrate SQL lúc khởi động.
 - Dùng dữ liệu giả và SQL Server thử riêng. Không chuyển tiền, SMS, lộ khóa, lưu mật khẩu hoặc thay đổi dữ liệu thật. Tạm dừng bản đồ, giữ Docker. Chỉ push khi được yêu cầu mới, tu trước rồi xác minh mới lên main.
-- Hủy cả đơn. Khi còn chờ xử lý, chưa trả tiền và không phải chuyển khoản thủ công, khách tự hủy trước 5 phút. Từ 5 phút, đang làm, đang giao hoặc cần đối chiếu tiền phải qua admin. Đọc thêm ORDER-CANCELLATION.md nếu sửa nghiệp vụ này.
+- Hủy cả đơn trước 5 phút. Khi còn chờ xử lý, đơn đã xác nhận nhận tiền được đưa vào danh sách hoàn tiền khi hủy. Từ đúng 5 phút, khách không thể gửi yêu cầu mới. Xem ORDER-CANCELLATION.md.
 
 ## Trạng thái hiện tại sau vòng đối soát hoàn tiền
 

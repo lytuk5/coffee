@@ -1,0 +1,23 @@
+.coffee-menu .delivery-estimate { margin:0 0 14px; border:1px solid #bedbce; border-radius:13px; background:#f4fcf7; color:#164f40; }
+.delivery-estimate [hidden],.delivery-estimate[hidden] {display:none!important}
+.delivery-estimate summary {display:flex; align-items:center; gap:12px; cursor:pointer; padding:11px 15px; list-style:none; line-height:1.4; }
+.delivery-estimate summary::-webkit-details-marker {display:none}
+.delivery-estimate summary svg {flex:none; width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round}
+.delivery-estimate summary span {flex:1; display:flex; gap:4px 16px; align-items:baseline; justify-content:space-between; flex-wrap:wrap; font-size:15px; overflow-wrap:anywhere; min-width:0;}
+.delivery-estimate small {font-size:13px; color:#405f54}
+.delivery-estimate[open] summary svg:last-child {transform:rotate(180deg)}
+.delivery-estimate .estimate-panel {padding:0 15px 13px; display:grid; grid-template-columns:minmax(0,1fr); gap:7px; font-size:14px; line-height:1.4;}
+.delivery-estimate label {font-weight:600}
+.delivery-estimate #menu-destination {background:white; width:100%; min-width:0; border:1px solid #a1bdb2; border-radius:9px; font:inherit; font-size:16px; color:#17342b; padding:10px 12px;}
+.delivery-estimate output {font-weight:600; overflow-wrap:anywhere}
+.delivery-estimate .estimate-actions {display:flex; gap:6px; flex-wrap:wrap}
+.delivery-estimate [data-estimate-choices]:empty,.delivery-estimate .estimate-actions:not(:has(button:not([hidden]))) {display:none}
+.delivery-estimate button {min-height:42px; padding:8px 12px; border:1px solid #9abeb2; background:white; color:#105b48; border-radius:8px; font:inherit; font-weight:600; cursor:pointer; text-align:left; overflow-wrap:anywhere;}
+.delivery-estimate button[data-keep-estimate] {background:#105b48; color:white; border-color:#105b48;}
+.delivery-estimate summary:focus-visible,.delivery-estimate :is(button,input):focus-visible {outline:3px solid #1f755b; outline-offset:2px}
+@media(max-width:640px){
+    .delivery-estimate summary {gap:8px; padding:10px}
+    .delivery-estimate summary span {display:grid; gap:1px; font-size:14px}
+    .delivery-estimate summary small {font-size:12px}
+    .delivery-estimate .estimate-panel {padding:0 10px 12px}
+}

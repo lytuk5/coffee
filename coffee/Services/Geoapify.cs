@@ -177,6 +177,32 @@ public sealed class Geoapify(IConfiguration config, IHttpClientFactory clients, 
         }
     }
 
+    public async Task<DeliveryChoice?> Reverse(string pin, CancellationToken ct)
+    {
+        if (!Enabled || !MapPin.Valid(pin)) return null;
+        var parts = pin.Split(',');
+        try
+        {
+            var data = await Request($"geocode/reverse?format=json&lang=vi&limit=1&lon={parts[0]}&lat={parts[1]}", ct);
+            foreach (var item in data.GetProperty("results").EnumerateArray())
+            {
+                var label = Field(item, "formatted").Trim();
+                if (Field(item, "country_code") != "vn" || label.Length is < 6 or > 400 ||
+                    Field(item, "result_type") is not ("building" or "amenity" or "street") ||
+                    !item.TryGetProperty("distance", out var distance) || !distance.TryGetDouble(out var meters) ||
+                    !(meters is >= 0 and <= 100)) continue;
+                // The nearby label is for confirmation. Route to the actual device fix.
+                return new DeliveryChoice(label, pin);
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException
+            or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            return null;
+        }
+        return null;
+    }
+
     public async Task<double> Distance(string shop, string pin, CancellationToken ct)
     {
         static string Waypoint(string value)

@@ -49,7 +49,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
                 context.ShouldRenew &= request.RouteValues["controller"] != null &&
                     request.RouteValues["action"]?.ToString() is not
                         ("PaymentStatus" or "PaymentStatuses" or "Latest" or "Stages" or
-                         "Availability" or "Summary" or "ViewScope" or "Shipping") &&
+                         "Availability" or "Summary" or "ViewScope" or "Shipping" or "Estimate") &&
                     !(request.RouteValues["action"]?.ToString() == "Checkout" &&
                       request.Headers["X-Checkout-Refresh"] == "1") &&
                     (!HttpMethods.IsGet(request.Method) ||
@@ -201,14 +201,7 @@ app.Use(async (context, next) =>
 
 app.UseStaticFiles(new StaticFileOptions
 {
-    // Tắt cache khi phát triển để luôn thấy bản CSS/JS/ảnh mới nhất
-    OnPrepareResponse = ctx =>
-    {
-        if (app.Environment.IsDevelopment())
-        {
-            ctx.Context.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
-        }
-    }
+    OnPrepareResponse = ctx => SecurityHeaders.PrepareAsset(ctx.Context)
 });
 
 app.Use(async (context, next) =>

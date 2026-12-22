@@ -5,6 +5,9 @@ public class CartItem
     public string ItemId { get; set; } = "";
     public string Name { get; set; } = "";
     public int Price { get; set; }
+    // Refreshed from the menu on every checkout. Never trust a stored or posted list price.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? OriginalPrice { get; set; }
     public string ImageUrl { get; set; } = "";
     public int? Sugar { get; set; }
     public int? Ice { get; set; }

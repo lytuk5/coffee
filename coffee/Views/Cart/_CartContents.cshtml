@@ -1,4 +1,6 @@
 @model List<CartItem>
+@inject CafeDuaHau.Data.CafeDbContext StoreDatabase
+@using System.Text.Json
 @inject CafeDuaHau.Services.CartService CurrentCart
 @{ var revision = CurrentCart.GetVersion(); }
 @inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Hosting
@@ -8,14 +10,20 @@
     var discount = total is > 0 and <= int.MaxValue ? Order.CalculateLoyaltyDiscount((int)total, percent) : 0;
     var count = Model.Sum(i => i.Quantity);
     var stock = (Dictionary<string, int?>)ViewData["CartStock"]!;
+    var menu = ViewData["CartMenu"] as Dictionary<string, MenuItem>;
     var quantities = Model.GroupBy(item => item.ItemId).ToDictionary(group => group.Key, group => group.Sum(item => item.Quantity));
     var insufficient = quantities.Any(pair => stock[pair.Key] is int available && pair.Value > available);
-    var paused = ViewData["Paused"] is true;
-    var blocked = paused || insufficient || total > int.MaxValue;
+    var hours = StoreHours.Current(StoreDatabase.OnlineSettings.Find(1)!);
+    ViewData["CartHasItems"] = count > 0;
+    var invalid = ViewData["InvalidSelections"] as Dictionary<string, string> ?? new();
+    var affected = Model.Where(i => invalid.ContainsKey(i.Key)).Select(i => i.ItemId).ToHashSet();
+    var invalidCart = invalid.Count > 0 || insufficient || total > int.MaxValue;
+    var blocked = invalidCart || !hours.Open;
 }
 
 <section class="view view-cart" data-count="@count" data-error="@ViewData["UpdateError"]">
-    @if (paused) { <p role="alert" class="shop-hours">Quán đang tạm ngừng nhận đơn. Các món vẫn được giữ trong giỏ.</p> }
+    <partial name="_StoreHours" model="hours" />
+    @if (ViewData["NameChanged"] is true) { <p role="status" class="shop-hours">Tên món vừa thay đổi. Vui lòng kiểm tra lại món đã chọn.</p> }
     @if (ViewData["PriceChanged"] is true) { <p role="status" class="shop-hours">Giá món vừa thay đổi. Vui lòng kiểm tra lại tổng tiền.</p> }
     @if (Model.Count == 0)
     {
@@ -28,15 +36,19 @@
     }
     else
     {
-        <div class="view-header"><h2>Giỏ hàng (@count món)</h2></div>
+        <div class="view-header cart-heading">
+            <h2>Giỏ hàng (@count món)</h2>
+            <a asp-controller="Menu" asp-action="Index" asp-fragment="thuc-don" data-store-add>@(hours.Open ? "+ Thêm món" : "Xem thực đơn")</a>
+        </div>
 
         <div class="cart-layout">
             <div class="cart-items-list">
                 @foreach (var (item, index) in Model.Select((item, index) => (item, index)))
                 {
+                    var reason = invalid.GetValueOrDefault(item.Key);
                     var available = stock[item.ItemId];
                     var requested = quantities[item.ItemId];
-                    var excess = available.HasValue ? Math.Max(0, requested - available.Value) : 0;
+                    var excess = available.HasValue && !affected.Contains(item.ItemId) ? Math.Max(0, requested - available.Value) : 0;
                     var reduction = Math.Min(excess, item.Quantity);
                     var maximum = available is int stockForItem ? Math.Clamp(stockForItem - (requested - item.Quantity), item.Quantity, 99) : 99;
                     var errorId = $"cart-quantity-error-{index}";
@@ -45,12 +57,17 @@
                              data-menu-fallback />
                         <div class="cart-item-details">
                             <h4 class="cart-item-name">@(item.Size != null ? $"{item.Name} ({item.Size})" : item.Name)</h4>
+                            @if (reason == null && item.Quantity > 1) { <small class="cart-unit-price">@Money.Format(item.Price) × @item.Quantity</small> }
                             <small>@DrinkLabel.Format(item.Sugar, item.Ice)</small>
                             @if (!string.IsNullOrEmpty(item.Note))
                             {
                                 <p class="cart-item-note">Ghi chú: @item.Note</p>
                             }
-                            @if (available.HasValue)
+                            @if (reason != null)
+                            {
+                                <p class="cart-item-note coffee-stock-out" role="alert">@reason</p>
+                            }
+                            else if (available.HasValue)
                             {
                                 <p class="cart-item-note @(excess > 0 ? "coffee-stock-out" : "")">
                                     @(available == 0 ? "Hết hàng" : $"Còn {available} phần")
@@ -63,33 +80,68 @@
                                     <button type="submit" class="btn-secondary">@(reduction == item.Quantity ? "Bỏ dòng này" : $"Giảm còn {item.Quantity - reduction}")</button>
                                 </form>
                             }
-                            <span class="cart-item-price">@Money.Format(item.LineTotal)</span>
+                            <div class="cart-price-actions">
+                                @if (reason == null)
+                                {
+                                    <span class="cart-item-price">@Money.Format(item.LineTotal)</span>
+                                }
+                                @if (menu != null && menu.TryGetValue(item.ItemId, out var dish) && dish.IsAvailable &&
+                                    (available == null || available > 0))
+                                {
+                                    var options = JsonSerializer.Serialize(new
+                                    {
+                                        id = item.ItemId, name = dish.Name, quantity = item.Quantity, size = item.Size,
+                                        sugar = item.Sugar, ice = item.Ice, note = item.Note, drink = dish.HasDrinkOptions,
+                                        valid = reason == null, price = dish.SalePrice(dish.Price),
+                                        sizes = dish.Sizes.OrderByDescending(s => s.Label == "M").ThenBy(s => s.Label)
+                                            .Select(s => new { label = s.Label, price = dish.SalePrice(s.Price) })
+                                    });
+                                    <button type="button" class="cart-edit-trigger" data-edit-item="@options"
+                                            aria-label="Sửa @item.Name @item.Size, dòng @(index + 1)" aria-haspopup="dialog">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 5 5 5M4 15 16 3a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L9 20l-6 1z"/></svg>
+                                        @(reason == null ? "Sửa món" : "Chọn lại")
+                                    </button>
+                                }
+                            </div>
+                            @if ((string?)ViewData["EditedKey"] == item.Key)
+                            {
+                                <small role="status" class="cart-edit-result" data-edited-item>@ViewData["EditedMessage"]</small>
+                            }
                         </div>
 
-                        <div class="cart-item-qty-control">
-                            <form method="post" asp-action="Update" class="inline-form">
-                                <input type="hidden" name="key" value="@item.Key" /><input type="hidden" name="revision" value="@revision" />
-                                <input type="hidden" name="delta" value="-1" />
-                                <button type="submit" class="qty-btn" aria-label="Giảm số lượng @item.Name">-</button>
-                            </form>
-                            <form method="post" asp-action="SetQuantity" class="cart-quantity-form">
-                                <input type="hidden" name="key" value="@item.Key" /><input type="hidden" name="revision" value="@revision" />
-                                <input type="hidden" name="expectedQuantity" value="@item.Quantity" />
-                                <input type="number" name="quantity" class="quantity-input" value="@item.Quantity"
-                                       min="1" max="@maximum" step="1" inputmode="numeric" required
-                                       aria-label="Số lượng @item.Name" aria-describedby="@errorId" />
-                                <small id="@errorId" class="cart-quantity-feedback" role="status" hidden></small>
-                            </form>
-                            <form method="post" asp-action="Update" class="inline-form">
-                                <input type="hidden" name="key" value="@item.Key" /><input type="hidden" name="revision" value="@revision" />
-                                <input type="hidden" name="delta" value="1" />
-                                <button type="submit" class="qty-btn" aria-label="Tăng số lượng @item.Name" disabled="@(item.Quantity >= 99 || available <= requested)">+</button>
-                            </form>
-                        </div>
+                        @if (reason != null)
+                        {
+                            <div class="cart-item-qty-control">@item.Quantity phần</div>
+                        }
+                        else
+                        {
+                            <div class="cart-item-qty-control">
+                                <form method="post" asp-action="Update" class="inline-form">
+                                    <input type="hidden" name="key" value="@item.Key" /><input type="hidden" name="revision" value="@revision" />
+                                    <input type="hidden" name="delta" value="-1" />
+                                    <button type="submit" class="qty-btn" aria-label="Giảm số lượng @item.Name">-</button>
+                                </form>
+                                <form method="post" asp-action="SetQuantity" class="cart-quantity-form">
+                                    <input type="hidden" name="key" value="@item.Key" /><input type="hidden" name="revision" value="@revision" />
+                                    <input type="hidden" name="expectedQuantity" value="@item.Quantity" />
+                                    <input type="number" name="quantity" class="quantity-input" value="@item.Quantity"
+                                           min="1" max="@maximum" step="1" inputmode="numeric" required
+                                           aria-label="Số lượng @item.Name" aria-describedby="@errorId" />
+                                    <small id="@errorId" class="cart-quantity-feedback" role="status" hidden></small>
+                                </form>
+                                <form method="post" asp-action="Update" class="inline-form">
+                                    <input type="hidden" name="key" value="@item.Key" /><input type="hidden" name="revision" value="@revision" />
+                                    <input type="hidden" name="delta" value="1" />
+                                    <button type="submit" class="qty-btn" aria-label="Tăng số lượng @item.Name" disabled="@(item.Quantity >= 99 || available <= requested)">+</button>
+                                </form>
+                            </div>
+                        }
 
                         <form method="post" asp-action="Remove" class="inline-form">
                             <input type="hidden" name="key" value="@item.Key" /><input type="hidden" name="revision" value="@revision" />
-                            <button type="submit" class="btn-remove-item" aria-label="Xóa @item.Name khỏi giỏ">🗑️</button>
+                            <button type="submit" class="btn-remove-item" aria-label="Xóa @(item.Size == null ? item.Name : $"{item.Name} ({item.Size})") khỏi giỏ">
+                                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+                            </button>
                         </form>
                     </div>
                 }
@@ -97,28 +149,35 @@
 
             <div class="cart-summary-box">
                 <h3>Tóm tắt đơn hàng</h3>
-                <div class="summary-row">
-                    <span>Tạm tính</span>
-                    <span>@Money.Format(total)</span>
-                </div>
-                @if (discount > 0)
+                @if (invalid.Count > 0)
                 {
-                    <div class="summary-row points-note">
-                        <span>Thân thiết · @(percent)%</span>
-                        <span>−@Money.Format(discount)</span>
-                    </div>
+                    <p role="alert" class="coffee-stock-out">Chọn lại tùy chọn còn bán hoặc xóa dòng không hợp lệ để tính lại tổng tiền.</p>
                 }
-                <div class="summary-row total" aria-live="polite">
-                    <span>Tiền món</span>
-                    <span>@Money.Format(total - discount)</span>
-                </div>
-                <small>Phí giao tính theo địa chỉ ở bước tiếp theo.</small>
-                @if (insufficient || total > int.MaxValue)
+                else
                 {
-                    <p role="alert" class="coffee-stock-out">@(insufficient ? "Giảm số lượng hoặc xóa món hết hàng để tiếp tục." : "Đơn vượt giới hạn giá trị. Vui lòng giảm số lượng.")</p>
+                    <div class="summary-row">
+                        <span>Tạm tính</span>
+                        <span>@Money.Format(total)</span>
+                    </div>
+                    @if (discount > 0)
+                    {
+                        <div class="summary-row points-note">
+                            <span>Thân thiết · @(percent)%</span>
+                            <span>−@Money.Format(discount)</span>
+                        </div>
+                    }
+                    <div class="summary-row total" aria-live="polite">
+                        <span>Tiền món</span>
+                        <span>@Money.Format(total - discount)</span>
+                    </div>
+                    <small>Nhập địa chỉ và mã giảm giá ở bước tiếp theo để xem tổng tiền gồm phí giao.</small>
+                    @if (insufficient || total > int.MaxValue)
+                    {
+                        <p role="alert" class="coffee-stock-out">@(insufficient ? "Giảm số lượng hoặc xóa món hết hàng để tiếp tục." : "Đơn vượt giới hạn giá trị. Vui lòng giảm số lượng.")</p>
+                    }
                 }
                 <form method="get" asp-action="Checkout" class="cart-checkout-form">
-                    <button type="submit" class="btn-primary btn-block" data-cart-checkout data-blocked="@(blocked ? "yes" : "no")" disabled="@blocked">Tiếp tục đặt hàng</button>
+                    <button type="submit" class="btn-primary btn-block" data-cart-checkout data-invalid-cart="@(invalidCart ? "yes" : "no")" data-blocked="@(blocked ? "yes" : "no")" disabled="@blocked">@(hours.Open ? "Tiếp tục đặt hàng" : hours.Title)</button>
                 </form>
             </div>
         </div>

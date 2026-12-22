@@ -1,13 +1,14 @@
 # Hủy toàn bộ đơn hàng
 
-Thời hạn bắt đầu từ lúc tạo đơn trên máy chủ. Khi khách mở lịch sử đơn, nút hủy thay đổi theo thời gian còn lại. Máy chủ kiểm tra thời hạn lần nữa khi nhận yêu cầu.
+Thời hạn bắt đầu từ lúc tạo đơn trên máy chủ. Khi khách mở lịch sử đơn, nút hủy tự biến mất khi hết thời gian. Máy chủ kiểm tra thời hạn lần nữa khi nhận yêu cầu.
 
 | Tình huống | Hành động |
 | --- | --- |
 | COD chờ xử lý, chưa đủ 5 phút | Khách có thể tự hủy. |
-| Đúng 5 phút hoặc muộn hơn | Quán duyệt hoặc từ chối yêu cầu hủy. |
-| Đang pha chế, đang giao hoặc đã xác nhận nhận tiền | Cần quán duyệt, kể cả trong 5 phút đầu. |
-| Chuyển khoản thủ công | Quán kiểm tra sao kê. Nếu đã nhận tiền, xác nhận thanh toán trước khi duyệt và đối soát hoàn tiền sau khi hủy. |
+| Đúng 5 phút hoặc muộn hơn | Ẩn nút và từ chối mọi yêu cầu mới của khách, kể cả từ tab cũ. Yêu cầu đã tiếp nhận trước hạn vẫn được quán xử lý. |
+| Đang pha chế hoặc đang giao | Cần quán duyệt, kể cả trong 5 phút đầu. |
+| Chờ xử lý và đã xác nhận chuyển khoản, chưa đủ 5 phút | Hủy ngay, hoàn kho và đưa vào danh sách chờ hoàn tiền một lần. |
+| Chuyển khoản thủ công chưa xác nhận, chưa đủ 5 phút | Quán kiểm tra sao kê. Nếu đã nhận tiền, xác nhận thanh toán trước khi duyệt và đối soát hoàn tiền sau khi hủy. |
 | Đã giao hoặc đã hủy | Không nhận yêu cầu mới. |
 
 Chỉ chủ đơn trong phiên khách hoặc tài khoản đặt hàng được gửi yêu cầu. Tra cứu bằng mã đơn và số điện thoại không cấp quyền hủy. Trạng thái chờ duyệt giữ nguyên hàng đã trừ. Trong lúc chờ, quản trị viên xử lý yêu cầu trước khi chuyển bước giao hàng.

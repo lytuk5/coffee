@@ -1,0 +1,50 @@
+require('./qa.cjs')(async ({page,go,init,add,test,assert,sql}) => {
+    await test('outside daily hours shows next opening and protects against stale stock', async () => {
+        const p = await page(390)
+        const time = offset => new Date(Date.now() + (7 * 60 + offset) * 60000).toISOString().slice(11,19)
+        try {
+            const id = await init(p)
+            sql('UPDATE OnlineSettings SET Opens=?, Closes=?', time(15), time(60))
+            await go(p,'/Menu')
+            assert.match(await p.innerText('[data-store-hours]'),/Mở lại lúc/)
+            assert.equal(await p.locator('[data-open-item]:enabled').count(),0)
+            sql('UPDATE MenuItems SET StockQuantity=0 WHERE Id=?',id)
+            sql('UPDATE OnlineSettings SET Opens=?, Closes=?', time(-15), time(60))
+            await p.evaluate(() => window.dispatchEvent(new Event('online')))
+            await p.waitForSelector('[data-open-item]:enabled')
+            assert(await p.locator('[data-open-item]').first().isDisabled())
+        } finally {
+            sql("UPDATE OnlineSettings SET Opens='00:00:00', Closes='00:00:00'")
+            await p.close()
+        }
+    })
+    await test('paused store preserves cart and automatically restores purchase controls', async () => {
+        const p = await page(390)
+        const refresh = async () => p.evaluate(() => window.dispatchEvent(new Event('online')))
+        try {
+            const id = await init(p)
+            await add(p,id)
+            await p.evaluate(() => location.assign('/Cart'))
+            await p.waitForSelector('[data-cart-checkout]')
+            sql('UPDATE OnlineSettings SET Paused=1')
+            await refresh()
+            await p.waitForSelector('[data-cart-checkout]:disabled')
+            assert(await p.isVisible('[data-retained]'))
+            assert.equal(await p.locator('.cart-item-row').count(),1)
+            await p.evaluate(() => location.assign('/Menu'))
+            await p.waitForSelector('[data-store-cta]', { state: 'attached' })
+            assert.equal(await p.innerText('[data-store-cta]'),'Xem thực đơn')
+            assert.equal(await p.locator('[data-open-item]:enabled').count(),0)
+            sql('UPDATE OnlineSettings SET Paused=0')
+            await refresh()
+            await p.waitForSelector('[data-open-item]:enabled')
+            await p.evaluate(() => location.assign('/Cart'))
+            await p.waitForSelector('[data-cart-checkout]')
+            await p.waitForSelector('[data-cart-checkout]:enabled')
+            assert.equal(await p.locator('.cart-item-row').count(),1)
+        } finally {
+            sql('UPDATE OnlineSettings SET Paused=0')
+            await p.close()
+        }
+    })
+})

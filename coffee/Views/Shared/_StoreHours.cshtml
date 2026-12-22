@@ -1,0 +1,9 @@
+@model StoreHours
+<link rel="stylesheet" href="~/css/store-hours.css" asp-append-version="true" />
+<div class="shop-hours store-hours" data-store-hours="@Url.Action("Hours", "Menu")"
+     data-open="@(Model.Open ? "yes" : "no")" data-refresh="@Model.RefreshMs" role="status" aria-atomic="true">
+    <strong>@Model.Title</strong>
+    <span>@Model.Detail</span>
+    <small hidden="@(Model.Open || ViewData["CartHasItems"] is not true)" data-retained>Giỏ hàng của bạn vẫn được giữ.</small>
+</div>
+<script src="~/js/store-hours.js" asp-append-version="true" defer></script>

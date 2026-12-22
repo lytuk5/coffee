@@ -71,11 +71,11 @@ $client = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
 $id = Invoke-TestSql "SELECT TOP 1 Id FROM Orders WHERE CustomerPhone='0912345678' AND CustomerAccountId IS NULL"
 $short = $id.Substring($id.Length - 6).ToUpperInvariant()
 foreach ($code in "#$short", $id) {
-    $lookup = Submit '/Orders/Lookup' (Get-Page '/Orders').Content @{code=$code;phone='0912345678'}
-    if (!$lookup.Content.Contains("#$short") -or $lookup.Content.Contains('Test Guest') -or $lookup.Content.Contains('331 ')) {
+    $lookup = Submit '/Orders/Lookup' (Get-Page '/Orders').Content @{lookup=$code}
+    if ((!$lookup.Content.Contains("#$short") -and !$lookup.Content.Contains('class="lookup-state"')) -or $lookup.Content.Contains('0912345678') -or $lookup.Content.Contains('Test Guest') -or $lookup.Content.Contains('331 ')) {
         throw 'Guest lookup missing or leaking private details'
     }
 }
-$wrong = Submit '/Orders/Lookup' (Get-Page '/Orders').Content @{code=$id;phone='0912345679'}
+$wrong = Submit '/Orders/Lookup' (Get-Page '/Orders').Content @{lookup='0912345679'}
 if ($wrong.Content.Contains("#$short")) { throw 'Wrong phone accepted' }
 "PASS short and full guest codes, privacy and wrong phone rejection"

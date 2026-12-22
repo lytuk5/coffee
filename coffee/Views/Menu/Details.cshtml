@@ -1,14 +1,18 @@
 @model MenuDetailsViewModel
 @inject CafeDuaHau.Data.CafeDbContext Db
+@inject CafeDuaHau.Services.CartService Cart
 @{
     var item = Model.Item;
-    var menuFilters = new[] { "category", "sort", "q", "menuPage" }
+    var portions = new MenuPortions(item.Id, item.StockQuantity, Cart.GetItems().Where(i => i.ItemId == item.Id).Sum(i => i.Quantity));
+    var menuFilters = new[] { "category", "sort", "q", "menuPage", "available", "discount" }
         .Where(Context.Request.Query.ContainsKey)
         .ToDictionary(key => key, key => Context.Request.Query[key].ToString());
     var menuLink = Url.Action("Index", "Menu", new {
         category = menuFilters.GetValueOrDefault("category"),
         sort = menuFilters.GetValueOrDefault("sort"),
         q = menuFilters.GetValueOrDefault("q"),
+        available = menuFilters.GetValueOrDefault("available"),
+        discount = menuFilters.GetValueOrDefault("discount"),
         page = menuFilters.GetValueOrDefault("menuPage")
     }, null, null, "mon-" + item.Id);
     ViewData["Title"] = item.Name;
@@ -20,7 +24,7 @@
     if (!item.HasSizes) sizes.Add(new MenuSize { Label = "M", Price = item.Price });
 }
 
-<section class="dish-view">
+<section class="dish-view" data-portions-url="@Url.Action("Portions")">
     <a class="dish-back" href="@menuLink">← &nbsp; Quay lại thực đơn</a>
     <div class="menu-detail">
         <div data-menu-gallery>
@@ -54,13 +58,12 @@
                 <strong data-unit-price>@Money.Format(item.SalePrice(sizes[0].Price))</strong>
                 @if (item.DiscountPercent > 0) { <s data-list-price>@Money.Format(sizes[0].Price)</s> }
             </div>
-            @if (!Db.OnlineSettings.Find(1)!.TakingOrders)
+            @{ var hours = StoreHours.Current(Db.OnlineSettings.Find(1)!); }
+            <partial name="_StoreHours" model="hours" />
+            @if (item.IsAvailable)
             {
-                <p class="shop-hours">Quán đang tạm ngừng nhận đơn.</p>
-            }
-            else if (item.IsAvailable)
-            {
-                <form class="menu-detail-form dish-order" method="post" asp-controller="Cart" asp-action="Add" data-dish-name="@item.Name">
+                <form class="menu-detail-form dish-order" method="post" asp-controller="Cart" asp-action="Add" data-dish-name="@item.Name"
+                      data-portions-id="@item.Id" data-maximum="@portions.Maximum">
                     <input type="hidden" name="itemId" value="@item.Id" />
                     <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
                     <fieldset>
@@ -80,9 +83,11 @@
                         <label for="quantity">Số lượng</label>
                         <div class="dish-stepper">
                             <button type="button" data-step="-1" aria-label="Giảm số lượng">−</button>
-                            <input id="quantity" type="number" name="quantity" inputmode="numeric" value="1" min="1" max="99" required />
+                            <input id="quantity" type="number" name="quantity" inputmode="numeric" value="1" min="1" max="@portions.Maximum" disabled="@(portions.Maximum == 0)" aria-describedby="dish-portions" required />
                             <button type="button" data-step="1" aria-label="Tăng số lượng">+</button>
                         </div>
+                        <small id="dish-portions" data-portions-hint role="status" hidden="@(portions.Hint == "")">@portions.Hint</small>
+                        <a asp-controller="Cart" asp-action="Index" data-check-portions hidden="@(portions.Maximum > 0 || portions.Selected == 0)">Xem giỏ hàng</a>
                     </div>
                     <div>
                         @if (item.HasDrinkOptions) { <partial name="_DrinkOptions" /> }
@@ -93,15 +98,19 @@
                         <strong data-order-size-price>Tạm tính: @Money.Format(item.SalePrice(sizes[0].Price))</strong>
                         <small data-order-line>1 × @item.Name (Size @sizes[0].Label)</small>
                     </div>
-                    <div class="dish-buttons">
-                        <button class="btn-primary" name="buyNow" value="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h3l3 13h11l3-9H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>Thêm vào giỏ</button>
-                        <button class="btn-secondary" name="buyNow" value="true">Mua ngay</button>
+                    <div class="dish-buttons" data-store-hide hidden="@(!hours.Open)">
+                        <button class="btn-primary" name="buyNow" disabled="@(!hours.Open || portions.Maximum == 0)" value="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h3l3 13h11l3-9H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>Thêm vào giỏ</button>
+                        <button class="btn-secondary" name="buyNow" disabled="@(!hours.Open || portions.Maximum == 0)" value="true">Mua ngay</button>
                     </div>
                 </form>
             }
         </div>
     </div>
 </section>
+
+@section Scripts {
+    <script src="~/js/menu-portions.js" asp-append-version="true"></script>
+}
 
 <section class="menu-reviews" id="reviews">
     <div class="dish-review-head">

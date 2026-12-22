@@ -1,0 +1,22 @@
+@model (string Index, CouponInput Row)
+<div class="coupon-row" data-coupon-row>
+    <label>Mã giảm giá
+        <input type="text" data-code name="offers[@Model.Index].Code" value="@Model.Row.Code"
+               maxlength="60" placeholder="DUAHAU10" autocapitalize="characters" spellcheck="false" />
+    </label>
+    <label>Giảm (%)
+        <input type="number" data-percent name="offers[@Model.Index].Percent" value="@Model.Row.Percent"
+               min="1" max="100" step="1" inputmode="numeric" placeholder="10" disabled="@Model.Row.FreeShipping" />
+    </label>
+    <label class="coupon-ship">
+        <input type="checkbox" data-ship name="offers[@Model.Index].FreeShipping" value="true" checked="@Model.Row.FreeShipping" />
+        <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17V6h11v11H8m6-8h4l3 4v4h-1m-6 0h2M3 17h1"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></svg>Freeship</span>
+    </label>
+    <label class="coupon-public">
+        <input type="checkbox" data-public name="offers[@Model.Index].ShowAtCheckout" value="true" checked="@Model.Row.ShowAtCheckout" />
+        Gợi ý cho khách khi đặt hàng
+    </label>
+    <button type="button" class="coupon-remove" aria-label="Xóa mã" title="Xóa mã" data-remove-code>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>
+    </button>
+</div>

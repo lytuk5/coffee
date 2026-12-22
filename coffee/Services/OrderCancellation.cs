@@ -15,22 +15,30 @@ public partial class OrderRepository
     public OrderStatusUpdateResult Cancel(string id, OrderOwner owner, bool requestApproval)
     {
         using var tx = database.Database.BeginTransaction();
-        var eligible = ActiveOrders(ForOwner(owner)).Where(o => o.Id == id && o.CancellationRequestId == null);
+        var eligible = ActiveOrders(ForOwner(owner)).Where(o => o.Id == id &&
+            o.CancellationRequestId == null &&
+            (o.CreatedAtUtc ?? o.CreatedAt.AddHours(-7)).AddMinutes(Order.CancellationMinutes) > DateTime.UtcNow);
+        // Both updates enforce the deadline in SQL, including a stale approval form.
+        var paid = eligible.Where(o => o.Status == OrderStatus.Pending &&
+            o.PaymentMethod == "transfer" && o.TransferConfirmedAtUtc != null);
+        var result = ApplyChange(paid, id, OrderStatus.Cancelled, "Khách hàng",
+            "Khách hủy trong 5 phút đầu sau khi xác nhận chuyển khoản");
+        if (result == OrderStatusUpdateResult.Updated)
+        {
+            tx.Commit();
+            return OrderStatusUpdateResult.PaidCancellation;
+        }
+        if (result != OrderStatusUpdateResult.Unchanged) return result;
+
         if (!requestApproval)
         {
-            // SQL Server evaluates UtcNow as part of the conditional UPDATE.
             var direct = eligible.Where(o => o.Status == OrderStatus.Pending && !o.ManualTransfer &&
-                o.TransferConfirmedAtUtc == null && (o.CreatedAtUtc ?? o.CreatedAt.AddHours(-7))
-                    .AddMinutes(Order.CancellationMinutes) > DateTime.UtcNow);
-            var result = ApplyChange(direct, id, OrderStatus.Cancelled, "Khách hàng", "Khách hủy trong 5 phút đầu");
-            if (result != OrderStatusUpdateResult.Unchanged)
-            {
-                if (result == OrderStatusUpdateResult.Updated) tx.Commit();
-                return result;
-            }
-            // A previously rendered cancel button may have crossed the deadline.
-            eligible = eligible.Where(o => !o.ManualTransfer && o.TransferConfirmedAtUtc == null);
+                o.TransferConfirmedAtUtc == null && o.TransferReportedAtUtc == null);
+            result = ApplyChange(direct, id, OrderStatus.Cancelled, "Khách hàng", "Khách hủy trong 5 phút đầu");
+            if (result == OrderStatusUpdateResult.Updated) tx.Commit();
+            return result;
         }
+
         var requestId = Guid.NewGuid();
         var changed = eligible.ExecuteUpdate(set => set
             .SetProperty(o => o.CancellationRequestId, requestId)

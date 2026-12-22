@@ -57,18 +57,26 @@ public class CafeChatHub(CafeDbContext database) : Hub
     // A new page starts at the current inbox position. Reconnects fetch metadata only.
     public async Task<object> IncomingSince(long? after)
     {
-        var query = IncomingMessages();
-        if (after == null)
+        try
         {
-            var latest = await query.MaxAsync(m => (long?)m.Id, Context.ConnectionAborted);
-            return new { cursor = latest ?? 0L, entries = Array.Empty<object>() };
-        }
+            var query = IncomingMessages();
+            if (after == null)
+            {
+                var latest = await query.MaxAsync(m => (long?)m.Id, Context.ConnectionAborted);
+                return new { cursor = latest ?? 0L, entries = Array.Empty<object>() };
+            }
 
-        var entries = await query.Where(m => m.Id > after.Value)
-            .OrderBy(m => m.Id).Take(100)
-            .Select(m => new { m.Id, CustomerAccountId = m.CustomerAccountId ?? m.GuestId })
-            .ToListAsync(Context.ConnectionAborted);
-        return new { cursor = entries.LastOrDefault()?.Id ?? after.Value, entries };
+            var entries = await query.Where(m => m.Id > after.Value)
+                .OrderBy(m => m.Id).Take(100)
+                .Select(m => new { m.Id, CustomerAccountId = m.CustomerAccountId ?? m.GuestId })
+                .ToListAsync(Context.ConnectionAborted);
+            return new { cursor = entries.LastOrDefault()?.Id ?? after.Value, entries };
+        }
+        catch (OperationCanceledException) when (Context.ConnectionAborted.IsCancellationRequested)
+        {
+            // The admin left the page during the read. There is no caller left to notify.
+            return default!;
+        }
     }
 
     // Reconcile only IDs already marked unread on this device after a disconnect.

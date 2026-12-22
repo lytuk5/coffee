@@ -17,6 +17,19 @@
     const input = form.elements.message;
     const send = form.querySelector("button");
     const isAdmin = widget.dataset.role === "admin";
+    // Keep the launcher out of the way of the filters and buy buttons on small screens.
+    const cartLink = document.querySelector("#main-header .quick-cart");
+    if (cartLink && !isAdmin && window.matchMedia) {
+        const compact = window.matchMedia("(max-width: 768px)");
+        const dock = () => {
+            const focused = document.activeElement === launcher;
+            if (compact.matches) cartLink.before(launcher);
+            else widget.append(launcher);
+            if (focused) launcher.focus({ preventScroll: true });
+        };
+        dock();
+        compact.addEventListener?.("change", dock);
+    }
     const timeFormat = new Intl.DateTimeFormat("vi-VN", {
         day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
     });

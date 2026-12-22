@@ -1183,6 +1183,15 @@ dialog { overscroll-behavior: contain; }
     .checkout-dialog .modal-actions { margin-top: 0 !important; }
     .checkout-dialog .checkout-form-group :is(input, textarea, select), .login-dialog input, #item-modal textarea { font-size: 16px; }
     .chat-launcher { width: 46px; height: 46px; }
+    #main-header .header-container:has(>.chat-launcher) { grid-template-columns:minmax(0,1fr) auto auto auto auto; gap:2px; }
+    #main-header .header-container>.chat-launcher { grid-area:1 / 2; width:40px; height:40px; font-size:19px; box-shadow:none; }
+    #main-header .header-container:has(>.chat-launcher) .quick-cart { grid-area:1 / 3; width:40px; }
+    #main-header .header-container:has(>.chat-launcher) .mobile-menu-toggle { grid-area:1 / 5; width:40px; }
+    #main-header .header-container:has(>.chat-launcher) :is(.nav-logout, [data-open-login]) { grid-area:1 / 4; }
+    #main-header .chat-unread { top:-3px; right:-3px; min-width:18px; height:18px; font-size:11px; }
+    @media (max-width: 420px) {
+        #main-header .header-container:has(>.chat-launcher) .logo-text { display:none; }
+    }
     .cart-item-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; }
     .cart-item-row .cart-item-img { grid-row: span 2; }
     .cart-item-row .cart-item-qty-control { grid-column: 2; justify-self: start; }

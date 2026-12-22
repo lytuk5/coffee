@@ -1,0 +1,40 @@
+@model CafeDuaHau.Services.GuestCartOffer
+@{
+    var money = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+}
+<form id="guest-cart" asp-controller="Account" asp-action="TransferCart" method="post" aria-labelledby="guest-cart-title">
+    <input type="hidden" name="guestRevision" value="@Model.Revision" />
+    <input type="hidden" name="accountRevision" value="@Model.AccountRevision" />
+    <input type="hidden" name="returnUrl" value="@(Context.Request.PathBase + Context.Request.Path)" />
+    <h2 id="guest-cart-title">Chuyển món vào giỏ của @User.Identity?.Name?</h2>
+    <p>Chọn món bạn đã thêm trước khi đăng nhập. Món không chọn vẫn ở giỏ khách trong phiên này.</p>
+    <div class="guest-lines">
+        @for (var i = 0; i < Model.Lines.Count; i++)
+        {
+            var line = Model.Lines[i];
+            var item = line.Item;
+            <label>
+                <input type="checkbox" name="choices" value="@line.Choice(i)" disabled="@(line.Problem != null)" />
+                <span>
+                    <strong>@item.Quantity × @item.Name (@(item.Size ?? "M"))</strong>
+                    @if (item.Sugar != null) { <span>Đường @item.Sugar%</span> }
+                    @if (item.Ice != null) { <span>Đá @item.Ice%</span> }
+                    @if (!string.IsNullOrEmpty(item.Note)) { <small>@item.Note</small> }
+                    @if (line.Existing > 0) { <small>Giỏ tài khoản đã có @line.Existing phần</small> }
+                    @if (line.Problem != null) { <small class="guest-warning">@line.Problem</small> }
+                </span>
+                @if (line.UnitPrice is int price)
+                {
+                    <span class="guest-price">
+                        @if (item.Price != price) { <s>@item.Price.ToString("N0", money) đ</s> }
+                        @price.ToString("N0", money) đ/phần
+                    </span>
+                }
+            </label>
+        }
+    </div>
+    <div class="guest-actions">
+        <button type="submit" name="keepSeparate" value="true">Giữ riêng</button>
+        <button type="submit" data-transfer>Chuyển món đã chọn</button>
+    </div>
+</form>

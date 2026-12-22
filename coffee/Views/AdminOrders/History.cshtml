@@ -10,6 +10,28 @@
         {
             <p><a asp-controller="DeliverySupport" asp-action="Index" asp-route-id="@order.Id">Điểm giao và yêu cầu hỗ trợ</a></p>
         }
+        @if (CafeDuaHau.Services.OrderRepository.CanRecordLateTransfer(order))
+        {
+            <details id="late-transfer">
+                <summary>Tiền đến sau khi hủy đơn</summary>
+                <form asp-action="LateTransfer" method="post" class="order-card">
+                    <input type="hidden" name="id" value="@order.Id" />
+                    <p>Chỉ dùng khi nhận đủ <strong>@Money.Format(order.TotalAmount)</strong> trong một giao dịch có nội dung <strong>@order.BankTransferReference</strong>.</p>
+                    <p>Tài khoản nhận theo đơn · @order.BankTransferRecipient</p>
+                    <p>Đơn vẫn giữ trạng thái đã hủy. Quán cần hoàn tiền qua ngân hàng riêng.</p>
+                    <p><label>Mã giao dịch đến trên sao kê
+                        <input name="reference" maxlength="128" required pattern=".*\S.*" autocomplete="off" />
+                    </label></p>
+                    <p><label>Số tiền đã nhận (đồng)
+                        <input name="amount" type="number" min="1" step="1" required inputmode="numeric" />
+                    </label></p>
+                    <p><label><input type="checkbox" name="checkedStatement" value="true" required />
+                        Tôi đã kiểm tra đúng tài khoản, nội dung và số tiền trên sao kê. Khoản này chưa được hoàn hoặc ghi nhận ở đơn khác.
+                    </label></p>
+                    <button type="submit" class="btn-primary" data-confirm="Đưa đơn #@order.Id vào danh sách chờ hoàn @Money.Format(order.TotalAmount)? Hệ thống chỉ ghi nhận giao dịch.">Ghi nhận để hoàn tiền</button>
+                </form>
+            </details>
+        }
         <details>
             <summary>Ghi nhận sự cố giao hàng</summary>
             <form asp-action="Incident" asp-route-id="@order.Id" method="post">

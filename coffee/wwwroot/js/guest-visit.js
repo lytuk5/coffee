@@ -32,6 +32,7 @@
         const anotherTab = navigator.locks &&
             await navigator.locks.request(lock, {ifAvailable:true}, acquired => !acquired);
         if (navigation !== "reload" && !internal && !sameTab && !anotherTab) {
+            try { sessionStorage.removeItem("coffee.menuDestination"); } catch { /* Storage disabled. */ }
             const response = await fetch(reset, {
                 method:"POST", headers:{"RequestVerificationToken":token}, redirect:"error"
             });

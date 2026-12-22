@@ -58,7 +58,11 @@
         }
 
         toggle.addEventListener("click", () => setMenuOpen(toggle.getAttribute("aria-expanded") === "false"));
-        toggle.closest("header").addEventListener("keydown", (event) => {
+        const header = toggle.closest("header");
+        document.addEventListener("focusin", event => {
+            if (toggle.getAttribute("aria-expanded") === "true" && !header.contains(event.target)) setMenuOpen(false);
+        });
+        document.addEventListener("keydown", (event) => {
             if (event.key !== "Escape" || !toggle.offsetWidth || toggle.getAttribute("aria-expanded") !== "true") return;
             setMenuOpen(false);
             toggle.focus();
@@ -76,7 +80,7 @@
     // ---------- Xác nhận trước khi hủy đơn ----------
     document.addEventListener("click", event => {
         const button = event.target.closest("[data-confirm]");
-        if (button?.hasAttribute("data-refund-confirm") && !button.form.reportValidity()) {
+        if (button?.matches("[data-refund-confirm],[data-review-confirm]") && !button.form.reportValidity()) {
             event.preventDefault();
             return;
         }
@@ -297,11 +301,23 @@
         const method = checkoutDialog.querySelector("[name='PaymentMethod']");
         const summary = checkoutDialog.querySelector("[data-transfer-summary]");
         const submit = checkoutDialog.querySelector("[data-checkout-submit]");
-        if (method && summary && submit) {
+        const help = checkoutDialog.querySelector("#transfer-help");
+        if (method && submit && help) {
             const updatePayment = () => {
                 const transfer = method.value === "transfer";
-                summary.hidden = !transfer || !!method.form.dataset.quoteDirty;
-                submit.textContent = transfer && summary.dataset.qr === "yes" ? "Xác nhận và xem mã QR" : "Xác nhận đặt hàng";
+                const qr = summary?.dataset.qr === "yes";
+                const free = method.options[0].textContent === "Không cần thanh toán";
+                if (summary) summary.hidden = !transfer || !!method.form.dataset.quoteDirty;
+                if (free) {
+                    submit.textContent = "Đặt đơn 0đ";
+                    help.textContent = "Đơn này không cần thanh toán.";
+                } else if (transfer) {
+                    submit.textContent = qr ? "Đặt đơn và xem QR" : "Đặt đơn và xem tài khoản";
+                    help.textContent = qr ? "Mã QR sẽ hiện sau khi đặt đơn." : "Thông tin chuyển khoản sẽ hiện sau khi đặt đơn.";
+                } else {
+                    submit.textContent = "Đặt đơn · Trả khi nhận";
+                    help.textContent = summary ? "Trả tiền mặt cho người giao hàng." : "Quán hiện chỉ nhận tiền mặt khi giao hàng.";
+                }
             };
             method.addEventListener("change", updatePayment);
             updatePayment();
@@ -309,7 +325,7 @@
     }
 
     const paymentStatuses = Array.from(document.querySelectorAll("[data-payment-status]"));
-    if (paymentStatuses.length) {
+    if (paymentStatuses.length && !document.querySelector("[data-stages]")) {
         const url = new URL(document.querySelector('[data-status-url]').dataset.statusUrl, location.href);
         const started = performance.now();
         for (const panel of paymentStatuses) url.searchParams.append('ids', panel.dataset.paymentStatus);
@@ -424,6 +440,7 @@
             const data = await response.json();
             networkMessage("");
             updateBadge(data.count);
+            document.dispatchEvent(new Event("cart:summary"));
             if (checkoutDialog) {
                 const token = checkoutDialog.querySelector("[name=CheckoutToken]").value;
                 if (data.revision !== token) networkMessage("Giỏ hàng đã thay đổi. Hãy quay lại giỏ để kiểm tra trước khi đặt.");
@@ -517,6 +534,7 @@
         try {
             const result = await (await sendCart(form, event.submitter)).json();
             updateBadge(result.count);
+            document.dispatchEvent(new Event("cart:summary"));
             if (!result.error) cartChannel?.postMessage("changed");
             const summary = document.querySelector("[data-cart-summary]");
             if (summary && result.total != null) {
@@ -543,6 +561,17 @@
         document.querySelectorAll("form[aria-busy]").forEach(form => form.removeAttribute("aria-busy"));
     });
 
+    function quantityError(input) {
+        if (input.max === "0") return "Không thể thêm món này.";
+        if (input.max === "1") return "Chỉ có thể thêm 1 phần.";
+        return "Nhập số nguyên từ 1 đến " + input.max;
+    }
+
+    function stepQuantity(input, delta) {
+        const next = Math.trunc(input.valueAsNumber || 1) + Number(delta);
+        input.value = Math.max(1, Math.min(Number(input.max), next));
+    }
+
     const orderForm = document.querySelector(".dish-order");
     if (orderForm) {
         const quantity = orderForm.elements.quantity;
@@ -553,16 +582,16 @@
             document.querySelector("[data-unit-price]").textContent = formatCurrency(price);
             const original = document.querySelector("[data-list-price]");
             if (original) original.textContent = formatCurrency(choice.dataset.list);
-            orderForm.querySelector("[data-order-size-price]").textContent = quantity.validity.valid
-                ? "Tạm tính: " + formatCurrency(price * n) : "Nhập số lượng từ 1 đến 99";
-            orderForm.querySelector("[data-order-line]").textContent = quantity.validity.valid
+            orderForm.querySelector("[data-order-size-price]").textContent = !quantity.disabled && quantity.validity.valid
+                ? "Tạm tính: " + formatCurrency(price * n) : quantityError(quantity);
+            orderForm.querySelector("[data-order-line]").textContent = !quantity.disabled && quantity.validity.valid
                 ? n + " × " + orderForm.dataset.dishName + " (Size " + choice.value + ")" : "";
             for (const button of orderForm.querySelectorAll("[data-step]"))
-                button.disabled = button.dataset.step === "-1" ? n <= 1 : n >= 99;
+                button.disabled = quantity.max === "0" || (button.dataset.step === "-1" ? n <= 1 : n >= Number(quantity.max));
         };
         for (const button of orderForm.querySelectorAll("[data-step]")) {
             button.addEventListener("click", () => {
-                quantity.value = Math.max(1, Math.min(99, Math.trunc(quantity.valueAsNumber || 1) + Number(button.dataset.step)));
+                stepQuantity(quantity, button.dataset.step);
                 updateTotal();
             });
         }
@@ -584,7 +613,10 @@
     function updatePrice() {
         const checked = form.querySelector('input[name="size"]:checked');
         const price = checked ? Number(checked.dataset.price) : null;
-        byId("modal-price").textContent = quantityInput.validity.valid ? "Tạm tính " + formatCurrency(price * quantityInput.valueAsNumber) : "Nhập số lượng từ 1 đến 99";
+        byId("modal-price").textContent = !quantityInput.disabled && quantityInput.validity.valid ? "Tạm tính " + formatCurrency(price * quantityInput.valueAsNumber) : quantityError(quantityInput);
+        for (const button of modal.querySelectorAll("[data-qty]"))
+            button.disabled = quantityInput.max === "0" || (button.dataset.qty === "-1"
+                ? quantityInput.valueAsNumber <= 1 : quantityInput.valueAsNumber >= Number(quantityInput.max));
     }
 
     function openModal(button) {
@@ -644,6 +676,13 @@
         }
 
         quantityInput.value = 1;
+        const card = button.closest("[data-portions-id]");
+        quantityInput.max = card?.dataset.maximum || "99";
+        quantityInput.disabled = quantityInput.max === "0";
+        byId("modal-confirm").disabled = quantityInput.disabled;
+        const hint = byId("modal-portions");
+        hint.textContent = card?.querySelector("[data-portions-hint]")?.textContent || "";
+        hint.hidden = !hint.textContent;
         updatePrice();
         form.querySelector(".cart-message").hidden = true;
         modal.showModal();
@@ -660,8 +699,7 @@
     quantityInput.addEventListener("input", updatePrice);
     modal.querySelectorAll("[data-qty]").forEach((btn) => {
         btn.addEventListener("click", () => {
-            const next = (quantityInput.valueAsNumber || 1) + Number(btn.dataset.qty);
-            quantityInput.value = Math.max(1, Math.min(99, Math.trunc(next)));
+            stepQuantity(quantityInput, btn.dataset.qty);
             updatePrice();
         });
     });

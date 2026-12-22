@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace CafeDuaHau.Models;
 
+public sealed record CheckoutOffer(string Code, int? Percent, int Amount, int? PayableTotal);
+
 public class CheckoutViewModel
 {
     public static string NormalizePhone(string? value) => string.Concat((value ?? "").Where(c => !char.IsWhiteSpace(c)));
@@ -26,7 +28,7 @@ public class CheckoutViewModel
     [StringLength(400, ErrorMessage = "{0} tối đa {1} ký tự.")]
     public string Address { get; set; } = "";
 
-    [Display(Name = "Ghi chú cho đơn hàng")]
+    [Display(Name = "Ghi chú giao hàng")]
     [StringLength(500, ErrorMessage = "{0} tối đa {1} ký tự.")]
     public string? Note { get; set; }
 
@@ -35,7 +37,14 @@ public class CheckoutViewModel
 
     [StringLength(64, ErrorMessage = "Tên đăng nhập tối đa 64 ký tự.")]
     public string? PointsUserName { get; set; }
+    public bool SkipLoyalty { get; set; }
+    [BindNever] public Guid? AssistedCustomerId { get; set; }
+    [BindNever] public int AvailableLoyaltyPercent { get; set; }
+    [BindNever] public long AvailableLoyaltyCost { get; set; }
+    [BindNever] public int AvailableLoyaltySavings { get; set; }
+    public long QuotedLoyaltyCost { get; set; }
     public int QuotedLoyaltyPercent { get; set; }
+    [BindNever] public IReadOnlyList<CheckoutOffer> Offers { get; set; } = [];
     [BindNever] public bool InvalidVoucher { get; set; }
     public string? Voucher { get; set; }
     public string? DeliveryPin { get; set; }
@@ -45,6 +54,7 @@ public class CheckoutViewModel
     [BindNever] public string DeliveryRate { get; set; } = "";
     [BindNever] public int? RouteMeters { get; set; }
     public int QuotedFee { get; set; }
+    [BindNever] public int? FreeShippingDiscount { get; set; }
     public int QuotedVoucher { get; set; }
     [BindNever] public List<SavedAddress> Addresses { get; set; } = [];
     public Guid CheckoutToken { get; set; }

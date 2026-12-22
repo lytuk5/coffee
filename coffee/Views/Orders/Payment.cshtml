@@ -14,25 +14,20 @@
     var code = Model.Id[^6..].ToUpperInvariant();
 }
 <section class="pay-sheet" data-check="@Url.Action("PaymentStatus",new { id = Model.Id })" data-back="@back" data-seconds="@remaining">
-    <a class="pay-btn" href="@back">← Quay lại Đơn hàng của tôi</a>
-    <h1>Thanh toán chuyển khoản</h1>
+    <h1>Chờ chuyển khoản</h1>
     <p>Đơn hàng <strong>#@code</strong> · Tổng tiền <strong>@Money.Format(Model.TotalAmount)</strong></p>
     <div class="pay-clock">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="8"/><path d="M9 2h6m-3 4V2m0 7v5l3 2"/></svg>
-        <span>Vui lòng chuyển khoản trong vòng</span>
+        <span>Thời gian còn lại</span>
         <time role="timer">@TimeSpan.FromSeconds(remaining).ToString(@"mm\:ss")</time>
     </div>
     @if (Model.ManualTransfer)
     {
-        <p class="pay-demo" role="alert">Mã QR chuyển tiền thật. Vui lòng kiểm tra tên người nhận trong ứng dụng ngân hàng. Quán sẽ xác nhận sau khi kiểm tra sao kê.</p>
+        <p class="pay-demo" role="alert">Giao dịch tiền thật. Kiểm tra tên người nhận trước khi chuyển. Chuyển xong, bấm <a href="#bao-chuyen-khoan">Tôi đã chuyển khoản</a> để quán kiểm tra sao kê.</p>
     }
     else if (BankTransfer.Demo)
     {
         <p class="pay-demo">Bản Demo · Mã QR này dùng tài khoản thật. Nếu chỉ kiểm tra mã, hãy dừng trước khi xác nhận trong ứng dụng ngân hàng.</p>
-    }
-    @if (Model.ManualTransfer)
-    {
-        <partial name="_TransferContact" model="Model" />
     }
     <div class="pay-columns">
         @if (hasQr)
@@ -43,7 +38,7 @@
                 <a class="pay-btn" href="@qr" download="QR-@(code).png">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Tải mã QR về máy
                 </a>
-                <p>Mở ứng dụng ngân hàng để quét mã.</p>
+                <p>Trên cùng điện thoại, tải mã rồi chọn ảnh QR trong ứng dụng ngân hàng.</p>
             </section>
         }
         <section class="pay-panel pay-info">
@@ -61,7 +56,7 @@
                     @if (!string.IsNullOrEmpty(copied))
                     {
                         <dd><button class="pay-btn" data-copy="@copied" aria-label="Sao chép @label">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 8V3H3v12h5"/></svg><span>Sao chép</span>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 8V3H3v12h5"/></svg><span aria-live="polite">Sao chép</span>
                         </button></dd>
                     }
                 </div>
@@ -72,9 +67,10 @@
     </div>
     @if (Model.ManualTransfer)
     {
-        <partial name="_ReportTransfer" model="Model" />
+        <div id="bao-chuyen-khoan"><partial name="_ReportTransfer" model="Model" /></div>
+        <partial name="_TransferContact" model="Model" />
     }
-    <footer><span role="status" class="pay-check">@(Model.ManualTransfer ? "Chờ quán xác nhận" : "Đang chờ thông báo từ SePay")</span>
+    <footer><span role="status" class="pay-check">@(Model.ManualTransfer ? "Chưa báo chuyển khoản" : "Đang chờ thông báo từ SePay")</span>
         <span>Nếu đã chuyển tiền, vui lòng không chuyển lần nữa.</span>
     </footer>
 </section>

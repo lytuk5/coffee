@@ -23,4 +23,19 @@
     <PackageReference Include="ZXing.Net" Version="0.16.11" />
   </ItemGroup>
 
+  <!-- Native debug symbols stay in the NuGet cache for debugging. Keep the runtime libraries. -->
+  <Target Name="SkipSkiaNativeSymbols" AfterTargets="ResolvePackageAssets"
+          Condition="'$(IncludeSkiaNativeSymbols)' != 'true'">
+    <ItemGroup>
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="'%(NativeCopyLocalItems.Filename)%(NativeCopyLocalItems.Extension)' == 'libSkiaSharp.pdb'" />
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(RuntimeTargetsCopyLocalItems.Filename)%(RuntimeTargetsCopyLocalItems.Extension)' == 'libSkiaSharp.pdb'" />
+    </ItemGroup>
+  </Target>
+  <Target Name="SkipPublishedSkiaNativeSymbols" AfterTargets="ComputeFilesToPublish"
+          Condition="'$(IncludeSkiaNativeSymbols)' != 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'libSkiaSharp.pdb'" />
+    </ItemGroup>
+  </Target>
+
 </Project>

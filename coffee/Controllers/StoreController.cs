@@ -14,8 +14,16 @@ public class StoreController(CafeDbContext db) : Controller
     public IActionResult Index() => View(db.OnlineSettings.Single());
 
     [HttpPost]
-    public IActionResult Index(OnlineSettings settings)
+    public IActionResult Index(OnlineSettings settings, List<CouponInput> offers, bool editCoupons)
     {
+        if (editCoupons || offers.Count > 0)
+        {
+            ViewData["CouponRows"] = offers;
+            if (settings.Coupons != null)
+                ModelState.AddModelError(nameof(settings.Coupons), "Chỉ dùng một định dạng danh sách mã.");
+            settings.Coupons = CouponInput.Serialize(offers, out var error);
+            if (error != null) ModelState.AddModelError(nameof(settings.Coupons), error);
+        }
         settings.ShopAddress = settings.ShopAddress?.Trim();
         if (!ModelState.IsValid) return View(settings);
         settings.Id = 1;

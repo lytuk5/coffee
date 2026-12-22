@@ -9,6 +9,7 @@ public enum OrderStatusUpdateResult
     Unchanged,
     Updated,
     Requested,
+    PaidCancellation,
     StockLimitExceeded
 }
 
@@ -123,17 +124,20 @@ public partial class OrderRepository(CafeDbContext database)
         return (results, page, pageCount);
     }
 
-    public (long OrdersToReset, int DiscountPercent) GetLoyaltyOffer(Guid? customerId)
+    public (long Cost, int DiscountPercent) GetLoyaltyOffer(Guid? customerId, long subtotal)
     {
-        if (!customerId.HasValue)
+        if (!customerId.HasValue || subtotal is <= 0 or > int.MaxValue)
             return default;
 
-        var rule = database.LoyaltySettings.AsNoTracking().Single();
-        if (rule.DiscountPercent == 0)
+        var rules = database.Database.CurrentTransaction != null && database.Database.IsSqlServer()
+            ? database.LoyaltySettings.FromSqlRaw("SELECT * FROM LoyaltySettings WITH (HOLDLOCK, ROWLOCK)")
+            : database.LoyaltySettings;
+        var rule = rules.AsNoTracking().Single();
+        if (Order.CalculateLoyaltyDiscount((int)subtotal, rule.DiscountPercent) == 0)
             return default;
 
         var balance = GetPoints(customerId.Value);
-        return balance >= rule.RequiredOrders ? (balance, rule.DiscountPercent) : default;
+        return balance >= rule.RequiredOrders ? (rule.RequiredOrders, rule.DiscountPercent) : default;
     }
 
     public long GetPoints(Guid customerId) =>
@@ -144,15 +148,19 @@ public partial class OrderRepository(CafeDbContext database)
                 ? -order.LoyaltyOrdersUsed
                 : order.Status == OrderStatus.Delivered ? 1L : 0L);
 
-    public (string? UnavailableItem, bool DiscountChanged, bool MenuChanged) Add(Order order, int quotedDiscountPercent, Guid revision, Guid cartRevision)
+    public (string? UnavailableItem, bool DiscountChanged, bool MenuChanged) Add(Order order, int quotedDiscountPercent,
+        long quotedCost, bool skipLoyalty, Guid revision, Guid cartRevision)
     {
         using var transaction = database.Database.BeginTransaction();
         var owner = new OrderOwner(order.CustomerAccountId, order.CustomerKey);
         // Serialize retries for this owner and protect account reward reservations.
         var resource = $"LoyaltyCheckout:{owner.CheckoutKey}";
-        database.Database.ExecuteSqlInterpolated($"""
+        LockCheckout(resource);
+
+        void LockCheckout(string key) =>
+            database.Database.ExecuteSqlInterpolated($"""
             DECLARE @result int;
-            EXEC @result = sys.sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive', @LockOwner = 'Transaction';
+            EXEC @result = sys.sp_getapplock @Resource = {key}, @LockMode = 'Exclusive', @LockOwner = 'Transaction';
             IF @result < 0 THROW 50001, 'Could not acquire the customer checkout lock.', 1;
             """);
         if (Exists(order.Id, owner))
@@ -162,13 +170,20 @@ public partial class OrderRepository(CafeDbContext database)
             .AsNoTracking().Single();
         if (settings.Revision != revision || !settings.TakingOrders) return (null, true, false);
 
-        var offer = order.TotalAmount > 0 ? GetLoyaltyOffer(order.CustomerAccountId) : default;
-        if (offer.DiscountPercent != quotedDiscountPercent)
+        var offer = GetLoyaltyOffer(order.CustomerAccountId, order.TotalAmount);
+        var vouchers = settings.ReadVouchers();
+        var valid = vouchers.TryGetValue(order.Voucher ?? "", out var percent);
+        var discounts = CheckoutPricing.Calculate(order.TotalAmount, offer.DiscountPercent, percent ?? 0, skipLoyalty);
+        var cost = discounts.Points > 0 ? offer.Cost : 0;
+        var appliedPercent = discounts.Points > 0 ? offer.DiscountPercent : 0;
+        if ((!string.IsNullOrEmpty(order.Voucher) && !valid) ||
+            (valid && percent == null) != order.FreeShippingDiscount.HasValue ||
+            discounts.Voucher != order.VoucherDiscount || appliedPercent != quotedDiscountPercent || cost != quotedCost)
             return (null, true, false);
 
-        order.LoyaltyOrdersUsed = offer.OrdersToReset;
-        order.LoyaltyDiscountPercent = offer.DiscountPercent;
-        order.LoyaltyDiscountAmount = Order.CalculateLoyaltyDiscount(order.TotalAmount, offer.DiscountPercent);
+        order.LoyaltyOrdersUsed = cost;
+        order.LoyaltyDiscountPercent = appliedPercent;
+        order.LoyaltyDiscountAmount = discounts.Points;
         order.TotalAmount = checked(order.TotalAmount - order.LoyaltyDiscountAmount - order.VoucherDiscount + order.DeliveryFee);
 
         foreach (var group in order.Items.GroupBy(item => item.ItemId).OrderBy(group => group.Key))
@@ -187,9 +202,14 @@ public partial class OrderRepository(CafeDbContext database)
             var current = database.MenuItems.AsNoTracking().Single(item => item.Id == group.Key);
             foreach (var line in group)
             {
-                if (current.GetUnitPrice(line.Size) != line.Price)
+                if (current.Name != line.Name || current.GetUnitPrice(line.Size) != line.Price ||
+                    (!current.HasDrinkOptions && (line.Sugar.HasValue || line.Ice.HasValue)))
                     return (null, false, true);
 
+                // Snapshot the validated size under the inventory lock, even when there is no promotion.
+                line.OriginalPrice = current.HasSizes
+                    ? current.Sizes.First(size => size.Label == line.Size).Price
+                    : current.Price;
                 line.StockDeducted = current.StockQuantity.HasValue;
             }
         }
@@ -201,7 +221,7 @@ public partial class OrderRepository(CafeDbContext database)
 
         database.Orders.Add(order);
         database.SaveChanges();
-        Log(order.Id, order.AssistedCustomerId.HasValue ? "Quản trị viên" : "Khách hàng", "Đã đặt đơn");
+        Log(order.Id, order.CreatedByStaff == true ? "Quản trị viên" : "Khách hàng", "Đã đặt đơn");
         transaction.Commit();
         return (null, false, false);
     }
@@ -249,13 +269,14 @@ public partial class OrderRepository(CafeDbContext database)
     public OrderStatusUpdateResult Expire(string id) =>
         Change(Expired(), id, OrderStatus.Cancelled, "Hệ thống", "Đã hủy do quá hạn chuyển khoản");
 
-    public OrderStatusUpdateResult SetStatus(string id, OrderStatus status, bool transferConfirmed, OrderStatus? expectedStatus, Dictionary<string, int>? consumed = null)
+    public OrderStatusUpdateResult SetStatus(string id, OrderStatus status, bool transferConfirmed, OrderStatus? expectedStatus,
+        Dictionary<string, int>? consumed = null, string actor = "Quản trị viên")
     {
         var active = ActiveOrders(database.Orders).Where(o => o.CancellationRequestId == null || o.CancellationDeniedUtc != null);
         if (status == OrderStatus.Cancelled)
             return Change(active.Where(o => o.Status == expectedStatus && (!o.ManualTransfer || o.TransferConfirmedAtUtc.HasValue) &&
                 o.TransferConfirmedAtUtc.HasValue == transferConfirmed),
-                id, status, "Quản trị viên", consumed: consumed);
+                id, status, actor, consumed: consumed);
 
         OrderStatus? previous = status switch
         {
@@ -266,7 +287,7 @@ public partial class OrderRepository(CafeDbContext database)
         };
         if (previous == null) return OrderStatusUpdateResult.Unchanged;
         return Change(active.Where(o => o.Status == previous &&
-            (o.PaymentMethod != "transfer" || o.TransferConfirmedAtUtc.HasValue)), id, status, "Quản trị viên");
+            (o.PaymentMethod != "transfer" || o.TransferConfirmedAtUtc.HasValue)), id, status, actor);
     }
 
     private OrderStatusUpdateResult Change(IQueryable<Order> orders, string id, OrderStatus status,

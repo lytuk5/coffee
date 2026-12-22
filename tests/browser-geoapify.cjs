@@ -15,7 +15,8 @@ const {chromium}=require("playwright-core"), assert=require("node:assert/strict"
             await page.locator("[data-mode=buyNow]").first().click()
             await page.click("#modal-confirm")
             await page.waitForSelector("#Address")
-            await page.locator('a[href="https://www.geoapify.com/"]').first().waitFor()
+            await page.locator("#checkout-dialog .shipping-info summary").waitFor()
+            assert.equal(await page.locator('#checkout-dialog a[href="https://www.geoapify.com/"], #checkout-dialog a[href*="openstreetmap.org/copyright"]').count(),0)
             async function quote(text){
                 const pending=page.waitForResponse(r=>r.url().endsWith("/Cart/Shipping"))
                 await page.fill("#Address",text)

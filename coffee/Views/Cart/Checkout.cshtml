@@ -1,7 +1,12 @@
 @model CheckoutViewModel
+@inject CafeDuaHau.Services.Geoapify Geo
 @inject CafeDuaHau.Services.BankTransfer BankTransfer
 @{
     ViewData["Title"] = "Thông tin giao hàng";
+    var originalTotal = Model.Items.Sum(i => (long)(i.OriginalPrice ?? i.Price) * i.Quantity);
+    var saleTotal = Model.Items.Sum(i => i.LineTotal);
+    var shopSaving = originalTotal - saleTotal;
+    var foodSaving = shopSaving + Model.LoyaltyDiscountAmount + Model.QuotedVoucher;
 }
 
 <partial name="_CartContents" model="Model.Items" />
@@ -11,12 +16,6 @@
         <h2 id="checkout-dialog-title">Giao hàng · @Model.Items.Sum(i => i.Quantity) phần</h2>
         <a class="login-dialog-close" asp-action="Index" aria-label="Đóng hộp thoại">×</a>
     </div>
-    @if (Model.QuotedLoyaltyPercent > 0)
-    {
-        <p class="points-note">Giảm @(Model.QuotedLoyaltyPercent)% · −@Money.Format(Model.LoyaltyDiscountAmount)<br />
-            Xác nhận đơn sẽ dùng hết điểm thân thiết. Bạn sẽ được hoàn điểm nếu hủy đơn.</p>
-    }
-
     <p class="guest-hint checkout-items">
         @string.Join(" · ", Model.Items.Take(2).Select(i => $"{i.Quantity} × {i.Name} {i.Size}"))
         @if (Model.Items.Count > 2)
@@ -24,8 +23,10 @@
             <span> và @(Model.Items.Skip(2).Sum(i => i.Quantity)) phần khác</span>
         }
     </p>
-    <form method="post" asp-action="Checkout" class="checkout-dialog-form" data-postback="@(Context.Request.Method == "POST" ? "yes" : "no")" novalidate>
+    <form method="post" asp-action="Checkout" class="checkout-dialog-form" data-default-address="@(Model.Addresses.FirstOrDefault(a => a.IsDefault)?.Address)" data-postback="@(Context.Request.Method == "POST" ? "yes" : "no")" novalidate>
         <input type="hidden" asp-for="QuotedLoyaltyPercent" />
+        <input type="hidden" asp-for="QuotedLoyaltyCost" />
+        <input type="hidden" asp-for="SkipLoyalty" value="@(Model.SkipLoyalty ? "true" : "false")" />
         <input type="hidden" asp-for="CheckoutToken" />
         <div asp-validation-summary="ModelOnly" role="alert" class="admin-validation"></div>
         <div class="checkout-form-group">
@@ -47,7 +48,7 @@
         <div class="checkout-form-group">
             @if (User.IsInRole("Customer"))
             {
-                <a asp-action="Index" asp-controller="Addresses">Quản lý sổ địa chỉ</a>
+                <a data-manage-addresses asp-action="Index" asp-controller="Addresses">Quản lý sổ địa chỉ</a>
                 @if (Model.Addresses.Count > 0)
                 {
                     <select data-address-book aria-label="Dùng địa chỉ đã lưu">
@@ -62,80 +63,32 @@
             <label asp-for="Address"></label>
             <textarea asp-for="Address" aria-describedby="address-help address-result" maxlength="400" autocomplete="street-address" rows="2" placeholder="Số nhà, tên đường, phường/xã, tỉnh/thành phố"></textarea>
             <div class="delivery-choices" aria-label="Gợi ý địa chỉ" role="group"></div>
-            <small class="delivery-rate" id="address-help">Chọn địa chỉ gợi ý để xem phí giao hàng.</small>
+            @if (Geo.Enabled)
+            {
+                <button type="button" data-locate aria-describedby="pin-status">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M12 22S3.5 14.4 3.5 9.5a8.5 8.5 0 1 1 17 0C20.5 14.4 12 22 12 22Zm0-9.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/>
+                    </svg>
+                    <span>Dùng vị trí hiện tại (tùy chọn)</span>
+                </button>
+                <small id="pin-status" role="status"></small>
+                <button type="button" data-use-pin hidden></button>
+            }
+            <small class="delivery-rate" id="address-help" hidden="@(!string.IsNullOrEmpty(Model.RouteToken))">Nhập địa chỉ để tự tính phí. Nếu có nhiều gợi ý, chọn đúng điểm giao.</small>
             <button type="button" data-move-area hidden>Chuyển tổ, khu phố sang ghi chú</button>
             <details class="shipping-info"><summary>Cách tính phí giao hàng</summary>
                 <small class="delivery-rate">@Model.DeliveryRate · Tính theo mét, làm tròn đến đồng</small>
             </details>
-            <partial name="_GeoapifyCredit" />
-            <output id="address-result" class="delivery-result" aria-live="polite"></output>
+            <output id="address-result" class="delivery-result" aria-live="polite">@if (Model.RouteMeters is int meters && !string.IsNullOrEmpty(Model.RouteToken))
+            {
+                var shippingDistance = meters < 1000 ? $"{meters} m" : (meters / 1000m).ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) + " km";
+                <text>Cách quán @shippingDistance · @(Model.QuotedFee == 0 ? "Miễn phí giao hàng" : $"Phí giao {Money.Format(Model.QuotedFee)}")</text>
+            }</output>
             <button type="button" class="btn-secondary" data-retry-shipping hidden>Tính lại phí giao</button>
             <input type="hidden" asp-for="DeliveryPin" />
             <input type="hidden" asp-for="RouteToken" />
             <span asp-validation-for="Address" class="field-validation-error"></span>
         </div>
-        <div class="checkout-form-group">
-            <label asp-for="Note"></label>
-            <textarea asp-for="Note" maxlength="500" rows="1" placeholder="Ví dụ: gọi trước khi đến..."></textarea>
-            <span asp-validation-for="Note" class="field-validation-error"></span>
-        </div>
-        @if (User.IsInRole("Admin"))
-        {
-            <div class="checkout-form-group assisted-field">
-                <label asp-for="PointsUserName">Tích điểm cho khách (tùy chọn)</label>
-                <input asp-for="PointsUserName" placeholder="Tên đăng nhập của khách" autocomplete="off" maxlength="64" aria-describedby="points-help" />
-                <small id="points-help">Đặt hộ chỉ cộng 1 điểm khi giao xong. Không dùng điểm hiện có của khách.</small>
-                <span asp-validation-for="PointsUserName" class="field-validation-error"></span>
-            </div>
-        }
-        <div class="checkout-form-group">
-            <input type="hidden" asp-for="QuotedFee" />
-            <input type="hidden" asp-for="QuotedVoucher" />
-            <label asp-for="Voucher">Mã giảm giá (nếu có)</label>
-            <div class="shop-pair">
-                <input asp-for="Voucher" aria-describedby="voucher-error" data-invalid="@(Model.InvalidVoucher ? "yes" : "no")" maxlength="60" placeholder="Nhập mã ưu đãi" />
-                <button class="btn-secondary" type="submit" name="preview" value="true" data-preview>Áp dụng</button>
-            </div>
-            <span asp-validation-for="Voucher" id="voucher-error" role="alert"></span>
-            <section class="checkout-bill" data-route="@Url.Action("Shipping")" data-remaining-ms="@Model.RouteRemainingMs"
-                     data-base="@(Model.Total - Model.QuotedFee)">
-                <details open>
-                    <summary><strong>Kiểm tra món</strong><span>@Model.Items.Sum(x => x.Quantity) phần</span></summary>
-                    @foreach (var item in Model.Items)
-                    {
-                        <div class="bill-item">
-                            <div><strong>@item.Name @item.Size</strong>
-                                <small>@DrinkLabel.Format(item.Sugar, item.Ice)</small>
-                                @if (!string.IsNullOrWhiteSpace(item.Note)) { <small>@item.Note</small> }
-                                <small>@Money.Format(item.Price) × @item.Quantity</small>
-                            </div>
-                            <b>@Money.Format(item.LineTotal)</b>
-                        </div>
-                    }
-                </details>
-                <div class="bill-line"><span>Tiền món</span><b>@Money.Format(Model.Items.Sum(i => i.LineTotal))</b></div>
-                @if (Model.LoyaltyDiscountAmount > 0)
-                {
-                    <div class="bill-line"><span>Ưu đãi thành viên</span><b>−@Money.Format(Model.LoyaltyDiscountAmount)</b></div>
-                }
-                @if (Model.QuotedVoucher > 0)
-                {
-                    <div class="bill-line"><span>Mã giảm giá</span><b>−@Money.Format(Model.QuotedVoucher)</b></div>
-                }
-                <div class="bill-line"><span>Phí giao hàng <span data-distance>@(Model.RouteMeters is int m ? (m < 1000 ? $"· {m} m" : "· " + (m / 1000m).ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) + " km") : "")</span></span>
-                    <b data-fee-label>@(Model.RouteMeters == null ? "—" : Money.Format(Model.QuotedFee))</b>
-                </div>
-
-                <div class="checkout-dialog-total">Tổng thanh toán <strong>@(Model.RouteMeters == null ? "—" : Money.Format(Model.Total))</strong></div>
-            </section>
-            <div data-review-cart hidden>
-                <p role="alert" data-review-message></p>
-                <a class="btn-secondary" asp-action="Index">Sửa giỏ hàng</a>
-                <button type="button" class="btn-secondary" data-accept-cart>Tôi đã kiểm tra giỏ hàng</button>
-            </div>
-
-        </div>
-
         <div class="checkout-form-group checkout-payment">
             <label asp-for="PaymentMethod"></label>
             <select asp-for="PaymentMethod" aria-describedby="transfer-help">
@@ -161,12 +114,137 @@
                 </div>
             }
         </div>
+
+        <div class="checkout-form-group">
+            <label asp-for="Note"></label>
+            <textarea asp-for="Note" maxlength="500" rows="1" placeholder="Ví dụ, tầng 3, cổng bên hông" aria-describedby="delivery-note-help"></textarea>
+            <div class="dropoff-options" data-dropoffs hidden role="group" aria-label="Thêm nhanh ghi chú giao hàng">
+                @foreach (var note in new[] { "Gọi trước khi đến", "Giao tại sảnh", "Để ở bảo vệ", "Không lấy ống hút" })
+                {
+                    <button type="button" data-dropoff aria-pressed="false">@note</button>
+                }
+            </div>
+            <small id="delivery-note-help" role="status"></small>
+            <span asp-validation-for="Note" class="field-validation-error"></span>
+        </div>
+        @if (User.IsInRole("Admin"))
+        {
+            <div class="checkout-form-group assisted-field">
+                <label asp-for="PointsUserName">Tích điểm cho khách (tùy chọn)</label>
+                <input asp-for="PointsUserName" placeholder="Tên đăng nhập của khách" autocomplete="off" maxlength="64" aria-describedby="points-help" />
+                <small id="points-help">Đơn do quán đặt hộ. Tài khoản này chỉ nhận điểm khi giao xong, không có quyền xem hoặc hủy đơn.</small>
+                <span asp-validation-for="PointsUserName" class="field-validation-error"></span>
+            </div>
+        }
+        <div class="checkout-form-group">
+            <input type="hidden" asp-for="QuotedFee" />
+            <input type="hidden" asp-for="QuotedVoucher" />
+            <div data-loyalty-panel>
+                @if (Model.AvailableLoyaltyPercent > 0 && Model.AvailableLoyaltyCost > 0)
+                {
+                    var canRedeem = Model.AvailableLoyaltySavings > 0;
+                    <div class="loyalty-choice">
+                        <label>
+                            <input type="checkbox" data-use-points checked="@(canRedeem && !Model.SkipLoyalty)"
+                                   disabled="@(!canRedeem)" aria-describedby="points-benefit" />
+                            <strong>Dùng @Model.AvailableLoyaltyCost điểm giảm @(Model.AvailableLoyaltyPercent)%</strong>
+                        </label>
+                        <small id="points-benefit" role="status">
+                            @if (!canRedeem)
+                            {
+                                <text>Bạn được giữ điểm vì dùng điểm không giảm thêm tiền đơn này.</text>
+                            }
+                            else if (Model.SkipLoyalty)
+                            {
+                                <text>Bạn đang giữ điểm. Dùng điểm sẽ tiết kiệm thêm @Money.Format(Model.AvailableLoyaltySavings).</text>
+                            }
+                            else
+                            {
+                                <text>Tiết kiệm thêm @Money.Format(Model.AvailableLoyaltySavings). Đơn dùng điểm không tích điểm mới. Hủy đơn sẽ được hoàn điểm.</text>
+                            }
+                        </small>
+                    </div>
+                }
+            </div>
+            <div data-offer-list hidden>
+                <div data-offer-choice></div>
+                <details>
+                    <summary>Xem các mã khác</summary>
+                    <div data-offer-others></div>
+                </details>
+            </div>
+            <label asp-for="Voucher">Mã giảm giá (nếu có)</label>
+            <div class="shop-pair">
+                <input asp-for="Voucher" aria-describedby="voucher-error" data-invalid="@(Model.InvalidVoucher ? "yes" : "no")" maxlength="60" placeholder="Nhập mã ưu đãi" autocapitalize="characters" spellcheck="false" />
+                <button class="btn-secondary" type="submit" name="preview" value="true" data-preview>Áp dụng</button>
+            </div>
+            <span asp-validation-for="Voucher" id="voucher-error" role="alert"></span>
+            <div class="voucher-applied" hidden>
+                <span role="status"></span>
+                <button type="button" class="btn-secondary" data-clear-voucher>Bỏ mã</button>
+            </div>
+            <section class="checkout-bill" data-route="@Url.Action("Shipping")" data-remaining-ms="@Model.RouteRemainingMs"
+                     data-freeship="@(Model.FreeShippingDiscount.HasValue ? "yes" : "no")"
+                     data-base="@(Model.Total - Model.QuotedFee)"
+                     data-gross-fee="@(Model.RouteMeters.HasValue ? Model.FreeShippingDiscount ?? Model.QuotedFee : (int?)null)"
+                     data-offer-fee="@(Model.FreeShippingDiscount ?? Model.QuotedFee)"
+                     data-offers="@System.Text.Json.JsonSerializer.Serialize(Model.Offers)">
+                <details open>
+                    <summary><strong>Kiểm tra món</strong><span>@Model.Items.Sum(x => x.Quantity) phần</span></summary>
+                    @foreach (var item in Model.Items)
+                    {
+                        <div class="bill-item">
+                            <div><strong>@item.Name @item.Size</strong>
+                                <small>@DrinkLabel.Format(item.Sugar, item.Ice)</small>
+                                @if (!string.IsNullOrWhiteSpace(item.Note)) { <small>@item.Note</small> }
+                                <small>
+                                    @if (item.OriginalPrice > item.Price) { <del>@Money.Format(item.OriginalPrice.Value)</del> }
+                                    @Money.Format(item.Price) × @item.Quantity
+                                </small>
+                            </div>
+                            <b>@Money.Format(item.LineTotal)</b>
+                        </div>
+                    }
+                </details>
+                <div class="bill-line"><span>Tiền món</span><b>@Money.Format(originalTotal)</b></div>
+                @if (shopSaving > 0)
+                {
+                    <div class="bill-line"><span>Khuyến mãi của quán</span><b>−@Money.Format(shopSaving)</b></div>
+                }
+                @if (Model.LoyaltyDiscountAmount > 0)
+                {
+                    <div class="bill-line"><span>Ưu đãi thành viên · @Model.QuotedLoyaltyCost điểm</span><b>−@Money.Format(Model.LoyaltyDiscountAmount)</b></div>
+                }
+                @if (Model.QuotedVoucher > 0)
+                {
+                    <div class="bill-line" data-voucher-line><span>Mã giảm giá @Model.Voucher</span><b>−@Money.Format(Model.QuotedVoucher)</b></div>
+                }
+                <div class="bill-line"><span>Phí giao hàng <span data-distance>@(Model.RouteMeters is int m ? (m < 1000 ? $"· {m} m" : "· " + (m / 1000m).ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) + " km") : "")</span></span>
+                    <b data-fee-label>@(Model.RouteMeters == null ? "—" : Model.FreeShippingDiscount.HasValue ? "Freeship · 0đ" : Money.Format(Model.QuotedFee))</b>
+                </div>
+
+                <div class="bill-line shipping-saved" data-ship-saving hidden><span>Đã tiết kiệm phí giao</span><b></b></div>
+                <div class="bill-line shipping-saved" data-total-saving="@foodSaving" hidden><span>Bạn đã tiết kiệm</span><b></b></div>
+                <div class="checkout-dialog-total">Tổng thanh toán <strong>@(Model.RouteMeters == null ? "—" : Money.Format(Model.Total))</strong></div>
+            </section>
+            <div data-review-cart hidden>
+                <p role="alert" data-review-message></p>
+                <a class="btn-secondary" asp-action="Index">Sửa giỏ hàng</a>
+                <button type="button" class="btn-secondary" data-accept-cart>Tôi đã kiểm tra giỏ hàng</button>
+            </div>
+
+        </div>
+
+        @if (User.Identity?.IsAuthenticated != true)
+        {
+            <small class="guest-tracking">Dùng số điện thoại người nhận hoặc mã đơn để tra cứu cả đơn đã hủy. Giữ tab này để quản lý đơn.</small>
+        }
         <div class="modal-actions">
             <span id="checkout-state" data-count="@Model.Items.Sum(i => i.Quantity)" role="status"></span>
             <a class="btn-secondary" asp-action="Index">Về giỏ hàng</a>
             <p role="status" data-availability="@Url.Action("Availability", "Cart")" data-revision="@ViewData["ShopRevision"]" hidden="@(ViewData["Closed"] is not true)">Quán đang ngừng nhận đơn. Giỏ hàng và thông tin giao hàng được giữ lại.</p>
             <button type="button" class="btn-secondary" data-show-bill hidden>Xem lại món</button>
-            <button type="submit" class="btn-primary" data-checkout-submit aria-describedby="checkout-state" disabled="@(ViewData["Closed"] is true || Model.RouteMeters == null || Model.InvalidVoucher)">Xác nhận đặt hàng</button>
+            <button type="submit" class="btn-primary" data-checkout-submit aria-describedby="checkout-state" disabled="@(ViewData["Closed"] is true || Model.RouteMeters == null || Model.InvalidVoucher)">@(Model.PaymentMethod == "transfer" ? "Đặt đơn và xem chuyển khoản" : "Xác nhận đặt hàng")</button>
         </div>
     </form>
 </dialog>

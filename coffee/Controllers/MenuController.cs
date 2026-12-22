@@ -101,9 +101,19 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
 
     }
 
+    [HttpGet, AllowAnonymous, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Hours(CancellationToken cancellationToken)
+    {
+        var shop = await database.OnlineSettings.AsNoTracking()
+            .Where(s => s.Id == 1)
+            .Select(s => new OnlineSettings { Paused = s.Paused, Opens = s.Opens, Closes = s.Closes })
+            .SingleAsync(cancellationToken);
+        return Json(StoreHours.Current(shop));
+    }
+
     // GET /  hoặc  /Menu?category=ca-phe&q=sữa
     public async Task<IActionResult> Index(string? category, string? q, int page = 1, string? sort = null,
-        CancellationToken cancellationToken = default)
+        bool available = false, bool discount = false, CancellationToken cancellationToken = default)
     {
         var active = string.IsNullOrWhiteSpace(category) ? "all" : category;
         var keyword = System.Text.RegularExpressions.Regex.Replace(q?.Trim() ?? "", @"\s+", " ");
@@ -113,10 +123,20 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
         if (active != "all")
             items = items.Where(item => EF.Functions.Collate(item.CategoryId, "Latin1_General_100_BIN2") == active);
 
-        if (keyword.Length > 0)
+        if (available)
+            items = items.Where(item => !item.IsPaused && !item.IsSoldOut && (item.StockQuantity == null || item.StockQuantity > 0));
+        if (discount)
+            items = items.Where(item => item.DiscountPercent > 0);
+        ViewData["Available"] = available;
+        ViewData["Discount"] = discount;
+
+        // Match words independently, including e.g. "tra cam sa" in "Trà đào cam sả".
+        // Bound the number of SQL predicates for arbitrary search strings.
+        var terms = System.Text.RegularExpressions.Regex.Replace(keyword, @"(?i)\bcaf[eé]\b", "ca phe")
+            .Replace('đ', 'd').Replace('Đ', 'D').Split(' ', 10, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var search in terms.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var search = System.Text.RegularExpressions.Regex.Replace(keyword, @"(?i)\bcaf[eé]\b", "ca phe");
-            items = items.Where(item => EF.Functions.Collate(item.Name, "Latin1_General_100_CI_AI").Contains(search));
+            items = items.Where(item => EF.Functions.Collate(item.Name.Replace("đ", "d").Replace("Đ", "D"), "Latin1_General_100_CI_AI").Contains(search));
         }
 
         const int pageSize = MenuIndexViewModel.PageSize;
@@ -124,7 +144,7 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
         var itemCount = await items.CountAsync(cancellationToken);
         var pageCount = Math.Max(1, (int)Math.Ceiling(itemCount / (double)pageSize));
         page = Math.Clamp(page, 1, pageCount);
-        var ordered = items.OrderBy(item => item.IsPaused || item.IsSoldOut);
+        var ordered = items.OrderBy(item => item.IsPaused || item.IsSoldOut || item.StockQuantity == 0);
         if (sort == "popular")
         {
             var sales = database.Orders.Where(o => o.Status == OrderStatus.Delivered).SelectMany(o => o.Items);
@@ -134,9 +154,9 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
         else if (sort is "low" or "high")
         {
             var direction = sort == "low" ? 1 : -1;
-            ordered = ordered.ThenBy(item => direction * (long)(item.Sizes.OrderByDescending(s => s.Label == "M")
-                .ThenBy(s => s.Label).Select(s => (int?)s.Price).FirstOrDefault() ?? item.Price)
-                * (100 - (item.DiscountPercent ?? 0)));
+            // Match the lowest displayed size price, rounded as in MenuItem.SalePrice.
+            ordered = ordered.ThenBy(item => direction *
+                (((long)(item.Sizes.Min(s => (int?)s.Price) ?? item.Price) * (100 - (item.DiscountPercent ?? 0)) + 50) / 100));
         }
         List<MenuItem> visibleItems = itemCount == 0 ? [] : await ordered
             .ThenBy(item => item.Name).ThenBy(item => item.Id)
@@ -190,6 +210,23 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
         }
 
         return View(model);
+    }
+
+    [HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Portions([FromServices] CartService cart, [FromQuery] string[] ids,
+        CancellationToken cancellationToken)
+    {
+        if (ids.Length is 0 or > MenuIndexViewModel.PageSize || ids.Any(id => string.IsNullOrEmpty(id) || id.Length > 32))
+            return BadRequest();
+        var rows = await database.MenuItems.AsNoTracking().Where(item => ids.Contains(item.Id))
+            .Select(item => new { item.Id, Stock = item.IsSoldOut || item.IsPaused ? 0 : item.StockQuantity })
+            .ToListAsync(cancellationToken);
+        var selected = cart.GetItems().ToLookup(i => i.ItemId);
+        return Json(new
+        {
+            scope = CustomerIdentity.ViewScope(User),
+            items = rows.Select(row => new MenuPortions(row.Id, row.Stock, selected[row.Id].Sum(i => i.Quantity)))
+        });
     }
 
     [AllowAnonymous]

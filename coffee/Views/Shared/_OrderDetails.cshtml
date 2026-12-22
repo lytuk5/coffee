@@ -1,12 +1,13 @@
 @model Order
 @{
+    var admin = User.IsInRole("Admin");
     var managing = ViewContext.RouteData.Values["controller"]?.ToString() == "AdminOrders";
 }
 
 <div class="order-info">
 <dl class="order-contact">
-    <div><dt>Người nhận</dt><dd>@Model.CustomerName</dd></div>
-    <div><dt>Số điện thoại</dt><dd>@(Model.CanReorder ? CafeDuaHau.Services.Privacy.Phone(Model.CustomerPhone) : Model.CustomerPhone)</dd></div>
+    <div><dt>Người nhận</dt><dd>@(admin ? Model.CustomerName : CafeDuaHau.Services.Privacy.OrderName(Model.CustomerName))</dd></div>
+    <div><dt>Số điện thoại</dt><dd>@(admin ? Model.CustomerPhone : CafeDuaHau.Services.Privacy.OrderPhone(Model.CustomerPhone))</dd></div>
     <div><dt>Địa chỉ giao hàng</dt><dd>@(Model.CanReorder ? "Đã ẩn sau khi kết thúc đơn" : Model.DeliveryAddress)</dd></div>
     @if (!Model.CanReorder && !string.IsNullOrEmpty(Model.Note))
     {
@@ -60,8 +61,14 @@
                 }
             </td>
             <td>@item.Quantity</td>
-            <td>@Money.Format(item.Price)</td>
-            <td>@Money.Format(item.Price * item.Quantity)</td>
+            <td>
+                @if (item.OriginalPrice is int original && original > item.Price)
+                {
+                    <del>@Money.Format(original)</del><br />
+                }
+                @Money.Format(item.Price)
+            </td>
+            <td>@Money.Format((long)item.Price * item.Quantity)</td>
         </tr>
     }
     </tbody>
@@ -69,20 +76,15 @@
 
 @if (Model.RouteMeters is int meters)
 {
-    <p>Quãng đường @(meters < 1000 ? $"{meters} m" : (meters / 1000m).ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) + " km") · Phí giao @Money.Format(Model.DeliveryFee)</p>
+    <p>Quãng đường @(meters < 1000 ? $"{meters} m" : (meters / 1000m).ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) + " km")</p>
     @if (!Model.CanReorder && MapPin.Valid(Model.DeliveryPin))
     {
         var coordinates = Model.DeliveryPin!.Split(',');
         <a href="https://www.openstreetmap.org/?mlat=@coordinates[1]&amp;mlon=@coordinates[0]#map=18/@coordinates[1]/@coordinates[0]" target="_blank" rel="noreferrer">Xem điểm giao trên bản đồ ↗</a>
     }
 }
-else if (Model.Zone != null) { <p>Giao đến @Model.Zone · Phí giao @Money.Format(Model.DeliveryFee)</p> }
-else if (Model.DeliveryFee > 0) { <p>Phí giao hàng @Money.Format(Model.DeliveryFee)</p> }
-@if (Model.Voucher != null) { <p>Mã @Model.Voucher · −@Money.Format(Model.VoucherDiscount)</p> }
-@if (Model.LoyaltyDiscountPercent > 0)
-{
-    <p>Ưu đãi khách hàng thân thiết (@(Model.LoyaltyDiscountPercent)%): −@Money.Format(Model.LoyaltyDiscountAmount)</p>
-}
+else if (Model.Zone != null) { <p>Giao đến @Model.Zone</p> }
+<partial name="_OrderBill" model="OrderBill.From(Model)" />
 @if (Model.LoyaltyOrdersUsed > 0)
 {
     <p class="points-note">@(Model.Status == OrderStatus.Cancelled ? "Đã hoàn" : "Đã dùng") @Model.LoyaltyOrdersUsed điểm thân thiết@(Model.Status == OrderStatus.Delivered ? ". Đơn này không cộng thêm điểm." : "")</p>

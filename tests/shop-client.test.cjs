@@ -27,7 +27,7 @@ for (const [type,marked,other,resets] of [
 function page(sessionStorage, version="cart1", statuses=[200], address="Default address",postNavigation=null) {
     const timers = new Map(), requests = [], nodes = {}
     const node = key => nodes[key] ??= {value:"", dataset:{base:"100"}, classList:{remove(){},toggle(){}},
-        addEventListener(k,fn){this[k]=fn}, dispatchEvent(){}, setAttribute(){}, querySelector:node}
+        addEventListener(k,fn){this[k]=fn}, replaceChildren(){this.childElementCount=0}, dispatchEvent(){}, setAttribute(){}, querySelector:node}
     const form=node("form")
     if(postNavigation){
         form.dataset.postback="yes"
@@ -104,17 +104,17 @@ test("address change cancels delayed retry",async()=>{
     await p.timers.get(800)()
     assert.deepEqual(p.requests,["Default address","New address"])
 })
-test("whole order switches to approval after remaining 1s at 4:59",()=>{
+test("cancel action disappears after remaining 1s at 4:59",()=>{
     const {env,node,timers}=page(storage())
     const form=node("cancel")
     form.dataset.directMs="1000"
-    form.elements={requestApproval:{value:"false"}}
+    let removed=false
+    form.remove=()=>{removed=true}
     env.document.querySelector=k=>k==="[data-stages]"?{querySelectorAll:()=>[form]}:null
     vm.runInNewContext(online,env)
-    assert.equal(form.elements.requestApproval.value,"false")
+    assert.equal(removed,false)
     timers.get(1000)()
-    assert.equal(form.elements.requestApproval.value,"true")
-    assert.equal(node("button").textContent,"Yêu cầu hủy đơn")
+    assert.equal(removed,true)
 })
 
 for(const failure of ["offline","slow"]) test("shipping recovery without retyping: "+failure,async()=>{

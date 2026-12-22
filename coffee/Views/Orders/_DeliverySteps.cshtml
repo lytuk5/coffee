@@ -1,0 +1,24 @@
+@model OrderStatus
+@{
+    // Enum values follow the database, not the sequence in which a drink is delivered.
+    OrderStatus[] stages = [OrderStatus.Pending, OrderStatus.Preparing, OrderStatus.Shipping, OrderStatus.Delivered];
+    string[] labels = ["Đặt đơn", "Chuẩn bị", "Giao hàng", "Hoàn tất"];
+    var current = Array.IndexOf(stages, Model);
+}
+@if (current >= 0)
+{
+    <ol class="delivery-steps" aria-label="Tiến trình giao món" role="list">
+        @for (var i = 0; i < stages.Length; i++)
+        {
+            <li class="@(i < current ? "step-done" : null)" aria-current="@(i == current ? "step" : null)">
+                <span aria-hidden="true">
+                    @if (i < current || (i == current && Model == OrderStatus.Delivered))
+                    {
+                        <svg viewBox="0 0 16 16"><path d="m3 8 3 3 7-7"/></svg>
+                    }
+                </span>
+                @labels[i]
+            </li>
+        }
+    </ol>
+}

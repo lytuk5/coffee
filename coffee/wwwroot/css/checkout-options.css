@@ -1,0 +1,35 @@
+#checkout-dialog .dropoff-options:not([hidden]) { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+#checkout-dialog [data-dropoff] {
+    background:white; color:#205948; font:inherit; font-size:13px; font-weight:500;
+    padding:7px 11px; min-height:36px; border:1px solid #bbd5c9; border-radius:20px; cursor:pointer;
+}
+#checkout-dialog [data-dropoff][aria-pressed=true] { background:#09674f; color:white; border-color:#09674f; }
+#checkout-dialog [data-dropoff][aria-pressed=true]::before { content:"✓ "; }
+#checkout-dialog #delivery-note-help:not(:empty) { display:block; margin-top:6px; color:#9b3a26; }
+#checkout-dialog [data-offer-list] { margin:0 0 9px; }
+#checkout-dialog [data-offer-list] summary { font-size:14px; padding:9px 0; color:#155a48; cursor:pointer; }
+#checkout-dialog .delivery-offer {
+    display:flex; align-items:center; text-align:left; justify-content:space-between; width:100%;
+    gap:10px; cursor:pointer; color:#145b49; background:#fff; padding:10px 12px;
+    font:inherit; font-size:14px; border:1px solid #c9dfd5; border-radius:10px; margin-bottom:5px;
+}
+#checkout-dialog .delivery-offer span { min-width:0; overflow-wrap:anywhere; }
+#checkout-dialog .delivery-offer b { flex:none; font-weight:600; text-decoration:underline; text-underline-offset:3px; }
+#checkout-dialog .delivery-offer small {display:block; font-size:13px; margin:2px 0 0; color:#365c50; line-height:1.45;}
+#checkout-dialog .delivery-offer:disabled { cursor:default; background:#f4f6f5; color:#586862; }
+#checkout-dialog [data-offer-choice] .delivery-offer {background:#eaf8f0; border-color:#77bb9e;}
+#checkout-dialog :is(.delivery-offer,[data-dropoff]):focus-visible {outline:3px solid #24725e; outline-offset:2px;}
+#checkout-dialog .shipping-saved[hidden], #checkout-dialog [data-offer-list][hidden] {display:none;}
+#checkout-dialog .shipping-saved {color:#12654c; font-size:13px;}
+@media (pointer:coarse) {#checkout-dialog [data-dropoff] {min-height:42px;}}
+
+#checkout-dialog .loyalty-choice {
+    margin:4px 0 12px; padding:10px 12px; border-radius:10px;
+    background:#eef7f1; border:1px solid #c5dfcf; color:#144936;
+}
+#checkout-dialog .loyalty-choice label {display:flex;align-items:center;gap:10px;min-height:40px;margin:0;cursor:pointer;}
+#checkout-dialog .loyalty-choice input[type=checkbox] {
+    accent-color:#146949; width:20px; height:20px; flex:none; padding:0; margin:0; min-height:0;
+}
+#checkout-dialog .loyalty-choice small {display:block;line-height:1.5;color:#315748;font-size:13px;}
+#checkout-dialog [data-voucher-line] span {min-width:0;overflow-wrap:anywhere;}

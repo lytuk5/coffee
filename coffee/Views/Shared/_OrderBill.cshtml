@@ -1,0 +1,29 @@
+@model OrderBill
+@if (Model.OriginalTotal is long original && original > Model.Subtotal)
+{
+    <p>Giá gốc các món <span>@Money.Format(original)</span></p>
+    <p>Quán giảm <span>−@Money.Format(original - Model.Subtotal)</span></p>
+}
+<p>Tiền món <b>@Money.Format(Model.Subtotal)</b></p>
+@if (Model.LoyaltyAmount > 0)
+{
+    <p>Ưu đãi thành viên (@(Model.LoyaltyPercent)%) <span>−@Money.Format(Model.LoyaltyAmount)</span></p>
+}
+@if (Model.FreeShippingDiscount is int saved)
+{
+    <p>Phí giao ban đầu <span>@Money.Format(saved)</span></p>
+    <p>Mã @Model.Voucher · Freeship <span>@(saved > 0 ? $"Tiết kiệm {Money.Format(saved)} phí giao" : "Tuyến đã miễn phí giao")</span></p>
+}
+else if (Model.Voucher != null || Model.VoucherDiscount > 0)
+{
+    <p>@(Model.Voucher == null ? "Giảm giá" : $"Mã {Model.Voucher}") <span>@(Model.VoucherDiscount > 0 ? $"−{Money.Format(Model.VoucherDiscount)}" : "Không giảm thêm")</span></p>
+}
+<p>Phí giao hàng <span>@Money.Format(Model.DeliveryFee)</span></p>
+@{
+    var totalSaved = (Model.OriginalTotal ?? Model.Subtotal) - Model.Subtotal
+        + Model.LoyaltyAmount + Model.VoucherDiscount + (Model.FreeShippingDiscount ?? 0);
+}
+@if (totalSaved > 0 && Model.OriginalTotal.HasValue)
+{
+    <p class="bill-saved">Bạn đã tiết kiệm <b>@Money.Format(totalSaved)</b></p>
+}

@@ -1,0 +1,45 @@
+.cart-price-actions { display:flex; align-items:center; flex-wrap:wrap; gap:0 12px; }
+.cart-edit-trigger { display:inline-flex; align-items:center; gap:5px; min-height:42px; font-size:14px; color:var(--color-primary-dark); font-weight:600; }
+.cart-edit-trigger:hover { text-decoration:underline; }
+.cart-edit-result { display:block; color:var(--color-primary-dark); font-weight:500; scroll-margin:100px; }
+.cart-edit-dialog {
+    border:0;
+    margin:auto;
+    padding:clamp(16px,4vw,24px);
+    border-radius:18px;
+    width:min(420px,94vw);
+    max-height:92vh;
+    max-height:92dvh;
+    overflow:auto;
+    color:var(--color-text);
+    background:var(--color-bg-card);
+    box-shadow:0 16px 56px #0b2d2133;
+}
+.cart-edit-dialog::backdrop { background:#08261eb3; }
+.cart-edit-dialog h2 { margin:0; font-weight:600; font-size:20px; line-height:1.35; color:var(--color-primary-dark); }
+.cart-edit-dialog form { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
+.cart-edit-dialog [hidden] { display:none; }
+.cart-edit-dialog label { min-width:0; font-size:14px; font-weight:600; }
+.cart-edit-dialog .drink-options { margin:0; }
+.cart-edit-dialog label :is(textarea,select) {
+    display:block;
+    margin-top:5px;
+    border:1px solid #b6cfc4;
+    border-radius:10px;
+    width:100%;
+    min-height:44px;
+    padding:9px;
+    color:var(--color-text);
+    background:var(--color-bg);
+    font-size:16px;
+    font-weight:400;
+    resize:vertical;
+}
+.cart-edit-preview { border-radius:10px; background:#eaf6f0; padding:10px 12px; line-height:1.5; }
+.cart-edit-preview strong { color:var(--color-primary-dark); font-size:16px; font-variant-numeric:tabular-nums; }
+.cart-edit-preview small:not(:empty) { display:block; color:var(--color-text-muted); font-size:13px; }
+.cart-edit-buttons { display:grid; grid-template-columns:1fr 2fr; gap:10px; }
+.cart-edit-buttons button { min-height:46px; padding:10px 6px; }
+@media (max-width:360px) {
+    .cart-edit-dialog .drink-options { grid-template-columns:1fr; }
+}

@@ -4,23 +4,25 @@
 @{
     ViewData["Title"] = "Thực đơn";
     var (cartCount, cartTotal) = Cart.GetSummary();
+    var inCart = Cart.GetItems().ToLookup(line => line.ItemId);
+    var available = ViewData["Available"] is true;
+    var discount = ViewData["Discount"] is true;
+    var availableRoute = available ? "true" : null;
+    var discountRoute = discount ? "true" : null;
     var keywordRoute = string.IsNullOrEmpty(Model.Keyword) ? null : Model.Keyword;
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
 }
 
 @inject CafeDuaHau.Data.CafeDbContext Db
-@{ var shop = Db.OnlineSettings.Find(1)!; }
-@if (!shop.TakingOrders || shop.Opens != shop.Closes)
-{
-    <p class="shop-hours">@(shop.TakingOrders ? "Đang nhận đơn" : "Tạm ngừng nhận đơn") @if (!shop.Paused) { <span> · @shop.Opens.ToString("HH:mm") – @shop.Closes.ToString("HH:mm") hằng ngày</span> }</p>
-}
+@{ var shop = Db.OnlineSettings.Find(1)!; var hours = StoreHours.Current(shop); }
+<partial name="_StoreHours" model="hours" />
 <section class="coffee-hero" aria-labelledby="coffee-hero-title">
     <div class="coffee-hero-copy">
         <span class="hero-tag">Khám phá thực đơn đặc trưng của chúng tôi</span>
         <h1 id="coffee-hero-title">@Model.BannerTitle</h1>
         <p>@Model.BannerIntro</p>
         <div class="coffee-hero-actions">
-            <a class="btn-primary" href="#thuc-don">Đặt món ngay <span aria-hidden="true">→</span></a>
+            <a class="btn-primary" href="#thuc-don"><span data-store-cta>@(hours.Open ? "Đặt món ngay" : "Xem thực đơn")</span> <span aria-hidden="true">→</span></a>
             @if (User.IsInRole("Admin"))
             {
                 <button type="button" class="btn-secondary" aria-haspopup="dialog"
@@ -55,15 +57,21 @@
     </dialog>
 }
 
-<section id="thuc-don" class="view view-menu coffee-menu">
+<section id="thuc-don" class="view view-menu coffee-menu" data-portions-url="@Url.Action("Portions")">
     <div class="view-header">
         <h2>Thực đơn</h2>
-        @if (Model.ActiveCategory != "all" || !string.IsNullOrEmpty(Model.Keyword) || Model.Sort != "popular")
+        @if (available || discount || Model.ActiveCategory != "all" || !string.IsNullOrEmpty(Model.Keyword) || Model.Sort != "popular")
         {
             <a class="reset-menu" asp-action="Index" asp-fragment="thuc-don">Xóa bộ lọc ×</a>
         }
     </div>
 
+    @if (!User.IsInRole("Admin"))
+    {
+        <div data-store-hide hidden="@(!hours.Open)">
+            <partial name="_DeliveryEstimate" model="shop" />
+        </div>
+    }
     <form method="get" asp-controller="Menu" asp-action="Index" asp-fragment="thuc-don" class="menu-toolbar">
         <div class="coffee-menu-category">
             <label for="menu-category">Phân loại món</label>
@@ -80,7 +88,7 @@
             <label for="menu-search">Tìm món</label>
             <div class="coffee-menu-search-controls">
                 <input id="menu-search" type="search" name="q" value="@Model.Keyword" class="menu-search-input"
-                       placeholder="Tên món, ví dụ cà phê…" />
+                       placeholder="Ví dụ: ca phe, tra dao…" />
                 <button type="submit" class="btn-primary"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Tìm kiếm</button>
             </div>
         </div>
@@ -92,6 +100,11 @@
             <option value="high" selected="@(Model.Sort == "high")">Giá cao đến thấp</option>
             <option value="name" selected="@(Model.Sort == "name")">Tên món A–Z</option>
             </select>
+        </div>
+        <div class="menu-quick-filters" role="group" aria-label="Lọc nhanh">
+            <label><input type="checkbox" name="available" value="true" checked="@available" data-auto-submit />Còn hàng</label>
+            <label><input type="checkbox" name="discount" value="true" checked="@discount" data-auto-submit />Đang giảm giá</label>
+            <span>@Model.TotalItems món</span>
         </div>
     </form>
 
@@ -107,11 +120,15 @@
 
         @foreach (var item in Model.Items)
         {
+            var portions = new MenuPortions(item.Id, item.StockQuantity, inCart[item.Id].Sum(line => line.Quantity));
+            var selectable = item.IsAvailable;
+            var variesBySize = item.Sizes.Any(s => item.SalePrice(s.Price) != item.SalePrice(item.BasePrice));
+            var displayedPrice = variesBySize ? item.Sizes.Min(s => s.Price) : item.BasePrice;
             var sizesJson = JsonSerializer.Serialize(item.Sizes.Select(s => new { label = s.Label, price = item.SalePrice(s.Price) }));
             var cardImage = Model.CardImages.GetValueOrDefault(item.Id, item.ImageUrl);
 
-            <div id="mon-@item.Id" class="menu-item-card @(!item.IsAvailable ? "is-sold-out" : "")">
-                <a class="menu-item-image menu-detail-link" asp-action="Details" asp-route-id="@item.Id" asp-route-category="@Model.ActiveCategory" asp-route-sort="@Model.Sort" asp-route-q="@keywordRoute" asp-route-menuPage="@Model.Page">
+            <div id="mon-@item.Id" data-portions-id="@(selectable ? item.Id : null)" data-maximum="@portions.Maximum" class="menu-item-card @(!item.IsAvailable ? "is-sold-out" : "")">
+                <a class="menu-item-image menu-detail-link" asp-action="Details" asp-route-id="@item.Id" asp-route-category="@Model.ActiveCategory" asp-route-sort="@Model.Sort" asp-route-q="@keywordRoute" asp-route-menuPage="@Model.Page" asp-route-available="@availableRoute" asp-route-discount="@discountRoute">
                     <img src="@cardImage" alt="@item.Name" loading="lazy"
                          data-menu-fallback />
                     <partial name="_Badges" model="item" />
@@ -121,7 +138,7 @@
                     }
                 </a>
                 <div class="menu-item-info">
-                    <h3 class="menu-item-name"><a class="menu-detail-link" asp-action="Details" asp-route-id="@item.Id" asp-route-category="@Model.ActiveCategory" asp-route-sort="@Model.Sort" asp-route-q="@keywordRoute" asp-route-menuPage="@Model.Page">@item.Name</a></h3>
+                    <h3 class="menu-item-name"><a class="menu-detail-link" asp-action="Details" asp-route-id="@item.Id" asp-route-category="@Model.ActiveCategory" asp-route-sort="@Model.Sort" asp-route-q="@keywordRoute" asp-route-menuPage="@Model.Page" asp-route-available="@availableRoute" asp-route-discount="@discountRoute">@item.Name</a></h3>
                     @{
                         var sold = Model.SoldQuantities.GetValueOrDefault(item.Id);
                         var soldText = sold < 1000 ? sold.ToString() :
@@ -130,22 +147,31 @@
                     @if (sold > 0) {
                         <small class="menu-sold-count">Đã bán @soldText</small>
                     }
-                    <p class="menu-item-desc"><a asp-action="Details" asp-route-id="@item.Id" asp-route-category="@Model.ActiveCategory" asp-route-sort="@Model.Sort" asp-route-q="@keywordRoute" asp-route-menuPage="@Model.Page">@item.Description</a></p>
+                    <p class="menu-item-desc"><a asp-action="Details" asp-route-id="@item.Id" asp-route-category="@Model.ActiveCategory" asp-route-sort="@Model.Sort" asp-route-q="@keywordRoute" asp-route-menuPage="@Model.Page" asp-route-available="@availableRoute" asp-route-discount="@discountRoute">@item.Description</a></p>
                     <div class="menu-item-footer">
-                        <partial name="_Price" model="@((item.BasePrice, item.SalePrice(item.BasePrice), ""))" />
-                        <div class="menu-item-actions">
+                        <partial name="_Price" model="@((displayedPrice, item.SalePrice(displayedPrice), variesBySize ? "Từ " : ""))" />
+                        @if (selectable)
+                        {
+                            <small data-portions-hint hidden="@(portions.Hint == "")">@portions.Hint</small>
+                            <a asp-controller="Cart" asp-action="Index" data-check-portions hidden="@(portions.Maximum > 0 || portions.Selected == 0)">Xem giỏ hàng</a>
+                        }
+                        @if (selectable)
+                        {
+                            <small data-store-message hidden="@hours.Open">@hours.Title</small>
+                        }
+                        <div class="menu-item-actions" data-store-hide hidden="@(!hours.Open)">
                             <button type="button" class="btn-primary menu-card-action" aria-label="Thêm @item.Name vào giỏ"
                                     data-open-item data-mode="cart"
                                     data-drink="@(item.HasDrinkOptions ? "yes" : "no")" data-id="@item.Id" data-name="@item.Name" data-image="@cardImage"
                                     data-price="@item.SalePrice(item.Price)" data-sizes="@sizesJson"
-                                    disabled="@(!shop.TakingOrders || !item.IsAvailable)">
+                                    disabled="@(!hours.Open || !selectable || portions.Maximum == 0)">
                                 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h3l3 13h11l3-9H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>Thêm vào giỏ
                             </button>
                             <button type="button" class="btn-secondary menu-card-action" aria-label="Mua ngay @item.Name"
                                     data-open-item data-mode="buyNow"
                                     data-drink="@(item.HasDrinkOptions ? "yes" : "no")" data-id="@item.Id" data-name="@item.Name" data-image="@cardImage"
                                     data-price="@item.SalePrice(item.Price)" data-sizes="@sizesJson"
-                                    disabled="@(!shop.TakingOrders || !item.IsAvailable)">
+                                    disabled="@(!hours.Open || !selectable || portions.Maximum == 0)">
                                 Mua ngay
                             </button>
                         </div>
@@ -157,7 +183,7 @@
     @if (Model.TotalItems > 0)
     {
         var first = (Model.Page - 1) * MenuIndexViewModel.PageSize + 1;
-        string? Link(int n) => Url.Action("Index","Menu",new { category=Model.ActiveCategory, q=keywordRoute, sort=Model.Sort, page=n },null,null,"thuc-don");
+        string? Link(int n) => Url.Action("Index","Menu",new { category=Model.ActiveCategory, q=keywordRoute, sort=Model.Sort, page=n, available=availableRoute, discount=discountRoute },null,null,"thuc-don");
         <footer class="catalog-footer">
             <span>Hiển thị @first–@(first + Model.Items.Count - 1) trên @Model.TotalItems món</span>
             @if (Model.PageCount > 1)
@@ -207,18 +233,24 @@
             <label for="modal-qty-value">Số lượng:</label>
             <button type="button" class="qty-btn" aria-label="Giảm số lượng" data-qty="-1">-</button>
             <input type="number" id="modal-qty-value" name="quantity" class="quantity-input" value="1"
-                   min="1" max="99" step="1" inputmode="numeric" required />
+                   min="1" max="99" step="1" inputmode="numeric" aria-describedby="modal-portions" required />
             <button type="button" class="qty-btn" aria-label="Tăng số lượng" data-qty="1">+</button>
         </div>
 
+        <small id="modal-portions" role="status" hidden></small>
         <partial name="_DrinkOptions" />
         <textarea name="note" aria-label="Ghi chú món" class="modal-note-textarea" maxlength="200"
-                  placeholder="Ghi chú thêm (VD: ít đá, không đường...)"></textarea>
+                  placeholder="Ghi chú riêng cho món, ví dụ ít sữa"></textarea>
 
         <p class="cart-message" role="alert" hidden></p>
+        <p data-store-message role="status" hidden="@hours.Open">@hours.Title</p>
         <div class="modal-actions">
             <button type="button" class="btn-secondary" data-close-modal>Hủy</button>
-            <button type="submit" class="btn-primary" id="modal-confirm">Thêm vào giỏ</button>
+            <button type="submit" class="btn-primary" id="modal-confirm" disabled="@(!hours.Open)">Thêm vào giỏ</button>
         </div>
     </form>
 </dialog>
+
+@section Scripts {
+    <script src="~/js/menu-portions.js" asp-append-version="true"></script>
+}

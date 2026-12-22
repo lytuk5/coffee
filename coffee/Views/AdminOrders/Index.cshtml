@@ -9,6 +9,7 @@
 <section class="od" aria-labelledby="od-title">
     <div class="od-heading">
         <h1 id="od-title">Quản lý đơn hàng</h1>
+        <a class="od-button" asp-controller="Orders" asp-action="Index" asp-fragment="tra-cuu">Tra cứu đơn</a>
         <a class="od-button" asp-controller="Store" asp-action="Index">Cài đặt bán online</a>
         <button type="button" class="od-button" data-order-audio>Bật chuông</button>
         <a class="od-button od-primary" asp-controller="Menu" asp-action="Index">
@@ -87,9 +88,19 @@
                     </td>
                     <td class="od-code"><button type="button" data-show-dialog="order-@order.Id">#@code</button>
                         <small>@((order.CreatedAtUtc?.AddHours(7) ?? order.CreatedAt).ToString("dd/MM · HH:mm"))</small></td>
-                    <td class="od-customer"><strong title="@order.CustomerName">@order.CustomerName</strong><small>@CafeDuaHau.Services.Privacy.Phone(order.CustomerPhone)</small></td>
+                    <td class="od-customer"><strong title="@order.CustomerName">@order.CustomerName</strong><small>@CafeDuaHau.Services.Privacy.Phone(order.CustomerPhone)</small><small>@Order.OriginLabel(order.CreatedByStaff, order.AssistedCustomerId, order.CustomerAccountId)</small></td>
                     <td class="od-money">@Money.Format(order.TotalAmount)</td>
-                    <td class="od-payment">@method<small class="@(order.AwaitsTransfer ? "od-wait" : "")">@payment</small></td>
+                    <td class="od-payment">@method<small class="@(order.AwaitsTransfer ? "od-wait" : "")">
+                        @if (paid && order.Status == OrderStatus.Cancelled && !order.BankTransferDemo && order.PaymentMethod == "transfer" && order.TotalAmount > 0)
+                        {
+                            <a asp-action="Operations" asp-route-tab="@(order.RefundRecorded ? "refunded" : "refunds")" asp-route-q="@order.Id">@payment →</a>
+                        }
+                        else if (CafeDuaHau.Services.OrderRepository.CanRecordLateTransfer(order))
+                        {
+                            <a asp-action="History" asp-route-id="@order.Id" asp-fragment="late-transfer">Tiền đến muộn?</a>
+                        }
+                        else { @payment }
+                    </small></td>
                     <td class="od-state"><span class="od-pill od-@order.Status">@order.Status.Label()</span></td>
                     <td class="od-actions">
                         <div>
@@ -127,6 +138,7 @@
             </div>
             <p>@order.Status.Label() · @order.CreatedAt.ToString("HH:mm dd/MM/yyyy")</p>
             @if (order.BankTransferTransactionId is long tx) { <p>Giao dịch SePay #@tx</p> }
+            <p>@Order.OriginLabel(order.CreatedByStaff, order.AssistedCustomerId, order.CustomerAccountId)</p>
             @if (order.AssistedCustomerId is Guid recipient && Model.Recipients.TryGetValue(recipient, out var username))
             {
                 <p>Đặt hộ · @username · @(order.Status == OrderStatus.Delivered ? "Đã cộng 1 điểm" : order.Status == OrderStatus.Cancelled ? "Không cộng điểm" : "Cộng 1 điểm khi giao xong")</p>

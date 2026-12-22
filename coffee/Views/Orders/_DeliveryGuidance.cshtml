@@ -1,0 +1,83 @@
+@model Order
+@{
+    var code = Model.Id[^6..].ToUpperInvariant();
+    var admin = User.IsInRole("Admin");
+    var denied = Model.CancellationDeniedUtc.HasValue && !Model.CanReorder;
+    var paid = Model.TransferConfirmedAtUtc.HasValue && !Model.BankTransferDemo;
+    var chat = false;
+    string? tip = null;
+    string? support = null;
+    if (Model.CancellationPending)
+    {
+        tip = $"{Model.Status.Label()} · Đơn vẫn có hiệu lực đến khi quán duyệt hủy. Nếu đổi ý, hãy nhắn quán.";
+        if (Model.Status == OrderStatus.Shipping) support = "Kiểm tra thay đổi điểm giao";
+        chat = true;
+    }
+    else if (!Model.AwaitsTransfer)
+    {
+        switch (Model.Status)
+        {
+            case OrderStatus.Pending:
+                tip = "Đơn đang chờ quán bắt đầu chuẩn bị. Nếu cần sửa món, hãy nhắn quán ngay.";
+                break;
+            case OrderStatus.Preparing:
+                tip = "Quán đang chuẩn bị món. Nếu địa chỉ chưa đúng, hãy nhắn quán trước khi giao.";
+                break;
+            case OrderStatus.Shipping:
+                tip = Model.TotalAmount == 0 ? "Giữ điện thoại bên mình. Đơn này không cần thanh toán." :
+                    paid ? "Giữ điện thoại bên mình. Bạn đã trả tiền, không cần thanh toán khi nhận món." :
+                    Model.PaymentMethod == "cash" ? $"Giữ điện thoại bên mình và chuẩn bị {Money.Format(Model.TotalAmount)} tiền mặt khi nhận món." :
+                    "Giữ điện thoại bên mình để nhận món.";
+                support = "Kiểm tra thay đổi điểm giao";
+                break;
+            case OrderStatus.Delivered:
+                var at = Model.DeliveredAtUtc?.AddHours(7);
+                tip = at.HasValue ? $"Giao xong lúc {at:HH:mm · dd/MM/yyyy}." : null;
+                support = "Báo sự cố và xem phản hồi";
+                break;
+            case OrderStatus.Cancelled:
+                tip = paid ? Model.RefundRecorded
+                        ? "Nếu tài khoản chưa nhận được khoản hoàn, hãy nhắn quán để kiểm tra."
+                        : "Quán cần hoàn lại số tiền đã nhận. Bạn có thể nhắn quán để hỏi tiến độ."
+                    : Model.PaymentMethod == "transfer" && !Model.BankTransferDemo
+                        ? "Không chuyển thêm tiền. Nếu tài khoản đã bị trừ tiền, hãy nhắn quán để đối chiếu."
+                        : "Bạn có thể đặt lại đơn này. Hãy kiểm tra giá và món còn bán trước khi xác nhận.";
+                chat = Model.PaymentMethod == "transfer" && !Model.BankTransferDemo;
+                break;
+        }
+    }
+    // The manual transfer panel already has its own support button.
+    chat = !admin && !(Model.AwaitsTransfer && Model.ManualTransfer) &&
+        (chat || Model.AwaitsTransfer || denied);
+}
+@if (!Model.CancellationPending)
+{
+    <partial name="_DeliverySteps" model="Model.Status" />
+}
+@if (tip != null || support != null || chat || denied)
+{
+    <div class="delivery-guidance @(Model.Status == OrderStatus.Cancelled || Model.CancellationPending ? "delivery-stop" : null)">
+        @if (tip != null || Model.Status == OrderStatus.Delivered || denied)
+        {
+            <div>
+                @if (denied)
+                {
+                    <p role="status">Quán đã từ chối yêu cầu hủy. Vui lòng liên hệ quán nếu cần hỗ trợ.</p>
+                }
+                @if (tip != null) { <p>@tip</p> }
+                @if (Model.Status == OrderStatus.Delivered)
+                {
+                    <p>Thiếu món, sai món hoặc đồ uống bị đổ? Chụp ảnh để gửi quán kiểm tra.</p>
+                }
+            </div>
+        }
+        @if (support != null)
+        {
+            <a class="pay-btn" asp-controller="DeliverySupport" asp-action="Index" asp-route-id="@Model.Id">@support</a>
+        }
+        @if (chat)
+        {
+            <button type="button" class="pay-btn" data-contact-order="@code">Nhắn quán</button>
+        }
+    </div>
+}

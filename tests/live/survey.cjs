@@ -13,7 +13,7 @@ require('./qa.cjs')(async ({page,go,login,test,assert})=>{
                 assert.equal(await p.inputValue(selector),value)
             }
             await go(p,'/Menu')
-            const [response]=await Promise.all([p.waitForNavigation(),p.locator('.menu-detail-link').first().click()])
+            const [response]=await Promise.all([p.waitForResponse(r=>r.request().isNavigationRequest() && new URL(r.url()).pathname.includes('Details')),p.locator('.menu-detail-link').first().click()])
             assert.equal(response.status(),200)
             assert(new URL(p.url()).pathname.includes('Details'))
         })

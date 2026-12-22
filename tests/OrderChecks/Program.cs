@@ -17,8 +17,15 @@ void Check(bool ok, string name)
     if (!ok) throw new InvalidOperationException(name);
     Console.WriteLine("PASS " + name);
 }
+// Verify SQL Server migration metadata without opening a database connection.
+using (var sqlModel = new CafeDbContext(new DbContextOptionsBuilder<CafeDbContext>()
+    .UseSqlServer("Server=(localdb)\\MSSQLLocalDB;Database=CafeDuaHauTest_ModelOnly;Integrated Security=true").Options))
+{
+    Check(!sqlModel.Database.HasPendingModelChanges(), "SQL Server migration snapshot matches model");
+    Check(sqlModel.Database.GetMigrations().Contains("20261222000003_FreeShippingDiscount"), "free shipping migration registered");
+}
 var shop = new OnlineSettings { Opens = new(22,0), Closes = new(2,0), PricePerKm = 5000, FreeKm = 2, Coupons = "SALE=10" };
-Check(shop.Vouchers["sale"] == 10, "19 voucher case");
+Check(shop.ReadVouchers()["sale"] == 10, "19 voucher case");
 Check(!shop.IsOpen(new(21,0)), "25 before open");
 Check(shop.IsOpen(new(22,0)), "26 at open");
 Check(shop.IsOpen(new(0,0)) && shop.IsOpen(new(1,0)), "27 midnight");
@@ -47,6 +54,40 @@ pricing.PricePerKm=0;
 Check(Quote()==null && model.Total==0,"21 zero bill");
 pricing.Coupons="SALE=50";
 Check(Quote()==null && model.Total==20000 && model.QuotedVoucher==20000,"22 recalculate voucher");
+pricing.Coupons="SALE=50\nSHIP=FREESHIP";
+model.AvailableLoyaltyPercent = 10;
+model.AvailableLoyaltyCost = 5;
+pricing.Coupons = "SALE=100";
+Check(Quote()==null && model.AvailableLoyaltySavings==0 && model.QuotedLoyaltyCost==0 &&
+    model.QuotedLoyaltyPercent==0 && model.QuotedVoucher==40000 && model.Total==0, "voucher covers full subtotal without spending points");
+pricing.Coupons = "SALE=50\nSHIP=FREESHIP";
+model.SkipLoyalty = true;
+Check(Quote()==null && model.QuotedLoyaltyCost==0 && model.AvailableLoyaltySavings==2000 &&
+    model.Total==20000, "saving points recalculates voucher");
+model.SkipLoyalty = false;
+Check(Quote()==null && model.QuotedLoyaltyCost==5 && model.QuotedLoyaltyPercent==10 &&
+    model.QuotedVoucher==18000 && model.Total==18000, "points reduce subtotal before voucher");
+model.Voucher = " ship ";
+Check(Quote()==null && model.FreeShippingDiscount==0 && model.QuotedFee==0 && model.Total==36000,
+    "already free route does not discount food");
+pricing.PricePerKm=5000;
+Check(Quote()==null && model.FreeShippingDiscount==15000 && model.QuotedVoucher==0 && model.QuotedFee==0 && model.Total==36000,
+    "free shipping removes delivery fee only after points");
+model.Voucher = "sale";
+Check(Quote()==null && model.FreeShippingDiscount==null && model.QuotedVoucher==18000 && model.QuotedFee==15000 && model.Total==33000,
+    "switching to percentage restores full delivery fee");
+Check(model.Offers.Count == 0, "legacy vouchers stay private");
+var publicCodes = CouponInput.Read(pricing.Coupons);
+publicCodes[0].ShowAtCheckout = true;
+pricing.Coupons = CouponInput.Serialize(publicCodes, out var publicError);
+Check(publicError == null && Quote() == null && model.Offers.Single() is { Code: "SALE", Amount: 18000, Percent: 50 },
+    "visible discount uses net subtotal after membership");
+publicCodes[1].ShowAtCheckout = true;
+pricing.Coupons = CouponInput.Serialize(publicCodes, out publicError);
+Check(publicError == null && Quote() == null && model.Offers[1].Percent == null &&
+    CouponInput.Read(pricing.Coupons).All(c => c.ShowAtCheckout), "shipping suggestion survives settings roundtrip");
+pricing.Coupons = "SALE=50\nSHIP=FREESHIP";
+model.Voucher = "SHIP";
 pricing.Paused=true;
 Check(Quote()!=null,"closed during checkout");
 pricing.Paused=false;
@@ -59,7 +100,7 @@ connection.CreateCollation("Latin1_General_100_CI_AS", StringComparer.OrdinalIgn
 var options = new DbContextOptionsBuilder<CafeDbContext>().UseSqlite(connection).Options;
 using var db = new CafeDbContext(options);
 db.Database.EnsureCreated();
-db.Database.ExecuteSqlRaw("CREATE TABLE OrderEvents(OrderId TEXT, Actor TEXT, Detail TEXT)");
+db.Database.ExecuteSqlRaw("CREATE TABLE OrderEvents(OrderId TEXT, Actor TEXT, Detail TEXT, IsRefund INTEGER DEFAULT 0, OccurredUtc TEXT DEFAULT CURRENT_TIMESTAMP); CREATE TABLE TransferReviews(TransactionId INTEGER,OrderId TEXT,Amount INTEGER,Expected INTEGER,Reason TEXT,ReceivedUtc TEXT,Resolution TEXT,ResolvedUtc TEXT,ResolvedBy TEXT)");
 var repo = new OrderRepository(db);
 var account = Guid.NewGuid();
 db.CustomerAccounts.Add(new() { Id=account, UserName="demo" });
@@ -91,6 +132,7 @@ transfer.TransferReportedAtUtc=DateTime.UtcNow;
 var manual=Seed(Pending,30000);
 manual.PaymentMethod="transfer";
 manual.ManualTransfer=true;
+manual.CreatedAtUtc=DateTime.UtcNow;
 var late=Seed(Pending);
 late.CreatedAtUtc=DateTime.UtcNow.AddMinutes(-5);
 late.LoyaltyOrdersUsed=2;
@@ -129,7 +171,10 @@ Check(repo.SetStatus(full.Id,Cancelled,false,Pending)==StockLimitExceeded && Sto
 db.MenuItems.Where(i=>i.Id==item.Id).ExecuteUpdate(u=>u.SetProperty(i=>i.StockQuantity,null as int?));
 var owner=new OrderOwner(account,null);
 Check(repo.Find(gift.Id,owner)==null && repo.GetPoints(account)==1,"13 assisted points without ownership");
-Check(repo.Cancel(late.Id,owner,false)==Requested,"37 deadline becomes request");
+Check(repo.Cancel(late.Id,owner,false)==Unchanged && repo.Cancel(late.Id,owner,true)==Unchanged &&
+    repo.Find(late.Id,owner) is { Status:Pending,CancellationRequestId:null } && repo.GetPoints(account)==1,"37 reject late cancellation and approval");
+db.Orders.Where(o=>o.Id==late.Id).ExecuteUpdate(u=>u.SetProperty(o=>o.CreatedAtUtc,DateTime.UtcNow));
+Check(repo.Cancel(late.Id,owner,true)==Requested,"timely review request");
 var ticket=db.Orders.AsNoTracking().Single(o=>o.Id==late.Id).CancellationRequestId!.Value;
 Check(repo.ReviewCancellation(late.Id,ticket,true,false,false,false,"demo")==Updated &&
     repo.ReviewCancellation(late.Id,ticket,false,false,false,false,"demo")==Unchanged,"38 only first decision");
@@ -222,7 +267,7 @@ var http = new DefaultHttpContext { User=new ClaimsPrincipal(new ClaimsIdentity(
     new Claim(ClaimTypes.Role,"Customer"), new Claim(ClaimTypes.NameIdentifier,account.ToString("N"))],"test")) };
 var accessor=new HttpContextAccessor { HttpContext=http };
 var cart=new CartService(accessor,db);
-var controller=new OrdersController(repo,db,cart,null!,null!) {
+var controller=new OrdersController(repo,db,cart,null!,null!,protection) {
     ControllerContext=new() { HttpContext=http }, TempData=new TempDataDictionary(http,new FakeTemp()) };
 List<CartItem> Rows(int n)=>Enumerable.Range(0,n).Select(x=>new CartItem { ItemId=item.Id,Note=x.ToString(),Quantity=1 }).ToList();
 cart.Save(Rows(50));
@@ -248,20 +293,112 @@ catch(CartConflictException) { db.ChangeTracker.Clear(); Check(cart.GetItems().C
 
 db.ChangeTracker.Clear();
 var guestHttp=new DefaultHttpContext { Session=new EmptySession() };
-var guest=new OrdersController(repo,db,cart,null!,null!) {
+var guest=new OrdersController(repo,db,cart,null!,null!,protection) {
     ControllerContext=new() { HttpContext=guestHttp }, TempData=new TempDataDictionary(guestHttp,new FakeTemp()) };
+var sampleName = "Nguyễn Hạ Vy";
+var sampleAddress = "10 Đường Thử Nghiệm, Phường 5, Quận 3, Thành phố Hồ Chí Minh";
 foreach (var prefix in new[]{'a','b'})
-    db.Orders.Add(new Order { Id=new string(prefix,26)+"abcdef",CustomerPhone="0000000000",CustomerKey=new string(prefix,64) });
+    db.Orders.Add(new Order { Id=new string(prefix,26)+"abcdef",CustomerPhone="0000000000",CreatedByStaff=false,CustomerKey=new string(prefix,64),
+        CustomerName=sampleName, DeliveryAddress=sampleAddress, PaymentMethod="transfer",
+        CreatedAt=new(2026,2,prefix=='a'?1:2,10,30,0), DeliveryFee=5000, TotalAmount=63000,
+        Items=[new OrderItem { ItemId=item.Id, Name="Cà phê sữa", Size="M", Price=29000, Quantity=2, Sugar=25, Ice=50, Note="Ít sữa đặc" }] });
+foreach (var entry in db.ChangeTracker.Entries<OrderItem>())
+    entry.Property<int>("Id").CurrentValue=++lineId;
 db.SaveChanges();
 await guest.Lookup("ABCDEF");
 Check(guest.ViewData["LookupFailed"] is true && guest.ViewData["LookupResult"]==null,"16 ambiguous suffix");
-await guest.Lookup(new string('a',26)+"abcdef");
-Check(guest.ViewData["LookupFailed"] is false && guest.ViewData["LookupResult"]?.ToString()?.Contains("#ABCDEF")==true,"15-16 full order code");
+await guest.Lookup("#"+new string('a',26)+"ABCDEF");
+OrderLookupPage LookupResult(OrdersController c) => (OrderLookupPage)c.ViewData["LookupResult"]!;
+Check(LookupResult(guest).Orders.Single() is { Code:"ABCDEF", Total:null, Phone:null, Name:null, Address:null, Payment:null, Items.Count:0 }, "public code shows a summary without recipient data");
 await guest.Lookup("0000000000");
-Check(guest.ViewData["LookupFailed"] is false && guest.ViewData["LookupResult"]?.ToString()?.StartsWith("Đơn gần nhất")==true,"15-16 latest guest order by phone");
+Check(LookupResult(guest).Orders.All(o => o.Total == null && o.Name == null && o.Phone == null && o.Items.Count == 0)
+    && LookupResult(guest).Total == 2, "public guest history has no private details");
+guestHttp.Session=new EmptySession(new string('a',64));
+await guest.Lookup("#"+new string('a',26)+"ABCDEF");
+var receipt=LookupResult(guest).Orders.Single();
+Check(guest.ViewData["LookupFailed"] is false && receipt.Code=="ABCDEF","15-16 full order code");
+Check(receipt.Name=="N*** H*** V***" && receipt.Phone=="00*****000" &&
+    receipt.Address=="***, Phường 5, Quận 3, Thành phố Hồ Chí Minh" && guest.ViewData["LookupInput"]==null,"guest masks contact and street");
+Check(LookupResult(guest).Images[item.Id] == item.ImageUrl, "lookup menu image");
+Check(receipt.Placed==new DateTime(2026,2,1,10,30,0) && receipt.Total==63000 && receipt.Payment=="Chuyển khoản" &&
+    receipt.Items.Single()==new LookupItem(item.Id,"Cà phê sữa","M",29000,2,"Đường 25% · Đá 50%","Ít sữa đặc"),"lookup order items, date, total and method");
+await guest.Lookup("000 000-00.00");
+Check(LookupResult(guest).Orders.Single(o=>o.Total.HasValue).Placed.Day==1,"phone details isolated by session");
+await guest.Lookup(old.Id);
+Check(guest.ViewData["LookupResult"]==null,"member order not public");
+await controller.Lookup(old.Id);
+Check(LookupResult(controller).Orders.Single().Phone=="00*****000","member masks phone on own order");
+await controller.Lookup(new string('a',26)+"abcdef");
+Check(controller.ViewData["LookupResult"]==null,"customer scope excludes guest orders");
+guestHttp.User=new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role,"Admin")],"test"));
+await guest.Lookup(new string('a',26)+"abcdef");
+var unmasked=LookupResult(guest).Orders.Single();
+Check(unmasked.Name==sampleName && unmasked.Phone=="0000000000" && unmasked.Address==sampleAddress,"admin sees full recipient");
+guestHttp.User=new ClaimsPrincipal();
+guestHttp.Session=new EmptySession(new string('f',64));
+for(var n=0;n<11;n++) db.Orders.Add(new Order {
+    Id=new string('e',26)+n.ToString("x6"),CreatedByStaff=false,CustomerPhone="0901234567",CustomerKey=new string('f',64),
+    CreatedAt=new DateTime(2026,2,1),CustomerName="Ý",DeliveryAddress="123 đường A" });
+db.SaveChanges();
+await guest.Lookup("#00000A");
+Check(LookupResult(guest).Orders.Single() is { Code:"00000A",Name:"***",Address:"***" },"unique short code, single letter, unstructured address");
+await guest.Lookup("0901234567");
+var results=LookupResult(guest);
+Check(results is {Total:11,Pages:2,Orders.Count:10,Cursor:not null} && !results.Cursor.Contains("0901234567"),"phone pagination");
+db.Orders.Add(new Order { Id=new string('e',26)+"00000b",CustomerPhone="0901234567",
+    CustomerKey=new string('f',64),CreatedByStaff=false,CreatedAt=new DateTime(2026,2,1) });
+db.SaveChanges();
+await guest.Lookup(null, results.Cursor, 2);
+Check(LookupResult(guest).Orders.Single().Code=="000000","second phone results page");
+await guest.Lookup(null, LookupResult(guest).Cursor, 1);
+Check(LookupResult(guest).Orders.Select(o=>o.Code).SequenceEqual(results.Orders.Select(o=>o.Code)),"no duplicates on back after concurrent insert at same timestamp");
+guestHttp.Session=new EmptySession(new string('d',64));
+await guest.Lookup(null, results.Cursor, 2);
+Check(guest.ViewData["LookupResult"]==null,"paging token bound to owner");
+var assistedPhone="0901234001";
+foreach (var staff in new bool?[]{null,true})
+    db.Orders.Add(new Order {Id=Guid.NewGuid().ToString("N"),CreatedByStaff=staff,CustomerPhone=assistedPhone,
+        CustomerKey=new string('c',64),CreatedAt=DateTime.UtcNow});
+db.SaveChanges();
+await guest.Lookup(assistedPhone);
+Check(guest.ViewData["LookupFailed"] is true && guest.ViewData["LookupResult"]==null,"staff without points and unknown legacy excluded");
+guestHttp.Session=new EmptySession(new string('c',64));
+await guest.Lookup(assistedPhone);
+Check(LookupResult(guest).Orders.Single().Origin=="Đơn cũ chưa rõ nguồn","legacy owner keeps own history");
+Check(Privacy.OrderArea("81 Nguyễn Huệ, P. Bến Nghé, Q. 1, TP.HCM")=="***, Phường Bến Nghé, Quận 1, Thành phố HCM" &&
+    Privacy.OrderArea("31 Test, P.3, Q12, TP. Hà Nội, 0900000009")=="***, Phường 3, Quận 12, Thành phố Hà Nội","abbreviated area only");
+await guest.Lookup(null, "expired", 2);
+Check(guest.ViewData["LookupResult"]==null && guest.ViewData["LookupFailed"] is true,"invalid page token rejected");
+await guest.Lookup("not a code");
+Check(guest.ViewData["LookupResult"]==null && guest.ViewData["LookupFailed"] is true,"invalid search clears results");
 db.CustomerAccounts.Where(c=>c.Id==account).ExecuteUpdate(u=>u.SetProperty(c=>c.PhoneNumber,"0000000001"));
 Check(db.Orders.AsNoTracking().Single(o=>o.Id==old.Id).CustomerPhone==old.CustomerPhone,"18 phone snapshot");
 
+foreach (var isManual in new[]{true,false})
+{
+    var wire=Seed(Pending,39000);
+    wire.PaymentMethod="transfer";
+    wire.ManualTransfer=isManual;
+    wire.CreatedAtUtc=DateTime.UtcNow.AddMinutes(-6);
+    wire.TransferConfirmedAtUtc=DateTime.UtcNow.AddMinutes(-5);
+    var line=Line("paid");
+    wire.Items.Add(line);
+    db.ChangeTracker.DetectChanges();
+    db.Entry(line).Property<int>("Id").CurrentValue=++lineId;
+    db.SaveChanges();
+    db.ChangeTracker.Clear();
+    var left=Stock();
+    Check(repo.Cancel(wire.Id,owner,false)==Unchanged && repo.Cancel(wire.Id,owner,true)==Unchanged &&
+        repo.Find(wire.Id,owner) is { Status:Pending,CancellationRequestId:null } && Stock()==left,"expired paid order stays active "+isManual);
+    db.Orders.Where(o=>o.Id==wire.Id).ExecuteUpdate(u=>u.SetProperty(o=>o.CreatedAtUtc,DateTime.UtcNow.AddMinutes(-4)));
+    Check(repo.Cancel(wire.Id,new(Guid.NewGuid(),null),true)==Unchanged,"foreign paid order blocked "+isManual);
+    Check(repo.Cancel(wire.Id,owner,isManual)==PaidCancellation &&
+        repo.Cancel(wire.Id,owner,false)==Unchanged && Stock()==left+1 &&
+        repo.Find(wire.Id,owner) is {Status:Cancelled,TransferConfirmedAtUtc:not null,CancellationRequestId:null},
+        "confirmed transfer cancels once "+isManual);
+    Check(repo.Operations("refunds",wire.Id,1).Refunds.Single().TotalAmount==39000,
+        "cancelled transfer enters refund ledger "+isManual);
+}
 MenuReview Review()=>new() { MenuItemId=item.Id,CustomerAccountId=account,Rating=5,Comment="demo" };
 db.MenuReviews.Add(Review());
 db.SaveChanges();
@@ -274,7 +411,7 @@ catch(DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteE
     Check(db.MenuReviews.Count(r=>r.CustomerAccountId==account && r.MenuItemId==item.Id)==1,"57 unique review");
 }
 
-class EmptySession : ISession
+class EmptySession(string? guestKey=null) : ISession
 {
     public bool IsAvailable=>true;
     public string Id=>"test";
@@ -282,7 +419,7 @@ class EmptySession : ISession
     public void Clear() {}
     public void Remove(string key) {}
     public void Set(string key,byte[] value)=>throw new NotSupportedException();
-    public bool TryGetValue(string key,out byte[] value) { value=null!; return false; }
+    public bool TryGetValue(string key,out byte[] value) { if (key=="guest:orders" && guestKey!=null) { value=System.Text.Encoding.UTF8.GetBytes(guestKey); return true; } value=null!; return false; }
     public Task LoadAsync(CancellationToken token=default)=>Task.CompletedTask;
     public Task CommitAsync(CancellationToken token=default)=>Task.CompletedTask;
 }

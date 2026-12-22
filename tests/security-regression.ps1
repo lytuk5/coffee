@@ -144,6 +144,7 @@ $placed = Send-Form '/Cart/Checkout' $checkout @{
     DeliveryPin=$pin; RouteToken=($quote.Content | ConvertFrom-Json).token
     CheckoutToken = Find-Field $checkout 'CheckoutToken'
     QuotedLoyaltyPercent = Find-Field $checkout 'QuotedLoyaltyPercent'
+    QuotedLoyaltyCost = Find-Field $checkout 'QuotedLoyaltyCost'
     RecipientName='Test'; RecipientPhone='0912345678'; Address='Ben xe An Suong'; PaymentMethod='transfer'
 }
 $id=Find-Field $placed 'id'

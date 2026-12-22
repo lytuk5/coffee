@@ -45,14 +45,15 @@ public partial class AdminOrdersController(OrderRepository orders, CafeDbContext
     }
 
     [HttpPost]
-    public IActionResult RejectManualTransfer(string id, bool? reported, bool checkedStatement, int page = 1)
+    public IActionResult RejectManualTransfer(string id, bool? reported, bool checkedStatement, int page = 1,
+        string? q = null, OrderStatus? stage = null, string? payment = null)
     {
         if (ModelState.IsValid && checkedStatement && reported.HasValue &&
             orders.RejectManualTransfer(id, reported.Value, User.Identity?.Name ?? "Admin") == OrderStatusUpdateResult.Updated)
             TempData["Success"] = "Đã hủy đơn sau khi đối chiếu sao kê và hoàn tồn kho.";
         else
             TempData["Error"] = "Chưa thể hủy. Hãy tải lại đơn và kiểm tra sao kê.";
-        return RedirectToAction(nameof(Index), new { page });
+        return RedirectToAction(nameof(Index), new { q, stage, payment, page });
     }
 
     [HttpPost]
@@ -72,7 +73,7 @@ public partial class AdminOrdersController(OrderRepository orders, CafeDbContext
         int page = 1, bool waitingTransfer = false, bool transferConfirmed = false, OrderStatus? expectedStatus = null, [FromForm(Name = "consumed")] Dictionary<string, int>? consumed = null)
     {
         var result = ModelState.IsValid && status is { } requestedStatus
-            ? orders.SetStatus(id, requestedStatus, transferConfirmed, expectedStatus, consumed)
+            ? orders.SetStatus(id, requestedStatus, transferConfirmed, expectedStatus, consumed, User.Identity?.Name ?? "Admin")
             : OrderStatusUpdateResult.Unchanged;
         if (result == OrderStatusUpdateResult.Updated)
             TempData["Success"] = status!.Value.Label();
@@ -84,7 +85,9 @@ public partial class AdminOrdersController(OrderRepository orders, CafeDbContext
         return RedirectToAction(nameof(Index), new { q, stage, payment, page, waitingTransfer });
     }
 
-    public IActionResult Operations(int page = 1) => View(orders.Operations(Math.Clamp(page, 1, 1000000)));
+    [HttpGet]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult Operations(string? tab, string? q, int page = 1) => View(orders.Operations(tab, q, page));
 
     public IActionResult History(string id)
     {
@@ -104,20 +107,51 @@ public partial class AdminOrdersController(OrderRepository orders, CafeDbContext
     }
 
     [HttpPost]
-    public IActionResult Refund(string id, string reference)
+    public IActionResult LateTransfer([FromForm] string id, [FromForm] string? reference, [FromForm] int amount,
+        [FromForm] bool checkedStatement)
     {
-        var ok = ModelState.IsValid && reference.Trim().Length is > 0 and <= 128 &&
-            orders.ConfirmRefund(id, User.Identity?.Name ?? "Admin", reference.Trim());
-        TempData[ok ? "Success" : "Error"] = ok ? "Đã ghi nhận hoàn tiền." : "Kiểm tra mã hoàn tiền và trạng thái đơn.";
-        return RedirectToAction(nameof(Operations));
+        if (string.IsNullOrWhiteSpace(id)) return BadRequest();
+        if (!ModelState.IsValid || !checkedStatement ||
+            !orders.RecordLateTransfer(id, User.Identity?.Name ?? "Admin", reference, amount))
+        {
+            TempData["Error"] = "Chưa ghi nhận. Kiểm tra số tiền, mã giao dịch, trạng thái đơn và các giao dịch đã đối soát.";
+            return RedirectToAction(nameof(History), new { id });
+        }
+        TempData["Success"] = "Đã ghi nhận tiền đến muộn. Đơn vẫn giữ trạng thái đã hủy. Hãy kiểm tra trước khi hoàn tiền cho khách.";
+        return RedirectToAction(nameof(Operations), new { tab = "refunds", q = id });
     }
 
     [HttpPost]
-    public IActionResult Resolve(long transactionId, string resolution)
+    public IActionResult Refund([FromForm] string? id, [FromForm] string? reference, [FromForm] int amount,
+        [FromForm] bool checkedStatement, string? q, int page = 1)
     {
-        var ok = ModelState.IsValid && resolution.Trim().Length is > 0 and <= 256 &&
-            orders.Resolve(transactionId, User.Identity?.Name ?? "Admin", resolution.Trim());
-        TempData[ok ? "Success" : "Error"] = ok ? "Đã lưu kết quả đối soát." : "Kiểm tra giao dịch và kết quả đối soát.";
-        return RedirectToAction(nameof(Operations));
+        reference = reference?.Trim();
+        string? error = null;
+        if (!ModelState.IsValid || string.IsNullOrWhiteSpace(id) || amount <= 0 || !checkedStatement)
+            error = "Kiểm tra số tiền và xác nhận đã chuyển trả qua ngân hàng.";
+        else if (string.IsNullOrEmpty(reference) || reference.Length > 128 || reference.Any(char.IsControl) ||
+                 !reference.Any(char.IsLetterOrDigit))
+            error = "Nhập mã giao dịch hoàn tiền hợp lệ, tối đa 128 ký tự.";
+        else if (!orders.ConfirmRefund(id, User.Identity?.Name ?? "Admin", reference, amount))
+            error = "Chưa ghi nhận. Kiểm tra số tiền, trạng thái đơn và mã giao dịch trong mục Đã hoàn. Đừng chuyển lại tiền.";
+        if (error != null) TempData["Error"] = error;
+        else TempData["Success"] = "Đã ghi nhận hoàn tiền. Xem biên nhận trong mục Đã hoàn.";
+        return RedirectToAction(nameof(Operations), new { tab = "refunds", q, page });
+    }
+
+    [HttpPost]
+    public IActionResult Resolve([FromForm] long transactionId, [FromForm] string? outcome, [FromForm] string? resolution,
+        [FromForm] bool checkedStatement, string? q, int page = 1)
+    {
+        resolution = resolution?.Trim();
+        string? error = null;
+        if (!ModelState.IsValid || !checkedStatement || transactionId <= 0 || outcome == null ||
+            !OperationsPage.Outcomes.TryGetValue(outcome, out var label) || string.IsNullOrEmpty(resolution) || resolution.Length > 200)
+            error = "Chọn kết quả, nhập ghi chú và xác nhận đã đối chiếu sao kê.";
+        else if (!orders.Resolve(transactionId, User.Identity?.Name ?? "Admin", $"{label} · {resolution}"))
+            error = "Giao dịch đã được xử lý hoặc không còn tồn tại. Hãy kiểm tra mục Đã đối soát.";
+        if (error != null) TempData["Error"] = error;
+        else TempData["Success"] = "Đã lưu kết quả đối soát. Trạng thái thanh toán của đơn được giữ nguyên.";
+        return RedirectToAction(nameof(Operations), new { tab = "reviews", q, page });
     }
 }

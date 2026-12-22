@@ -1,5 +1,11 @@
 # Dưa Hấu Coffee
 
+## Tra cứu đơn và quyền sở hữu
+
+Tra cứu theo số điện thoại người nhận hiển thị các đơn vãng lai tự đặt, gồm cả đơn hủy. Người ngoài phiên chỉ thấy mã ngắn, thời gian và trạng thái. Mã trùng cần số điện thoại hoặc mã đầy đủ. Tài khoản khách chỉ tra đơn của mình. Riêng bản Demo chạy trên máy cục bộ với LocalDB CafeDuaHauTest_WebDemo còn cho xem danh sách món và tổng tiền đơn tự đặt ngoài phiên, đồng thời ẩn thông tin người nhận và thao tác quản lý đơn. Phân trang tra cứu dùng mốc thời gian và mã đơn được bảo vệ, gắn với phiên và có hạn 10 phút.
+
+Migration OrderOrigin đánh dấu đơn do quán tạo, kể cả không có tài khoản nhận điểm. Đơn cũ không đủ dữ liệu xác định nguồn chỉ hiện trong lịch sử của chủ đơn và với quản trị viên. Xem [quy tắc hủy và hoàn tiền](docs/ORDER-CANCELLATION.md).
+
 [Trạng thái dự án, kết quả kiểm thử và việc cần tiếp tục](docs/PROJECT-STATUS.md)
 
 Website đặt món và quản lý quán cà phê. Khách có thể xem thực đơn, đặt món và theo dõi đơn hàng. Chủ quán có trang quản lý riêng để cập nhật món, xử lý đơn và trả lời tin nhắn của khách.
@@ -10,9 +16,9 @@ Xem [hướng dẫn cấu hình](docs/GEOAPIFY.md). Máy chủ cần Internet v�
 
 ## Bán online
 
-Vào **Đơn hàng → Cài đặt bán online** bằng tài khoản quản trị. Nhập mã giảm giá mỗi dòng một mã, ví dụ `DUAHAU10=10`. Giờ bán dùng giờ Việt Nam, hỗ trợ ca qua đêm. Tạm ngừng nhận đơn vẫn cho phép xem món và giữ giỏ hàng.
+Vào **Đơn hàng → Cài đặt bán online** bằng tài khoản quản trị. Bấm **Thêm mã** để tạo thêm dòng. Nhập tên mã và mức giảm từ 1 đến 100% hoặc chọn **Freeship** để miễn toàn bộ phí giao trong phạm vi phục vụ. Bật Freeship sẽ xóa và khóa ô phần trăm của dòng đó. Bỏ chọn để nhập lại phần trăm. Bấm biểu tượng thùng rác để xóa một dòng, rồi **Lưu cài đặt**. Tên mã không phân biệt chữ hoa và chữ thường. Giờ bán dùng giờ Việt Nam, hỗ trợ ca qua đêm. Tạm ngừng nhận đơn vẫn cho phép xem món và giữ giỏ hàng.
 
-Món mới tính theo giá kích cỡ sau khuyến mãi, giữ lựa chọn đường và đá. Khi đặt lại đơn cũ, topping không được thêm vào giỏ hoặc tính tiền. Điểm thân thiết được trừ trước mã giảm giá. Mã áp dụng nhiều lần, mỗi đơn một mã, đến khi quản trị viên gỡ mã. Phí giao cộng cuối cùng. Trong báo cáo, tổng thu bao gồm tiền giao hàng, doanh thu theo từng món loại trừ khoản này.
+Món mới tính theo giá kích cỡ sau khuyến mãi, giữ lựa chọn đường và đá. Migration `20261222000004_OrderItemOriginalPrice` lưu đơn giá gốc theo kích cỡ khi tạo đơn mới. Đơn cũ thiếu giá gốc giữ nguyên số tiền đã lưu. Hóa đơn tách phần quán giảm, điểm thành viên, mã giảm và phí giao. Khi đặt lại đơn cũ, topping không được thêm vào giỏ hoặc tính tiền. Điểm thân thiết được trừ trước mã giảm giá. Mã áp dụng nhiều lần, mỗi đơn một mã, đến khi quản trị viên gỡ mã. Mã phần trăm chỉ giảm tiền món. Mã Freeship đưa phí giao về 0đ và giữ nguyên tiền món sau ưu đãi thành viên. Trong báo cáo, tổng thu bao gồm tiền giao hàng, doanh thu theo từng món loại trừ khoản này.
 
 Khách đăng nhập mở **Đơn của tôi → Sổ địa chỉ** để lưu tối đa 10 địa chỉ. Khi đổi mã, bấm **Cập nhật tiền** trước khi xác nhận. Trang lịch sử kiểm tra trạng thái đơn đang xử lý mỗi 5 giây khi tab hiển thị. Quản trị viên nhận thông báo trong trang qua SignalR. Nhấn **Bật chuông** trong trang Đơn hàng để nghe âm báo trong lần mở trang đó.
 
@@ -108,7 +114,7 @@ Profile **Dua Hau Coffee Demo** dùng cơ sở dữ liệu riêng. Mã QR dùng 
 
 Để nhận tiền thật, mở **Chuyển khoản** trên bản chính. Tải một ảnh VietQR chuyển khoản đến tài khoản (PNG, JPG hoặc WebP tối đa 2 MB). Hệ thống đọc ngân hàng và số tài khoản từ mã QR. Kiểm tra lại, nhập tên chủ tài khoản và lưu. Với ảnh chỉ có chữ hoặc không đọc được mã, chọn ngân hàng và nhập thông tin thủ công. Nếu đã lưu ảnh, cần tải ảnh mới khi đổi tài khoản. Máy chủ tra mã ngân hàng theo Services/QrBanks.cs. Mỗi đơn mới dùng số tiền sau ưu đãi và mã đơn riêng để tạo VietQR trực tiếp trên máy chủ của quán. Đổi tài khoản không ảnh hưởng đến các đơn đã tạo.
 
-Khi admin chưa lưu tài khoản, website cũng có thể đọc các biến môi trường `BankTransfer__BankName`, `BankTransfer__AccountNumber`, `BankTransfer__AccountName` và `BankTransfer__BankCode` (mã ngân hàng để tạo QR). QR hết hạn sau 15 phút. Khi chưa có khóa webhook, admin kiểm tra sao kê và chọn **Xác nhận đã nhận tiền** trong **Đơn hàng**. Đơn thủ công giữ kho và điểm đến khi được xử lý. Khách có thể bấm **Tôi đã chuyển khoản** để báo quán. Nút này không xác nhận tiền về. Khách cần liên hệ quán để hủy đơn thủ công. Admin mở **Đơn hàng → Cần đối chiếu** để xử lý các đơn đã báo chuyển hoặc hết hạn QR. Sau khi kiểm tra sao kê, chọn **Xác nhận đã nhận tiền** hoặc **Đã kiểm tra, chưa nhận tiền · Hủy**. Kiểm tra mục này thường xuyên vì đơn thủ công không tự hủy. Nếu chưa nhận tiền sau khi đối chiếu, admin hủy đơn để hoàn kho và điểm. Bật SePay sau đó không làm mất tùy chọn xác nhận của đơn thủ công cũ.
+Khi admin chưa lưu tài khoản, website cũng có thể đọc các biến môi trường `BankTransfer__BankName`, `BankTransfer__AccountNumber`, `BankTransfer__AccountName` và `BankTransfer__BankCode` (mã ngân hàng để tạo QR). QR hết hạn sau 15 phút. Khi chưa có khóa webhook, admin kiểm tra sao kê và chọn **Xác nhận đã nhận tiền** trong **Đơn hàng**. Đơn thủ công giữ kho và điểm đến khi được xử lý. Khách có thể bấm **Tôi đã chuyển khoản** để báo quán. Nút này không xác nhận tiền về. Trong 5 phút đầu, khách có thể gửi yêu cầu hủy đơn thủ công để quán đối chiếu. Nếu quán đã xác nhận tiền và đơn còn chờ xử lý, khách hủy ngay và đơn chuyển sang chờ hoàn tiền. Từ đúng 5 phút, khách không thể gửi thêm yêu cầu hủy. Admin mở **Đơn hàng → Cần đối chiếu** để xử lý các đơn đã báo chuyển hoặc hết hạn QR. Sau khi kiểm tra sao kê, chọn **Xác nhận đã nhận tiền** hoặc **Đã kiểm tra, chưa nhận tiền · Hủy**. Kiểm tra mục này thường xuyên vì đơn thủ công không tự hủy. Nếu chưa nhận tiền sau khi đối chiếu, admin hủy đơn để hoàn kho và điểm. Bật SePay sau đó không làm mất tùy chọn xác nhận của đơn thủ công cũ.
 
 Với đơn đối soát tự động qua SePay, hệ thống giữ kho và điểm thêm 5 phút để chờ thông báo đến trễ. Thời điểm giao dịch lấy từ `transactionDate` theo giờ Việt Nam. Giao dịch quá hạn được chuyển sang xử lý hoàn tiền. Khi ứng dụng chạy, dịch vụ kiểm tra mỗi 15 giây và hủy đơn hết hạn, hoàn kho và trả điểm. Khi nâng cấp, đối chiếu các đơn đang chờ trước khi khởi động vì quy tắc này áp dụng cả cho đơn cũ.
 
@@ -128,7 +134,7 @@ Nếu số tiền hoặc thông tin chuyển khoản không khớp, đơn vẫn 
 
 - Khách đăng nhập và bấm hình tròn cạnh **Đăng xuất** để xem điểm. Số điểm được tính từ lịch sử đơn, kể cả đơn đã giao trước khi cập nhật.
 - Trong **Quản lý thực đơn → Ưu đãi**, quản trị viên đặt ngưỡng điểm và phần trăm giảm. Đặt 0% để tạm tắt giảm giá, điểm vẫn được tích.
-- Đơn giao thành công cộng 1 điểm. Khi đủ điểm, đơn có giá trị tiếp theo của khách tự động dùng hết điểm. Đơn này không tích thêm điểm. Nếu hủy, hệ thống hoàn số điểm đã dùng.
+- Đơn giao thành công không dùng điểm được cộng 1 điểm. Khi đủ điểm, trang thanh toán chọn sẵn đúng số điểm theo ngưỡng nếu tổng tiền giảm thêm. Khách có thể bỏ chọn để giữ điểm. Mã giảm 100% tiền món không làm mất điểm. Đơn đã dùng điểm không tích thêm và được hoàn đúng số điểm đã trừ nếu hủy.
 - Khi đặt hộ, quản trị viên nhập tên đăng nhập của khách ở bước thanh toán. Đơn thuộc người đặt, khách chỉ nhận điểm khi giao thành công. Để trống nếu không tích điểm. Xem lại trong **Đơn hàng**, có thể tìm bằng tên đăng nhập.
 - Ứng dụng tự áp dụng migration `20261214120000_AssistedPoints` khi khởi động. Trường `Orders.AssistedCustomerId` lưu tài khoản nhận điểm cho đơn đặt hộ.
 
@@ -146,8 +152,14 @@ Dùng PowerShell 7, SQL Server LocalDB, sqlcmd, Node.js, Chrome và playwright-c
 
 ### Giỏ hàng, đồng bộ và tra cứu đơn
 
-Khi khởi động, EF Core tự tạo bảng `CustomerCarts` qua migration cùng tên. Giỏ thành viên được lưu theo tài khoản trên SQL Server và dùng lại được khi đăng nhập trên thiết bị khác. Giỏ khách và giỏ quản trị viên vẫn tách riêng theo phiên. Khi kết nối trở lại, website đọc lại giỏ từ máy chủ. Thao tác chưa gửi được khi mất mạng cần thực hiện lại sau khi kiểm tra giỏ và đơn đã đặt.
+Khi khởi động, EF Core tự tạo bảng `CustomerCarts` qua migration cùng tên. Giỏ thành viên được lưu theo tài khoản trên SQL Server và dùng lại được khi đăng nhập trên thiết bị khác. Sau khi đăng nhập hoặc đăng ký, khách có thể chuyển từng dòng từ giỏ khách trong cùng phiên sang giỏ tài khoản hoặc giữ riêng. Hệ thống kiểm tra phiên bản, giá, tùy chọn, số lượng và tồn kho trước khi chuyển. Các dòng chưa chọn vẫn ở giỏ khách. Giỏ quản trị viên tách riêng theo phiên. Khi kết nối trở lại, website đọc lại giỏ từ máy chủ. Thao tác chưa gửi được khi mất mạng cần thực hiện lại sau khi kiểm tra giỏ và đơn đã đặt.
 
-Khách chưa đăng nhập vào **Đơn của tôi → Tra cứu đơn hàng**, nhập mã 6 ký tự hoặc mã đầy đủ đã sao chép cùng số điện thoại của đơn. Khi trùng mã ngắn, hãy dùng mã đầy đủ. Kết quả chỉ gồm mã ngắn, trạng thái, thời gian và tổng tiền. Giới hạn 6 lượt mỗi phút trên mỗi IP.
+Vào **Đơn của tôi → Tra cứu đơn hàng** và nhập số điện thoại người nhận để xem lịch sử, bao gồm đơn đã hủy. Có thể nhập riêng mã 6 ký tự hoặc mã đầy đủ để tìm một đơn. Khi trùng mã ngắn, hãy dùng mã đầy đủ. Quyền xem chi tiết phụ thuộc vào phiên đặt đơn và tài khoản đăng nhập. Giới hạn 6 lượt mỗi phút trên mỗi IP.
 
 Đơn thành viên đã giao được cộng 1 điểm nếu không dùng điểm giảm giá. Khi đơn dùng điểm bị hủy, ưu đãi được hoàn lại.
+
+### Kiểm tra giao dịch và đóng gói
+
+Xem [tình huống kiểm tra giao dịch, quyền riêng tư và hóa đơn mẫu](docs/KIEM-TRA-GIAO-DICH.md). Khi triển khai, hãy sao lưu dữ liệu trước khi chạy phiên bản có migration mới.
+
+Bản dựng mặc định giữ thư viện xử lý ảnh và bỏ tệp ký hiệu gỡ lỗi gốc `libSkiaSharp.pdb` khỏi thư mục đầu ra. Có thể thêm `-p:IncludeSkiaNativeSymbols=true` vào lệnh build hoặc publish khi cần chẩn đoán thư viện này. CSS và JavaScript kèm phiên bản được lưu dài hạn. Trang chứa thông tin cá nhân được yêu cầu không lưu vào bộ nhớ đệm.

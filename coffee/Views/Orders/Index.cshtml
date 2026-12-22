@@ -1,61 +1,45 @@
 @model List<Order>
+@inject CafeDuaHau.Data.CafeDbContext StoreDatabase
 @using CafeDuaHau.Services
 @{
     ViewData["Title"] = "Đơn của tôi";
-    var reviewableItems = (HashSet<string>)ViewData["ReviewableItems"]!;
-    var ownReviews = (Dictionary<string, MenuReview>)ViewData["OwnReviews"]!;
+    var reviewableItems = ViewData["ReviewableItems"] as HashSet<string> ?? [];
+    var ownReviews = ViewData["OwnReviews"] as Dictionary<string, MenuReview> ?? [];
 }
 
+@{ var hours = StoreHours.Current(StoreDatabase.OnlineSettings.Find(1)!); }
 <section class="my-history">
-    <h1>Đơn hàng của tôi</h1>
-    @if (User.IsInRole("Customer")) { <a asp-controller="Addresses" asp-action="Index">Sổ địa chỉ</a> }
-    <p>Theo dõi trạng thái và lịch sử mua hàng</p>
-
-    @if (User.Identity?.IsAuthenticated != true)
+    <partial name="_Lookup" />
+    @if (Model.Count == 0 || Model.Any(order => order.CanReorder))
     {
-        <form method="post" asp-action="Lookup" class="shop-panel order-lookup">
-            <h2>Tra cứu đơn hàng</h2>
-            <p>Nhập số điện thoại để xem trạng thái đơn gần nhất hoặc nhập mã để xem một đơn cụ thể.</p>
-            <div>
-                <label>Số điện thoại người nhận hoặc mã đơn hàng
-                    <input name="lookup" value="@ViewData["LookupInput"]" required maxlength="33" autocomplete="off" placeholder="10 chữ số hoặc mã đơn, ví dụ A12B34" />
-                </label>
-                <button class="btn-primary" type="submit">@(ViewData["LookupResult"] == null ? "Tra cứu" : "Cập nhật")</button>
-            </div>
-            @if (ViewData["LookupResult"] is string result) { <strong role="status">@result</strong> }
-            else if (ViewData["LookupFailed"] is true) { <p role="alert">@(ViewData["LookupError"] ?? "Không tìm thấy đơn phù hợp. Hãy kiểm tra số điện thoại hoặc mã đơn hàng.")</p> }
-        </form>
+        <partial name="_StoreHours" model="hours" />
     }
 
-    @if (Model.Count == 0 && ViewData["LookupResult"] == null && ViewData["LookupFailed"] is not true)
+    @if (Model.Count == 0 && ViewData["LookupFailed"] == null)
     {
         <div class="empty-state">
             <div class="empty-state-icon">📦</div>
             <p>@(User.Identity?.IsAuthenticated == true ? "Bạn chưa có đơn hàng nào." : "Chưa có đơn hàng lưu trên trình duyệt này.")</p>
-            <a class="btn-primary" style="margin-top:16px;" asp-controller="Menu" asp-action="Index">Đặt món ngay</a>
+            <a class="btn-primary" style="margin-top:16px;" asp-controller="Menu" asp-action="Index"><span data-store-cta>@(hours.Open ? "Đặt món ngay" : "Xem thực đơn")</span></a>
         </div>
     }
     else if (Model.Count > 0)
     {
+        <h2>Đơn hàng của tôi</h2>
         <div class="orders-list" data-stages="@Url.Action("Stages")" data-status-url="@Url.Action("PaymentStatuses")">
             @foreach (var order in Model)
             {
-
-
                 <div class="history-card" data-live="@(order.CanReorder ? "" : order.Id)" data-stage="@((int)order.Status)" data-reported="@(order.TransferReportedAtUtc.HasValue ? "1" : "0")" data-confirmed="@(order.TransferConfirmedAtUtc.HasValue ? "1" : "0")" data-review="@(order.CancellationDeniedUtc.HasValue ? "denied" : order.CancellationPending ? "pending" : "")" id="order-@order.Id">
                     <partial name="_OrderHeading" model="order" />
+                    <partial name="_DeliveryGuidance" model="order" />
                     <partial name="_OrderDetails" model="order" />
-                    @if (order.Status is OrderStatus.Shipping or OrderStatus.Delivered)
-                    {
-                        <a asp-controller="DeliverySupport" asp-action="Index" asp-route-id="@order.Id">@(order.Status == OrderStatus.Shipping ? "Kiểm tra thay đổi điểm giao" : "Báo sự cố và xem phản hồi")</a>
-                    }
                     <div class="history-actions">
-                    <strong>Tổng tiền: @Money.Format(order.TotalAmount)</strong>
+                    <strong>@(order.Status == OrderStatus.Cancelled ? "Giá trị đơn đã hủy" : "Tổng tiền:") @Money.Format(order.TotalAmount)</strong>
                     @if (order.CanReorder)
                     {
                         <div class="order-followup">
                             <form method="post" asp-action="Reorder" asp-route-id="@order.Id">
-                                <button type="submit" class="pay-btn">↻ Đặt lại đơn này</button>
+                                <button type="submit" class="pay-btn" data-store-reorder disabled="@(!hours.Open)">@(hours.Open ? "↻ Đặt lại đơn này" : hours.Title)</button>
                             </form>
                             @if (order.Status == OrderStatus.Delivered)
                             {
@@ -92,39 +76,35 @@
                         </div>
                     }
 
-                    @if (order.AwaitsTransfer && order.ManualTransfer && !order.TransferReportedAtUtc.HasValue && !order.BankTransferDemo)
+                    @if (!order.CanReorder && !order.CancellationPending && !order.CancellationDeniedUtc.HasValue)
                     {
-                        <partial name="_ReportTransfer" model="order" />
-                    }
-                    @if (!order.CanReorder)
-                    {
-                        @if (order.CancellationPending)
+                        var remaining = (long)(order.DirectCancelUntilUtc - DateTime.UtcNow).TotalMilliseconds;
+                        var paid = order.TransferConfirmedAtUtc.HasValue && !order.BankTransferDemo;
+                        var direct = order.Status == OrderStatus.Pending &&
+                            (order.TransferConfirmedAtUtc.HasValue || (!order.ManualTransfer && !order.TransferReportedAtUtc.HasValue));
+                        @if (remaining > 0)
                         {
-                            <p role="status">Đang chờ quán duyệt hủy. Đơn vẫn có hiệu lực. Nếu đổi ý, hãy liên hệ quán và cung cấp mã đơn.</p>
-                            @if (!User.IsInRole("Admin") && !order.AwaitsTransfer)
-                            {
-                                <button type="button" class="pay-btn" data-contact-order="@(order.Id[^6..].ToUpperInvariant())">Nhắn quán</button>
-                            }
-                        }
-                        else if (order.CancellationDeniedUtc.HasValue)
-                        {
-                            <p role="status">Quán đã từ chối yêu cầu hủy. Vui lòng liên hệ quán nếu cần hỗ trợ.</p>
-                        }
-                        else
-                        {
-                            var remaining = Math.Max(0, (long)(order.DirectCancelUntilUtc - DateTime.UtcNow).TotalMilliseconds);
-                            var direct = order.Status == OrderStatus.Pending && !order.ManualTransfer && !order.TransferConfirmedAtUtc.HasValue && remaining > 0;
-                            <form method="post" asp-action="Cancel" class="cancel-order-form" data-direct-ms="@(direct ? remaining : 0)">
+                            var code = order.Id[^6..].ToUpperInvariant();
+                            var message = direct ? $"Hủy toàn bộ đơn #{code} ({Money.Format(order.TotalAmount)})?" : $"Gửi yêu cầu hủy đơn #{code} để quán kiểm tra và duyệt?";
+                            if (paid) { message += " Sau khi hủy, đơn sẽ chuyển sang chờ hoàn tiền."; }
+                            else if (order.ManualTransfer) { message += " Nếu đã nhận tiền, quán sẽ xử lý hoàn tiền khi hủy."; }
+                            <form method="post" asp-action="Cancel" class="cancel-order-form" data-direct-ms="@remaining">
                                 <input type="hidden" name="id" value="@order.Id" />
                                 <input type="hidden" name="page" value="@ViewData["OrderPage"]" />
                                 <input type="hidden" name="requestApproval" value="@(direct ? "false" : "true")" />
-                                <small>@(direct ? $"Tự hủy trước {order.DirectCancelUntilUtc.AddHours(7):HH:mm:ss} khi còn chờ xử lý. Sau đó cần quán duyệt." : "Chỉ hủy khi quán đồng ý.")</small>
-                                <button type="submit" class="pay-btn pay-cancel"
-                                        data-confirm="@(direct ? "Hủy toàn bộ đơn này? Nếu đã hết 5 phút, quán sẽ nhận yêu cầu duyệt hủy." : "Gửi yêu cầu hủy toàn bộ đơn đến quán?")">
+                                <small>@(direct ? "Có thể hủy" : "Gửi yêu cầu hủy") trước @order.DirectCancelUntilUtc.AddHours(7).ToString("HH:mm:ss")@(paid ? " · Chờ hoàn tiền sau khi hủy" : direct ? "" : " · Cần quán duyệt")</small>
+                                <button type="submit" class="pay-btn pay-cancel" data-confirm="@message">
                                     @(direct ? "Hủy đơn hàng" : "Yêu cầu hủy đơn")
                                 </button>
                             </form>
                         }
+                        <div class="cancel-expired" role="status">
+                            <span>Đã hết @Order.CancellationMinutes phút để hủy đơn.</span>
+                            @if (!User.IsInRole("Admin") && !order.AwaitsTransfer)
+                            {
+                                <button type="button" class="pay-btn" data-contact-order="@(order.Id[^6..].ToUpperInvariant())">Nhắn quán</button>
+                            }
+                        </div>
                     }
                     </div>
                 </div>
@@ -138,11 +118,14 @@
         var offset = (current - 1) * OrderRepository.HistoryPageSize;
         <div class="history-footer">
             <span>Hiển thị @(offset + 1)–@(offset + Model.Count) trên @ViewData["OrderCount"] đơn hàng</span>
+            @if (pages > 1)
+            {
             <nav aria-label="Phân trang đơn hàng">
                 <a class="pay-btn" aria-label="Trang trước" href="@(current > 1 ? Url.Action("Index",new {page=current-1}) : null)">‹</a>
                 <span class="pay-btn pay-primary" aria-current="page">@current</span>
                 <a class="pay-btn" aria-label="Trang sau" href="@(current < pages ? Url.Action("Index",new {page=current+1}) : null)">›</a>
             </nav>
+            }
         </div>
     }
 </section>

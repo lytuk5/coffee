@@ -91,6 +91,15 @@ config["Delivery:Provider"] = "Geoapify";
 config["Geoapify:ApiKey"] = "fixture";
 var geoRoutes = new DeliveryRoutes(protection, maps, geo);
 Check(geoRoutes.Read(settings, cart, address, match.Pin, quote.Token) == null, "Grab quote rejected by Geoapify");
+var gps = await geo.Reverse("106.710000,10.810000", ct);
+Check(gps is { Pin: "106.710000,10.810000", Label: "12/3 Nguyễn Huệ, Quận 1" }, "GPS keeps exact position");
+Check(await geo.Reverse("10.81,106.71", ct) == null, "GPS rejects reversed coordinates");
+foreach (var mode in new[] { "foreign", "distant", "offline", "malformed", "district" })
+{
+    mock.Mode = mode;
+    Check(await geo.Reverse("106.710000,10.810000", ct) == null, "GPS " + mode);
+}
+mock.Mode = "ok";
 var geoMatch = await lookup.Find(address, ct);
 Check(geoMatch.Pin == "106.710000,10.810000", "Geoapify house and alley");
 Check((await lookup.Find(address + ", P. Sài Gòn, TP.HCM", ct)).Pin == geoMatch.Pin, "ward and city");
@@ -143,7 +152,16 @@ sealed class Mock : HttpMessageHandler, IHttpClientFactory
             if (Mode == "offline") throw new HttpRequestException();
             if (Mode == "malformed") return new(HttpStatusCode.OK) { Content = new StringContent("{}") };
             object data;
-            if (url.AbsolutePath == "/v1/geocode/search")
+            if (url.AbsolutePath == "/v1/geocode/reverse")
+            {
+                if (!url.Query.Contains("lon=106.710000&lat=10.810000")) throw new Exception("GPS coordinate order");
+                data = new { results = new[] { new {
+                    country_code = Mode == "foreign" ? "us" : "vn", distance = Mode == "distant" ? 250 : 12,
+                    formatted = "12/3 Nguyễn Huệ, Quận 1", result_type = Mode == "district" ? "district" : "building",
+                    lon = 106.7101, lat = 10.8101
+                } } };
+            }
+            else if (url.AbsolutePath == "/v1/geocode/search")
             {
                 var poi = Uri.UnescapeDataString(url.Query).Contains("Chợ Bến Thành");
                 object Point(double x) => new {

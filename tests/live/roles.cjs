@@ -9,6 +9,7 @@ await test("14 invalid points account",async()=>{
  await checkout(a,item,1,addr)
  await a.fill('#PointsUserName','not_a_member')
  await a.click('[data-checkout-submit]')
+ await a.getByText(/Không tìm thấy khách hàng/).first().waitFor()
  assert.match(await a.innerText('body'),/Không tìm thấy khách hàng/);assert.equal(count(),0)
 })
 await test('63 F5 assisted account, preview and server price',async()=>{
@@ -24,6 +25,7 @@ await test('22 coupon changed after preview',async()=>{
  sql("UPDATE OnlineSettings SET Coupons='SALE=20'")
  await a.click('[data-checkout-submit]')
  assert.equal(count(),0)
+ await a.getByText(/ưu đãi đã thay đổi/).first().waitFor()
  assert.match(await a.innerText('body'),/ưu đãi đã thay đổi/)
 })
 await test('13 17 assisted ownership and full delivery address',async()=>{

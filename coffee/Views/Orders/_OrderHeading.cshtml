@@ -3,48 +3,41 @@
 @inject CafeDuaHau.Services.BankTransfer Transfer
 @{
     var code = Model.Id[^6..].ToUpperInvariant();
-    var expired = Model.DeadlineUtc <= DateTime.UtcNow;
+    var now = DateTime.UtcNow;
+    var expired = Model.DeadlineUtc <= now;
+    var progress = OrderProgress.For(Model, now, Transfer.CanDisplayPayment(Hosting));
 }
 <div class="history-heading">
     <div>
         <strong>Đơn #@code</strong>
-        <button type="button" class="copy-code" data-copy="@Model.Id" aria-label="Sao chép mã đơn @code">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 8V3H3v12h5"/></svg><span></span>
+        <button type="button" class="copy-code" data-copy="@Model.Id" aria-label="Sao chép mã đơn đầy đủ của đơn @code">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 8V3H3v12h5"/></svg><span aria-live="polite"></span>
         </button>
         <small>Đặt lúc @((Model.CreatedAtUtc?.AddHours(7) ?? Model.CreatedAt).ToString("HH:mm · dd/MM/yyyy"))</small>
     </div>
-    @if (Model.AwaitsTransfer && !Model.CancellationPending && !expired && !Model.TransferReportedAtUtc.HasValue) { <span class="status-pending">Chờ chuyển khoản</span> }
-    <span class="status-@Model.Status.ToString().ToLowerInvariant()">@Model.Status.Label()</span>
+    <span class="status-@Model.Status.ToString().ToLowerInvariant()">@progress.Label</span>
 </div>
 @if (Model.AwaitsTransfer)
 {
     <section class="pay-callout @(expired ? "" : "transfer-payment")" data-payment-status="@Model.Id" data-seconds="@Math.Max(0, (int)Math.Ceiling((Model.DeadlineUtc - DateTime.UtcNow).TotalSeconds))">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h3"/></svg>
-        @if (Model.TransferReportedAtUtc.HasValue)
+        @if (progress.TransferNotice is not null)
         {
-            <strong>Đã báo chuyển khoản. Quán đang kiểm tra sao kê, vui lòng không chuyển lại.</strong>
-        }
-        else if (Model.CancellationPending)
-        {
-            <strong>Tạm dừng thanh toán. Vui lòng không chuyển tiền trong lúc chờ duyệt hủy.</strong>
-        }
-        else if (expired)
-        {
-            <strong>@(Model.ManualTransfer ? "Mã QR đã hết hạn. Quán đang chờ đối chiếu sao kê. Vui lòng không chuyển thêm tiền." : "Đã hết hạn chuyển khoản. Hệ thống chờ đối soát thêm tối đa 5 phút. Vui lòng không chuyển tiền.")</strong>
-        }
-        else if (!Transfer.CanDisplayPayment(Hosting) || Model.BankTransferDemo)
-        {
-            <strong>Tạm dừng nhận chuyển khoản. Nếu đã trả tiền, hãy liên hệ cửa hàng.</strong>
+            <strong>@progress.TransferNotice</strong>
         }
         else
         {
             <div><strong>Chờ thanh toán @Money.Format(Model.TotalAmount)</strong>
-                <p>@(Model.ManualTransfer ? "Nếu đã chuyển tiền, vui lòng không chuyển lại." : $"Vui lòng chuyển {Money.Format(Model.TotalAmount)} trước {Model.DeadlineUtc.AddHours(7):HH:mm:ss} để quán xử lý đơn.")</p>
+                <p>@(Model.ManualTransfer ? "Đã chuyển tiền? Bấm “Tôi đã chuyển khoản” để quán kiểm tra. Đừng chuyển lại." : $"Vui lòng chuyển {Money.Format(Model.TotalAmount)} trước {Model.DeadlineUtc.AddHours(7):HH:mm:ss} để quán xử lý đơn.")</p>
             </div>
-            <a asp-action="Payment" asp-route-id="@Model.Id" asp-route-page="@ViewData["OrderPage"]" class="pay-btn pay-primary">Thanh toán ngay →</a>
+            <a asp-action="Payment" asp-route-id="@Model.Id" asp-route-page="@ViewData["OrderPage"]" class="pay-btn pay-primary">Xem thông tin chuyển khoản</a>
         }
         @if (Model.ManualTransfer)
         {
+            @if (!Model.TransferReportedAtUtc.HasValue && !Model.BankTransferDemo)
+            {
+                <partial name="_ReportTransfer" model="Model" />
+            }
             <partial name="_TransferContact" model="Model" />
         }
     </section>

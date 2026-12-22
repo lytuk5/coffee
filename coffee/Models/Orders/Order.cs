@@ -8,6 +8,12 @@ public class Order
     public string CustomerKey { get; set; } = "";
 
     public Guid? CustomerAccountId { get; set; }
+    // Null marks historical orders whose origin cannot be established.
+    public bool? CreatedByStaff { get; set; }
+    public static string OriginLabel(bool? staff, Guid? assisted, Guid? member) =>
+        staff == true || assisted.HasValue ? "Quán đặt hộ" :
+        staff == false || member.HasValue ? "Khách tự đặt" : "Đơn cũ chưa rõ nguồn";
+
     // A purchase made by staff earns points without transferring ownership.
     public Guid? AssistedCustomerId { get; set; }
 
@@ -20,6 +26,8 @@ public class Order
     public string? Zone { get; set; }
     public int DeliveryFee { get; set; }
     public string? Voucher { get; set; }
+    // Null for other vouchers, zero when the selected route was already free.
+    public int? FreeShippingDiscount { get; set; }
     public int VoucherDiscount { get; set; }
     public int TotalAmount { get; set; }
     public int LoyaltyDiscountPercent { get; set; }

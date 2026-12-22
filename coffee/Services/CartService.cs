@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CafeDuaHau.Services;
 
 /// <summary>Giỏ thành viên theo tài khoản, giỏ khách và quản trị viên theo phiên.</summary>
-public class CartService(IHttpContextAccessor http, CafeDbContext database)
+public partial class CartService(IHttpContextAccessor http, CafeDbContext database)
 {
     private Guid? CustomerId => http.HttpContext!.User.IsInRole("Customer")
         ? CustomerIdentity.GetId(http.HttpContext.User) : null;
@@ -112,6 +112,13 @@ public class CartService(IHttpContextAccessor http, CafeDbContext database)
     public bool TryAdd(CartItem newItem, int? stockQuantity)
     {
         var items = GetItems();
+        if (!TryAppend(items, newItem, stockQuantity)) return false;
+        Save(items);
+        return true;
+    }
+
+    private static bool TryAppend(List<CartItem> items, CartItem newItem, int? stockQuantity)
+    {
         var existing = items.FirstOrDefault(i => i.Key == newItem.Key);
         if ((existing == null && items.Count >= MaxLines) ||
             (existing?.Quantity ?? 0) + newItem.Quantity > 99 ||
@@ -127,7 +134,6 @@ public class CartService(IHttpContextAccessor http, CafeDbContext database)
             existing.Quantity += newItem.Quantity;
         }
         else items.Add(newItem);
-        Save(items);
         return true;
     }
 

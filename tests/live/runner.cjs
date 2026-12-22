@@ -1,10 +1,10 @@
 const {spawn}=require("node:child_process")
 const fs=require("node:fs"),crypto=require("node:crypto"),assert=require("node:assert/strict")
 const suite=process.argv[2]
-assert(["cart3","roles","cancel4","delivery","native","payments","resilience","ux3","extra","review38","shop","survey","preview","checkoutreview","reloadreview","voucherreview","voucherrace","conversations","accountflows","continuity","boundaries","limits","statement"].includes(suite))
+assert(["cart3","roles","cancel4","delivery","native","payments","resilience","ux3","extra","review38","shop","survey","preview","checkoutreview","reloadreview","voucherreview","voucherrace","conversations","accountflows","continuity","boundaries","limits","statement","freeship","historyshift","shopper","foodmenu","foodprogress","cartedit","foodcheckout","foodroute","loyaltychoice","storehours","mergeflow","billdetails","motion","protections"].includes(suite))
 assert(/^D:\\coffee-qa\\live\\suite-[a-f0-9]{32}$/i.test(__dirname))
 const base="http://127.0.0.1:39571"
-const env={}
+const env={QA_CAPTURE:process.env.QA_CAPTURE==='1'?'1':'0'}
 for(const key of ["PATH","SYSTEMROOT","WINDIR","COMSPEC","TEMP","TMP","APPDATA","LOCALAPPDATA","USERPROFILE","HOME","DOTNET_ROOT","DOTNET_CLI_HOME","PLAYWRIGHT_BROWSERS_PATH"])
     if(process.env[key])env[key]=process.env[key]
 Object.assign(env,{

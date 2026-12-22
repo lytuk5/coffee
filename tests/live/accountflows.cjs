@@ -98,7 +98,7 @@ require('./qa.cjs')(async ({page,go,login,init,add,fill,count,stock,latest,order
                 await card.waitFor({state:'visible'})
                 // A missing recipient would also satisfy the checks for cross-order leakage.
                 const checkRecipientFields=async()=>{
-                    for(const [label,value] of [['Người nhận',record.name],['Số điện thoại',record.phone]]){
+                    for(const [label,value] of [['Người nhận','Q*** ***'],['Số điện thoại','09*****'+record.phone.slice(-3)]]){
                         const row=card.locator('dt').filter({hasText:label}).locator('..').locator('dd')
                         assert.equal(await row.count(),1,label)
                         assert.equal((await row.textContent()).trim(),value,label)
@@ -108,10 +108,12 @@ require('./qa.cjs')(async ({page,go,login,init,add,fill,count,stock,latest,order
                 const text=await card.textContent()
                 const other=records.find(row=>row.id!==record.id)
                 assert(!text.includes(other.name))
+                assert(!text.includes(record.phone))
+                assert(!text.includes('09*****'+other.phone.slice(-3)))
                 assert(!text.replace(/[\s.-]/g,'').includes(other.phone))
                 assert(!text.replace(/[\s.-]/g,'').includes('0900000008'))
             }
-            // End just one order. A closed card must mask its own phone without affecting the active one.
+            // Both cards keep the same masked contacts when only one order is cancelled.
             const [closed,active]=records
             const cancel=await post(p,'/Orders/Cancel',{id:closed.id,requestApproval:false})
             assert.equal(cancel.status(),302)
@@ -124,8 +126,9 @@ require('./qa.cjs')(async ({page,go,login,init,add,fill,count,stock,latest,order
                 const activeCard=p.locator('#order-'+active.id)
                 const displayedPhone=card=>card.locator('dt').filter({hasText:'Số điện thoại'}).locator('..').locator('dd').textContent()
                 const masked=(await displayedPhone(closedCard)).trim()
-                assert.equal(masked.replace(/\D/g,''),closed.phone.slice(-4))
-                assert.equal((await displayedPhone(activeCard)).trim(),active.phone)
+                assert.equal(masked,'09*****'+closed.phone.slice(-3))
+                assert.equal((await displayedPhone(activeCard)).trim(),'09*****'+active.phone.slice(-3))
+                assert(!(await activeCard.evaluate(el=>el.outerHTML)).includes(active.phone))
                 assert(!(await closedCard.evaluate(el=>el.outerHTML)).includes(closed.phone))
                 assert(!(await activeCard.evaluate(el=>el.outerHTML)).includes(closed.phone))
                 assert.equal(order(closed.id).CustomerPhone,closed.phone)

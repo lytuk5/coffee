@@ -45,8 +45,23 @@
                 </section>
                 <section>
                     <h2><svg viewBox="0 0 24 24"><path d="M4 4h16v5a3 3 0 0 0 0 6v5H4v-5a3 3 0 0 0 0-6Z M9 15l6-6M9 9h.1m6 6h.1"/></svg>Mã giảm giá</h2>
-                    <label>Mã và mức giảm (%)<textarea asp-for="Coupons" rows="2" placeholder="DUAHAU10=10"></textarea></label>
-                    <small>Mỗi dòng một mã, từ 1 đến 100%. Mỗi đơn dùng một mã sau ưu đãi điểm. Phí giao giữ nguyên.</small>
+                    <input type="hidden" name="editCoupons" value="true" />
+                    @{
+                        var offers = ViewData["CouponRows"] as List<CouponInput> ?? CouponInput.Read(Model.Coupons);
+                        if (offers.Count == 0) offers.Add(new());
+                    }
+                    <div class="coupon-list" data-coupon-list>
+                        @for (var i = 0; i < offers.Count; i++)
+                        {
+                            <partial name="_CouponRow" model="(i.ToString(), offers[i])" />
+                        }
+                    </div>
+                    <template id="coupon-template">
+                        <partial name="_CouponRow" model='("0", new CouponInput())' />
+                    </template>
+                    <span asp-validation-for="Coupons" class="coupon-error" role="alert"></span>
+                    <button class="coupon-add" type="button" data-add-code>＋ Thêm mã</button>
+                    <small>Chỉ bật gợi ý cho mã công khai. Với mã riêng, khách cần tự nhập. Mỗi đơn dùng một mã giảm 1–100% tiền món sau ưu đãi thành viên hoặc miễn phí giao hàng.</small>
                 </section>
                 <footer><a asp-controller="AdminOrders" asp-action="Index">Hủy</a><button type="submit">Lưu cài đặt</button></footer>
             </div>

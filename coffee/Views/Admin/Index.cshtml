@@ -217,7 +217,7 @@
         <p role="status">@loyaltyMessage</p>
     }
     <form method="post" asp-action="SetLoyalty" class="admin-form">
-        <p>Đơn đã giao được tính vào mốc. Ưu đãi áp dụng cho tổng tiền của đơn kế tiếp, sau đó số đơn được tính lại từ đầu.</p>
+        <p>Giảm tiền món sau khuyến mãi, trước khi áp dụng một mã giảm giá. Phí giao tính riêng. Mỗi đơn chỉ đổi một mốc điểm nếu khách tiết kiệm thêm. Khách có thể giữ điểm. Đơn dùng điểm không tích thêm và được hoàn điểm khi hủy.</p>
         <label for="loyalty-orders">Số điểm cần đạt (1 đơn đã giao = 1 điểm)</label>
         <input id="loyalty-orders" name="requiredOrders" type="number" min="1" step="1"
                value="@loyalty.RequiredOrders" required />

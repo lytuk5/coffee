@@ -97,7 +97,7 @@ $requests = foreach ($n in 1..6) {
     $handler.AllowAutoRedirect = $false
     $http = [Net.Http.HttpClient]::new($handler)
     $data = [Collections.Generic.Dictionary[string,string]]::new()
-    foreach ($field in 'CheckoutToken','QuotedLoyaltyPercent','__RequestVerificationToken') {
+    foreach ($field in 'CheckoutToken','QuotedLoyaltyPercent','QuotedLoyaltyCost','__RequestVerificationToken') {
         $data.Add($field,(Read-Field $html $field))
     }
     $data.Add('DeliveryPin',$testPin)

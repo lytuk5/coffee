@@ -145,6 +145,7 @@ function Submit-Checkout($page) {
         RouteToken = Get-TestRoute $page.Content
         CheckoutToken = Read-Field $page.Content 'CheckoutToken'
         QuotedLoyaltyPercent = Read-Field $page.Content 'QuotedLoyaltyPercent'
+        QuotedLoyaltyCost = Read-Field $page.Content 'QuotedLoyaltyCost'
         RecipientName = 'Regression Receiver'
         RecipientPhone = '0912345678'
         Address = 'Ben xe An Suong'

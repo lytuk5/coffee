@@ -46,8 +46,12 @@ public sealed class GuestVisit(RequestDelegate next)
             context.Response.ContentType = "text/html; charset=utf-8";
             await context.Response.WriteAsync($"""
                 <!doctype html><html lang="vi"><head><meta charset="utf-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <meta name="theme-color" content="#f7faf8">
                 <title>Đang mở Dưa Hấu Coffee</title></head>
-                <body><p>Đang kiểm tra phiên mua hàng…</p>
+                <body style="margin:0;background:#f7faf8;color:#075540;display:grid;min-height:100svh;place-items:center;font:500 1rem system-ui">
+                <div style="text-align:center"><strong>Dưa Hấu Coffee</strong>
+                <p role="status">Đang kiểm tra phiên mua hàng…</p></div>
                 <script src="{root}/js/guest-visit.js" data-reset="{root}/Cart/NewGuestVisit"
                     data-internal="{internalVisit}" data-token="{HtmlEncoder.Default.Encode(token)}"></script></body></html>
                 """);
