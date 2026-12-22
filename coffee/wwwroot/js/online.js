@@ -37,6 +37,7 @@
         if (route) {
             const fields = form.elements;
             const address = fields.Address;
+            const addressBook = form.querySelector("[data-address-book]");
             let version = fields.CheckoutToken.value;
             const names = ["RecipientName", "RecipientPhone", "Address", "Note"];
             if (fields.PointsUserName) names.push("PointsUserName");
@@ -72,8 +73,7 @@
                 if (voucherError) voucherError.hidden = !rejected();
                 if (voucherDirty) changed();
                 fields.RouteToken.value = fields.DeliveryPin.value = "";
-                const book = form.querySelector("[data-address-book]");
-                if (book && !changedDefault) book.selectedIndex = 0;
+                if (addressBook && !changedDefault) addressBook.selectedIndex = 0;
             }
             fields.PaymentMethod.addEventListener("change", () => { restoreTransfer = false; });
             window.addEventListener("pagehide", () => {
@@ -433,8 +433,7 @@
                 selection = item;
                 address.value = item.label;
                 fields.DeliveryPin.value = "";
-                const book = form.querySelector("[data-address-book]");
-                if (book) book.selectedIndex = 0;
+                if (addressBook) addressBook.selectedIndex = 0;
                 form.querySelector("[data-move-area]").hidden = true;
                 calculate();
             }
@@ -627,8 +626,7 @@
             function addressChanged(event) {
                 resetPin();
                 selection = null;
-                const book = form.querySelector("[data-address-book]");
-                if (book) book.selectedIndex = 0;
+                if (addressBook) addressBook.selectedIndex = 0;
                 fields.DeliveryPin.value = "";
                 invalidate();
                 if (composingAddress || event?.isComposing) return;
@@ -642,7 +640,7 @@
                 composingAddress = false;
                 addressChanged(event);
             });
-            form.querySelector("[data-address-book]")?.addEventListener("change", event => {
+            addressBook?.addEventListener("change", event => {
                 resetPin();
                 const selected = event.target.selectedOptions[0];
                 selection = null;

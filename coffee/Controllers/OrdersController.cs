@@ -47,7 +47,7 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
         else if (!admin)
             query = query.Where(o => o.CreatedByStaff != true && o.AssistedCustomerId == null);
 
-        const int size = 10;
+        const int size = OrderRepository.HistoryPageSize;
         var ct = HttpContext.RequestAborted;
         var input = lookup?.Trim() ?? "";
         var pager = protection.CreateProtector("Orders.Lookup.Phone.v3", CustomerIdentity.ViewScope(User),
@@ -70,7 +70,7 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
         }
         else page = 1;
         if (input.Length > 33) return Results();
-        var code = input.StartsWith('#') ? input[1..].ToLowerInvariant() : input.ToLowerInvariant();
+        var code = (input.StartsWith('#') ? input[1..] : input).ToLowerInvariant();
         var phone = new string(input.Where(c => !char.IsWhiteSpace(c) && c != '.' && c != '-').ToArray());
         if (phone.StartsWith("+84") && phone.Length == 12) phone = "0" + phone[3..];
         var byPhone = phone.Length == 10 && phone.StartsWith('0') && phone.All(char.IsAsciiDigit);
@@ -80,14 +80,8 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
             return Results();
         }
 
-        IQueryable<Order> Match(IQueryable<Order> source) => byPhone
-            ? source.Where(o => o.CustomerPhone == phone)
-            : code.Length == 6 ? source.Where(o => o.Id.EndsWith(code)) : source.Where(o => o.Id == code);
-        IActionResult Ambiguous()
-        {
-            ViewData["LookupError"] = "Mã ngắn trùng nhiều đơn. Hãy nhập mã đầy đủ hoặc số điện thoại người nhận.";
-            return Results();
-        }
+        query = byPhone ? query.Where(o => o.CustomerPhone == phone) :
+            code.Length == 6 ? query.Where(o => o.Id.EndsWith(code)) : query.Where(o => o.Id == code);
         // Keep the original upper bound when paging, but never return an order that has aged out.
         // Older rows store only the local time in Vietnam (UTC+7).
         var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
@@ -95,12 +89,11 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
         var throughLocal = throughUtc.AddHours(7);
         var sinceLocal = now.AddHours(7).AddMonths(-1);
         var sinceUtc = sinceLocal.AddHours(-7);
-        query = Match(query).Where(o => o.CreatedAtUtc.HasValue
+        var matchesQuery = query.Where(o => o.CreatedAtUtc.HasValue
             ? o.CreatedAtUtc >= sinceUtc && o.CreatedAtUtc <= throughUtc
             : o.CreatedAt >= sinceLocal && o.CreatedAt <= throughLocal);
-        var total = byPhone ? await query.CountAsync(ct) : 1;
-        var pages = Math.Max(1, (int)Math.Ceiling(total / (double)size));
-        if (page < 1 || page > pages) return Results();
+        if (page < 1) return Results();
+        query = matchesQuery;
         var backwards = boundary != null && page < boundary.Page;
         // Seek from a signed edge of the current page. Inserting newer orders cannot shift page 2.
         if (boundary != null)
@@ -129,13 +122,21 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
                 Items = o.Items.Select(i => new { i.ItemId, i.Name, i.Size, i.Price, i.OriginalPrice, i.Quantity, i.Sugar, i.Ice, i.Topping, i.Note }).ToList()
             }).ToListAsync(ct);
         if (rows.Count == 0) return Results();
-        if (!byPhone && rows.Count > 1) return Ambiguous();
+        if (!byPhone && rows.Count > 1)
+        {
+            ViewData["LookupError"] = "Mã ngắn trùng nhiều đơn. Hãy nhập mã đầy đủ hoặc số điện thoại người nhận.";
+            return Results();
+        }
+        // The initial partial page already contains every match. Count before applying the cursor on other pages.
+        var total = boundary == null && rows.Count < size ? rows.Count : await matchesQuery.CountAsync(ct);
+        var pages = (int)Math.Ceiling(total / (double)size);
+        if (page > pages) return Results();
         if (backwards) rows.Reverse();
         var nextCursor = pages > 1 ? pager.Protect(System.Text.Json.JsonSerializer.Serialize(
             new LookupCursor(phone, throughUtc, page, rows[0].CreatedAt, rows[0].Id, rows[^1].CreatedAt, rows[^1].Id)),
             TimeSpan.FromMinutes(10)) : null;
         var ids = rows.Where(o => demo || o.Own).SelectMany(o => o.Items).Select(i => i.ItemId).Distinct().ToList();
-        var images = await database.MenuItems.AsNoTracking().Where(m => ids.Contains(m.Id))
+        Dictionary<string, string> images = ids.Count == 0 ? [] : await database.MenuItems.AsNoTracking().Where(m => ids.Contains(m.Id))
             .Select(m => new { m.Id, m.ImageUrl }).ToDictionaryAsync(m => m.Id, m => m.ImageUrl, ct);
         var paidCancellations = rows.Where(o => o.Own && o.Status == OrderStatus.Cancelled &&
             o.TransferConfirmedAtUtc.HasValue && !o.BankTransferDemo).Select(o => o.Id).ToList();

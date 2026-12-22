@@ -1,4 +1,12 @@
 require('./qa.cjs')(async ({page,go,login,init,add,fill,count,stock,latest,order,post,val,base,test,assert})=>{
+    async function recipientPhone(p){
+        const phone=p.locator('#RecipientPhone')
+        assert.equal(await p.locator('#recipient-phone-help').count(),0)
+        assert.equal(await phone.getAttribute('aria-describedby'),'recipient-phone-error')
+        assert.equal(await p.locator('#recipient-phone-error').count(),1)
+        return phone
+    }
+
     await test('dialog hides and clears secrets after Escape and throttled login',async()=>{
         const p=await page(1440)
         await go(p,'/Menu')
@@ -155,18 +163,10 @@ require('./qa.cjs')(async ({page,go,login,init,add,fill,count,stock,latest,order
             assert.equal((await summary.json()).count,1)
             await p.locator('[data-cart-checkout]:visible').click()
             await p.waitForSelector('#RecipientName:visible')
-            const phone=p.locator('#RecipientPhone')
+            const phone=await recipientPhone(p)
             assert.equal(await phone.getAttribute('autocomplete'),'shipping tel')
             assert.equal(await p.getAttribute('#RecipientName','autocomplete'),'shipping name')
-            const help=p.locator('#recipient-phone-help')
-            await help.scrollIntoViewIfNeeded()
-            assert(await help.isVisible())
-            assert.match(await help.innerText(),/Nhập số người nhận.*Số đăng ký/)
-            const describedBy=(await phone.getAttribute('aria-describedby')).split(/\s+/)
-            assert(describedBy.includes('recipient-phone-help'))
-            assert(describedBy.includes('recipient-phone-error'))
-            for(const key of describedBy)assert.equal(await p.locator('#'+key).count(),1)
-            assert(await help.evaluate(el=>{
+            assert(await phone.evaluate(el=>{
                 const box=el.getBoundingClientRect()
                 return box.left>=0 && box.right<=innerWidth && el.closest('dialog').scrollWidth<=el.closest('dialog').clientWidth+1
             }))
@@ -222,9 +222,7 @@ require('./qa.cjs')(async ({page,go,login,init,add,fill,count,stock,latest,order
             assert.equal(await p.inputValue('#Note'),'Nhận tại cổng sau')
             assert.equal(await p.inputValue('#Address'),'Test nearby')
             assert.equal(await total(),quoted)
-            assert.equal(await p.locator('#recipient-phone-help').count(),0)
-            assert.equal(await p.getAttribute('#RecipientPhone','aria-describedby'),'recipient-phone-error')
-            const field=p.locator('#RecipientPhone')
+            const field=await recipientPhone(p)
             assert.equal(await field.getAttribute('aria-invalid'),'true','invalid phone must be announced')
             assert(await field.evaluate(el=>el===document.activeElement),'focus should return to the incorrect phone')
             await p.keyboard.press('Tab')

@@ -3,9 +3,9 @@
 @inject CafeDuaHau.Services.BankTransfer BankTransfer
 @{
     ViewData["Title"] = "Thông tin giao hàng";
+    var itemCount = Model.Items.Sum(i => i.Quantity);
     var originalTotal = Model.Items.Sum(i => (long)(i.OriginalPrice ?? i.Price) * i.Quantity);
-    var saleTotal = Model.Items.Sum(i => i.LineTotal);
-    var shopSaving = originalTotal - saleTotal;
+    var shopSaving = originalTotal - Model.Items.Sum(i => i.LineTotal);
     var foodSaving = shopSaving + Model.LoyaltyDiscountAmount + Model.QuotedVoucher;
 }
 
@@ -13,7 +13,7 @@
 <dialog id="checkout-dialog" class="login-dialog checkout-dialog" aria-labelledby="checkout-dialog-title"
         data-back="@Url.Action("Index", "Cart")" open>
     <div class="login-dialog-heading">
-        <h2 id="checkout-dialog-title">Giao hàng · @Model.Items.Sum(i => i.Quantity) phần</h2>
+        <h2 id="checkout-dialog-title">Giao hàng · @itemCount phần</h2>
         <a class="login-dialog-close" asp-action="Index" aria-label="Đóng hộp thoại">×</a>
     </div>
     <p class="guest-hint checkout-items">
@@ -38,11 +38,7 @@
             <label asp-for="RecipientPhone"></label>
             <input asp-for="RecipientPhone" type="tel" autocomplete="shipping tel" placeholder="09xxxxxxxx"
                    aria-invalid="@(ViewData.ModelState[nameof(Model.RecipientPhone)]?.Errors.Count > 0 ? "true" : null)"
-                   aria-describedby="@(User.IsInRole("Customer") ? "recipient-phone-help recipient-phone-error" : "recipient-phone-error")" />
-            @if (User.IsInRole("Customer"))
-            {
-                <small id="recipient-phone-help">Đặt hộ? Nhập số người nhận. Số đăng ký của bạn vẫn giữ nguyên.</small>
-            }
+                   aria-describedby="recipient-phone-error" />
             <span asp-validation-for="RecipientPhone" id="recipient-phone-error" class="field-validation-error"></span>
         </div>
         <div class="checkout-form-group">
@@ -190,7 +186,7 @@
                      data-offer-fee="@(Model.FreeShippingDiscount ?? Model.QuotedFee)"
                      data-offers="@System.Text.Json.JsonSerializer.Serialize(Model.Offers)">
                 <details open>
-                    <summary><strong>Kiểm tra món</strong><span>@Model.Items.Sum(x => x.Quantity) phần</span></summary>
+                    <summary><strong>Kiểm tra món</strong><span>@itemCount phần</span></summary>
                     @foreach (var item in Model.Items)
                     {
                         <div class="bill-item">
@@ -240,7 +236,7 @@
             <small class="guest-tracking">Dùng số điện thoại người nhận hoặc mã đơn để tra cứu cả đơn đã hủy. Giữ tab này để quản lý đơn.</small>
         }
         <div class="modal-actions">
-            <span id="checkout-state" data-count="@Model.Items.Sum(i => i.Quantity)" role="status"></span>
+            <span id="checkout-state" data-count="@itemCount" role="status"></span>
             <a class="btn-secondary" asp-action="Index">Về giỏ hàng</a>
             <p role="status" data-availability="@Url.Action("Availability", "Cart")" data-revision="@ViewData["ShopRevision"]" hidden="@(ViewData["Closed"] is not true)">Quán đang ngừng nhận đơn. Giỏ hàng và thông tin giao hàng được giữ lại.</p>
             <button type="button" class="btn-secondary" data-show-bill hidden>Xem lại món</button>
