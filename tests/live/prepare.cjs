@@ -30,7 +30,7 @@ adapt("do_an_1.csproj",[
 ])
 adapt("Program.cs",[
     ['options.UseSqlServer(builder.Configuration.GetConnectionString("CafeDatabase"))','options.UseSqlite("Data Source="+Environment.GetEnvironmentVariable("QA_DB")+";Pooling=False")'],
-    ["builder.Services.AddHostedService<TransferExpiry>();","builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();"],
+    ["builder.Services.AddHostedService<TransferExpiry>();",'if (Environment.GetEnvironmentVariable("QA_PERSIST_KEYS") is string keys) builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keys)).SetApplicationName("Coffee-QA-Continuity"); else builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();'],
     ["    database.Database.Migrate();",fs.readFileSync(path.join(__dirname,"seed.cs.txt"),"utf8")]
 ])
 adapt("Data/CafeDbContext.cs",[[/Latin1_General_100_CI_AS/g,"NOCASE"]])
@@ -62,9 +62,22 @@ adapt("Services/OrderOperations.cs",[
 ])
 
 // Enable the second synthetic reviewer only in the isolated case 38 process.
-adapt("Controllers/AccountController.cs",[
+if(process.argv.includes("--synthetic-reviewer")) adapt("Controllers/AccountController.cs",[
     ["if (normalized == AdminSetup.UserName.ToUpperInvariant())",
      'var secondReviewer = normalized == "REVIEWER_QA" && Environment.GetEnvironmentVariable("QA_SECOND_REVIEWER") == "1";\n        if (secondReviewer || normalized == AdminSetup.UserName.ToUpperInvariant())'],
     ["a.UserName == AdminSetup.UserName", 'a.UserName == (secondReviewer ? "reviewer_qa" : AdminSetup.UserName)'],
     ['SignIn(admin.UserName, "admin",', 'SignIn(admin.UserName, secondReviewer ? "reviewer_qa" : "admin",']
 ])
+// Only the isolated copy gets a test clock and deterministic distances.
+const settingsFile=fs.readdirSync("app/Models",{recursive:true}).find(f=>path.basename(f)==="OnlineSettings.cs")
+assert(settingsFile)
+adapt(path.join("Models",settingsFile),[
+    ["IsOpen(TimeOnly.FromDateTime(DateTime.UtcNow.AddHours(7)))",
+     'IsOpen(Environment.GetEnvironmentVariable("QA_CLOCK") is string clock ? TimeOnly.ParseExact(File.ReadAllText(clock), "HH:mm", System.Globalization.CultureInfo.InvariantCulture) : TimeOnly.FromDateTime(DateTime.UtcNow.AddHours(7)))']
+])
+for(const meters of [1999,2000,2001])
+    fs.appendFileSync("addresses-test.tsv","\n106.70"+meters+",10.772500\tTest distance "+meters+"\t\t\tTest area")
+const mockSource=fs.readFileSync("mock-route.cjs","utf8")
+const mockDistances=mockSource.replace("const distance=shop===pin", 'const distance=pin.endsWith("106.701999")?1999:pin.endsWith("106.702")||pin.endsWith("106.702000")?2000:pin.endsWith("106.702001")?2001:shop===pin')
+assert.notEqual(mockDistances,mockSource)
+fs.writeFileSync("mock-route.cjs",mockDistances)

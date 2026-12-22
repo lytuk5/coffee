@@ -16,28 +16,35 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
 
     [HttpPost]
     [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("order-lookup")]
-    public async Task<IActionResult> Lookup(string? code, string? phone)
+    public async Task<IActionResult> Lookup([FromForm] string? lookup)
     {
         if (User.Identity?.IsAuthenticated == true) return RedirectToAction(nameof(Index));
-        code = code?.Trim().TrimStart('#').ToLowerInvariant() ?? "";
-        phone = CheckoutViewModel.NormalizePhone(phone);
-        ViewData["LookupCode"] = code.Length <= 32 ? code.ToUpperInvariant() : "";
-        ViewData["LookupPhone"] = phone.Length <= 10 ? phone : "";
+        var input = lookup?.Trim() ?? "";
+        ViewData["LookupInput"] = input.Length <= 33 ? input : "";
         ViewData["LookupFailed"] = true;
-        if (code.Length is 6 or 32 && code.All(Uri.IsHexDigit) &&
-            phone.Length == 10 && phone.StartsWith('0') && phone.All(char.IsAsciiDigit))
+        var code = input.TrimStart('#').ToLowerInvariant();
+        var phone = new string(input.Where(c => !char.IsWhiteSpace(c) && c != '.' && c != '-').ToArray());
+        var byPhone = phone.Length == 10 && phone.StartsWith('0') && phone.All(char.IsAsciiDigit);
+        var byCode = code.Length is 6 or 32 && code.All(Uri.IsHexDigit);
+        if (input.Length <= 33 && (byPhone || byCode))
         {
             var query = database.Orders.AsNoTracking()
-                .Where(o => o.CustomerAccountId == null && o.AssistedCustomerId == null && o.CustomerPhone == phone);
-            query = code.Length == 6 ? query.Where(o => o.Id.EndsWith(code)) : query.Where(o => o.Id == code);
-            var matches = await query.Select(o => new { o.Status, o.CreatedAtUtc, o.CreatedAt, o.TotalAmount })
-                .Take(2).ToListAsync();
+                .Where(o => o.CustomerAccountId == null && o.AssistedCustomerId == null);
+            if (byPhone)
+                query = query.Where(o => o.CustomerPhone == phone)
+                    .OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id);
+            else
+                query = code.Length == 6 ? query.Where(o => o.Id.EndsWith(code)) : query.Where(o => o.Id == code);
+
+            var matches = await query.Select(o => o.Status).Take(byPhone ? 1 : 2).ToListAsync();
             if (matches.Count == 1)
             {
-                var order = matches[0];
                 ViewData["LookupFailed"] = false;
-                ViewData["LookupResult"] = $"Đơn #{code[^6..].ToUpperInvariant()} · {order.Status.Label()} · {(order.CreatedAtUtc?.AddHours(7) ?? order.CreatedAt):HH:mm dd/MM/yyyy} · {Helpers.Money.Format(order.TotalAmount)}";
+                var title = byPhone ? "Đơn gần nhất" : $"Đơn #{code[^6..].ToUpperInvariant()}";
+                ViewData["LookupResult"] = $"{title} · {matches[0].Label()}";
             }
+            else if (matches.Count > 1)
+                ViewData["LookupError"] = "Mã ngắn trùng nhiều đơn. Hãy nhập mã đầy đủ hoặc số điện thoại người nhận.";
         }
         return Index();
     }
@@ -124,18 +131,21 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
         var cartItems = cart.GetItems();
         var added = 0;
         var accepted = new List<string>();
-        var unavailable = new HashSet<string>();
+        var unavailable = new Dictionary<string, long>();
+        void Missing(string name, int quantity) =>
+            unavailable[name] = unavailable.GetValueOrDefault(name) + quantity;
         foreach (var line in order.Items)
         {
+            var label = string.IsNullOrWhiteSpace(line.Size) ? line.Name : $"{line.Name} ({line.Size})";
             if (!menu.TryGetValue(line.ItemId, out var item) || !item.IsAvailable)
             {
-                unavailable.Add(line.Name);
+                Missing(label, line.Quantity);
                 continue;
             }
 
             if (item.GetUnitPrice(line.Size) is not int price)
             {
-                unavailable.Add(line.Name);
+                Missing(label, line.Quantity);
                 continue;
             }
 
@@ -153,14 +163,14 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
             var existing = cartItems.Find(entry => entry.Key == newLine.Key);
             if (existing == null && cartItems.Count >= CartService.MaxLines)
             {
-                unavailable.Add(line.Name);
+                Missing(label, line.Quantity);
                 continue;
             }
             var quantityInCart = cartItems.Where(entry => entry.ItemId == item.Id).Sum(entry => entry.Quantity);
             var stockRoom = item.StockQuantity.HasValue ? item.StockQuantity.Value - quantityInCart : line.Quantity;
             var quantity = Math.Min(line.Quantity, Math.Min(stockRoom, 99 - (existing?.Quantity ?? 0)));
             if (quantity < line.Quantity)
-                unavailable.Add($"{line.Name} (thiếu {line.Quantity - Math.Max(0, quantity)} phần)");
+                Missing(label, line.Quantity - Math.Max(0, quantity));
             if (quantity <= 0)
                 continue;
 
@@ -176,12 +186,12 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
                 existing.Price = newLine.Price;
                 existing.ImageUrl = newLine.ImageUrl;
             }
-            accepted.Add($"{line.Name} × {quantity}");
+            accepted.Add($"{label} × {quantity}");
             added += quantity;
         }
 
         if (unavailable.Count > 0)
-            TempData["Error"] = $"Không thể thêm đủ số lượng đã đặt cho: {string.Join(", ", unavailable)}.";
+            TempData["Error"] = $"Không thể thêm đủ số lượng đã đặt cho: {string.Join(", ", unavailable.Select(pair => $"{pair.Key} (thiếu {pair.Value} phần)"))}.";
         if (added == 0)
         {
             TempData["Error"] ??= "Đơn này không có món khả dụng để đặt lại.";

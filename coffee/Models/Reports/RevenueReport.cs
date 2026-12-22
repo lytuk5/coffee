@@ -2,7 +2,7 @@ using ClosedXML.Excel;
 
 namespace CafeDuaHau.Models;
 
-public class RevenueReport(DateTime start, DateTime end, List<Sale> sales, List<Sale> prior)
+public class RevenueReport(DateTime start, DateTime end, List<Sale> sales)
 {
     public DateTime Start => start;
     public DateTime End => end;
@@ -12,9 +12,9 @@ public class RevenueReport(DateTime start, DateTime end, List<Sale> sales, List<
     public long Units => sales.Sum(s => s.Units);
     public long Cash => sales.Where(s => s.Method == "Tiền mặt").Sum(s => s.Amount);
     public long Transfer => Total - Cash;
-    public long PreviousTotal => prior.Sum(s => s.Amount);
-    public int PreviousCount => prior.Count;
-    public long PreviousUnits => prior.Sum(s => s.Units);
+    public long PreviousTotal { get; internal set; }
+    public int PreviousCount { get; internal set; }
+    public long PreviousUnits { get; internal set; }
     public Dictionary<string,string> Images { get; set; } = new();
     public List<SalesDay> Trend { get; } = BuildTrend(start, end, sales);
     public List<SalesProduct> Products { get; } = Allocate(sales)

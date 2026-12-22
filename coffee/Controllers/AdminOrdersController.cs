@@ -24,7 +24,7 @@ public partial class AdminOrdersController(OrderRepository orders, CafeDbContext
                 : "Đã từ chối yêu cầu hủy. Đơn tiếp tục được xử lý.";
         else TempData["Error"] = result == OrderStatusUpdateResult.StockLimitExceeded
             ? "Không thể hoàn tồn kho. Yêu cầu hủy vẫn đang chờ xử lý."
-            : "Yêu cầu hoặc thanh toán đã thay đổi. Vui lòng kiểm tra lại đơn và sao kê.";
+            : "Không áp dụng quyết định này. Vui lòng kiểm tra lại đơn và trạng thái thanh toán trước khi xử lý tiếp.";
         return RedirectToAction(nameof(Index), new { q, page, stage, payment });
     }
 
@@ -56,9 +56,11 @@ public partial class AdminOrdersController(OrderRepository orders, CafeDbContext
     }
 
     [HttpPost]
-    public IActionResult ConfirmManualTransfer(string id, string? q, OrderStatus? stage, string? payment, int page = 1)
+    public IActionResult ConfirmManualTransfer(string id, string? q, OrderStatus? stage, string? payment, int page = 1, [FromForm] bool checkedStatement = false)
     {
-        if (ModelState.IsValid && orders.ConfirmManualTransfer(id, User.Identity?.Name ?? "Admin"))
+        if (checkedStatement)
+            TempData["Error"] = "Bạn đã đánh dấu chưa nhận tiền. Hãy kiểm tra lại sao kê trước khi xác nhận thanh toán.";
+        else if (ModelState.IsValid && orders.ConfirmManualTransfer(id, User.Identity?.Name ?? "Admin"))
             TempData["Success"] = "Đã xác nhận nhận đủ tiền chuyển khoản.";
         else
             TempData["Error"] = "Đơn không còn chờ xác nhận thủ công. Hãy kiểm tra trạng thái đơn.";

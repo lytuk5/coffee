@@ -1,4 +1,6 @@
 @model List<CartItem>
+@inject CafeDuaHau.Services.CartService CurrentCart
+@{ var revision = CurrentCart.GetVersion(); }
 @inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Hosting
 @{
     var total = Model.Sum(i => i.LineTotal);
@@ -57,7 +59,7 @@
                             @if (available > 0 && reduction > 0)
                             {
                                 <form method="post" asp-action="ReduceToStock">
-                                    <input type="hidden" name="key" value="@item.Key" />
+                                    <input type="hidden" name="key" value="@item.Key" /><input type="hidden" name="revision" value="@revision" />
                                     <button type="submit" class="btn-secondary">@(reduction == item.Quantity ? "Bỏ dòng này" : $"Giảm còn {item.Quantity - reduction}")</button>
                                 </form>
                             }
@@ -66,12 +68,12 @@
 
                         <div class="cart-item-qty-control">
                             <form method="post" asp-action="Update" class="inline-form">
-                                <input type="hidden" name="key" value="@item.Key" />
+                                <input type="hidden" name="key" value="@item.Key" /><input type="hidden" name="revision" value="@revision" />
                                 <input type="hidden" name="delta" value="-1" />
                                 <button type="submit" class="qty-btn" aria-label="Giảm số lượng @item.Name">-</button>
                             </form>
                             <form method="post" asp-action="SetQuantity" class="cart-quantity-form">
-                                <input type="hidden" name="key" value="@item.Key" />
+                                <input type="hidden" name="key" value="@item.Key" /><input type="hidden" name="revision" value="@revision" />
                                 <input type="hidden" name="expectedQuantity" value="@item.Quantity" />
                                 <input type="number" name="quantity" class="quantity-input" value="@item.Quantity"
                                        min="1" max="@maximum" step="1" inputmode="numeric" required
@@ -79,14 +81,14 @@
                                 <small id="@errorId" class="cart-quantity-feedback" role="status" hidden></small>
                             </form>
                             <form method="post" asp-action="Update" class="inline-form">
-                                <input type="hidden" name="key" value="@item.Key" />
+                                <input type="hidden" name="key" value="@item.Key" /><input type="hidden" name="revision" value="@revision" />
                                 <input type="hidden" name="delta" value="1" />
                                 <button type="submit" class="qty-btn" aria-label="Tăng số lượng @item.Name" disabled="@(item.Quantity >= 99 || available <= requested)">+</button>
                             </form>
                         </div>
 
                         <form method="post" asp-action="Remove" class="inline-form">
-                            <input type="hidden" name="key" value="@item.Key" />
+                            <input type="hidden" name="key" value="@item.Key" /><input type="hidden" name="revision" value="@revision" />
                             <button type="submit" class="btn-remove-item" aria-label="Xóa @item.Name khỏi giỏ">🗑️</button>
                         </form>
                     </div>

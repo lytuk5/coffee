@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.SignalR;
 using CafeDuaHau.Hubs;
@@ -27,6 +28,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
         if (User.Identity?.IsAuthenticated == true) return Forbid();
         cart.ClearSessionCart();
         HttpContext.Session.Remove(OrderOwner.GuestSessionKey);
+        HttpContext.Session.Remove(GuestVisit.ChatKey);
         return NoContent();
     }
 
@@ -134,23 +136,31 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
 
     // POST /Cart/Update
     [HttpPost]
-    public IActionResult Update(string key, int delta) =>
-        UpdateLine(key, delta: Math.Clamp(delta, -1, 1));
+    public IActionResult Update(string key, int delta, Guid revision) =>
+        UpdateLine(key, revision, delta: Math.Clamp(delta, -1, 1));
 
     [HttpPost]
-    public IActionResult SetQuantity(string key, int quantity, int? expectedQuantity = null)
+    public IActionResult SetQuantity(string key, int quantity, Guid revision, int? expectedQuantity = null)
     {
         if (ModelState.IsValid && quantity is >= 1 and <= 99)
-            return UpdateLine(key, quantity: quantity, expectedQuantity: expectedQuantity);
+            return UpdateLine(key, revision, quantity: quantity, expectedQuantity: expectedQuantity);
 
         TempData["Error"] = "Số lượng phải là số nguyên từ 1 đến 99.";
         return CartResponse();
     }
 
-    private IActionResult UpdateLine(string key, int delta = 0, int? quantity = null, int? expectedQuantity = null)
+    private IActionResult StaleCart(List<CartItem> items)
+    {
+        TempData["Error"] = "Giỏ hàng đã thay đổi trên thiết bị hoặc tab khác. Vui lòng kiểm tra lại trước khi sửa.";
+        return CartResponse(items);
+    }
+
+    private IActionResult UpdateLine(string key, Guid revision, int delta = 0, int? quantity = null, int? expectedQuantity = null)
     {
         var items = cart.GetItems();
         var line = items.Find(item => item.Key == key);
+        if ((delta < 0 || quantity.HasValue) && (revision == Guid.Empty || revision != cart.GetVersion()))
+            return StaleCart(items);
         if (expectedQuantity.HasValue && line?.Quantity != expectedQuantity.Value)
         {
             TempData["Error"] = "Số lượng đã thay đổi ở tab khác. Vui lòng kiểm tra giỏ trước khi sửa lại.";
@@ -181,10 +191,11 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
         items.Where(item => item.ItemId == line.ItemId).Sum(item => item.Quantity);
 
     [HttpPost]
-    public IActionResult ReduceToStock(string key)
+    public IActionResult ReduceToStock(string key, Guid revision)
     {
         var items = cart.GetItems();
         var line = items.Find(item => item.Key == key);
+        if (revision == Guid.Empty || cart.GetVersion() != revision) return StaleCart(items);
         if (line != null && GetCartStock(items)[line.ItemId] is int stock)
         {
             var excess = QuantityInCart(items, line) - stock;
@@ -196,10 +207,22 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
 
     // POST /Cart/Remove
     [HttpPost]
-    public IActionResult Remove(string key)
+    public IActionResult Remove(string key, Guid revision)
     {
-        cart.Remove(key);
+        var items = cart.GetItems();
+        if (revision == Guid.Empty || cart.GetVersion() != revision)
+            return StaleCart(items);
+        items.RemoveAll(item => item.Key == key);
+        cart.Save(items);
         return CartResponse();
+    }
+
+    [HttpGet]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult Availability()
+    {
+        var settings = database.OnlineSettings.Find(1)!;
+        return Json(new { open = settings.TakingOrders, settings.Revision, scope = CustomerIdentity.ViewScope(User) });
     }
 
     // GET /Cart/Checkout
@@ -235,19 +258,36 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
 
     [HttpPost]
     [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("shipping")]
-    public async Task<IActionResult> Shipping(string? address, Guid checkoutToken)
+    public async Task<IActionResult> Shipping(string? address, Guid checkoutToken, [FromServices] IMemoryCache cache, Guid? selection = null)
     {
         var settings = database.OnlineSettings.Find(1)!;
         if (!settings.TakingOrders || cart.GetVersion() != checkoutToken || cart.GetItems().Count == 0)
             return BadRequest(new { error = "Đơn hàng hoặc cài đặt đã thay đổi. Vui lòng mở lại trang thanh toán." });
-        var (deliveryPin, location, lookupError) = await lookup.Find(address, HttpContext.RequestAborted);
-        if (lookupError != null) return BadRequest(new { error = lookupError });
+        var candidates = new List<DeliveryChoice>();
+        string? deliveryPin, location, lookupError = null;
+        if (selection is Guid key)
+        {
+            if (!cache.TryGetValue((checkoutToken, settings.Revision, key), out DeliveryChoice? chosen)
+                || chosen == null || chosen.Label != address?.Trim())
+                return BadRequest(new { error = "Gợi ý đã hết hạn. Hãy tìm lại địa chỉ." });
+            deliveryPin = chosen.Pin;
+            location = chosen.Label;
+        }
+        else
+            (deliveryPin, location, lookupError) = await lookup.Find(address, HttpContext.RequestAborted, settings.ShopPin, settings.MaxKm, candidates);
+        var choices = candidates.Select(candidate =>
+        {
+            var id = Guid.NewGuid();
+            cache.Set((checkoutToken, settings.Revision, id), candidate, TimeSpan.FromMinutes(30));
+            return new { id, candidate.Label, candidate.Pin };
+        }).ToArray();
+        if (lookupError != null) return BadRequest(new { error = lookupError, choices });
         var (token, error) = await routes.Calculate(settings, checkoutToken, address, deliveryPin, HttpContext.RequestAborted);
-        if (error != null) return BadRequest(new { error });
+        if (error != null) return BadRequest(new { error, choices, deliveryPin });
         if (routes.Read(settings, checkoutToken, address, deliveryPin, token) is not { } quote)
             return BadRequest(new { error = "Báo giá đã hết hạn. Vui lòng tính lại phí giao." });
         var (meters, remainingMs) = quote;
-        return Json(new { token, meters, remainingMs, deliveryPin, location, fee = settings.FeeFor(meters) });
+        return Json(new { token, meters, remainingMs, deliveryPin, location, choices, fee = settings.FeeFor(meters) });
     }
 
     // POST /Cart/Checkout
@@ -255,6 +295,8 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
     [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("checkout")]
     public async Task<IActionResult> Checkout(CheckoutViewModel model, bool preview)
     {
+        // A background refresh can never be interpreted as an order confirmation.
+        if (Request.Headers["X-Checkout-Refresh"] == "1") preview = true;
         var owner = OrderOwner.From(HttpContext);
         if (owner.IsEmpty || model.CheckoutToken == Guid.Empty)
             return RedirectToAction(nameof(Checkout));
@@ -298,7 +340,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
         {
             if (routes.Read(settings, model.CheckoutToken, model.Address, model.DeliveryPin, model.RouteToken) == null)
             {
-                var match = await lookup.Find(model.Address, HttpContext.RequestAborted);
+                var match = await lookup.Find(model.Address, HttpContext.RequestAborted, settings.ShopPin, settings.MaxKm);
                 model.DeliveryPin = match.Pin;
                 if (match.Error != null) ModelState.AddModelError("", match.Error);
                 else
@@ -310,7 +352,7 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
             }
         }
         BuildCheckoutModel(model, items, subtotal);
-        if (preview) return View(model);
+        if (preview || ViewData["Closed"] is true) return View(model);
         if (oldFee != model.QuotedFee || oldDiscount != model.QuotedVoucher || oldPercent != model.QuotedLoyaltyPercent)
             ModelState.AddModelError("", "Tổng tiền hoặc ưu đãi đã thay đổi. Kiểm tra và xác nhận lại.");
 
@@ -503,7 +545,10 @@ public class CartController(CartService cart, OrderRepository orders, CafeDbCont
         ViewData["CartPercent"] = model.QuotedLoyaltyPercent;
         ModelState.Remove(nameof(model.QuotedLoyaltyPercent));
         if (HttpMethods.IsPost(Request.Method)) model.Addresses = Addresses();
-        var error = CheckoutPricing.Apply(model, subtotal, database.OnlineSettings.Find(1)!, routes, HttpMethods.IsPost(Request.Method));
+        var currentSettings = database.OnlineSettings.Find(1)!;
+        ViewData["ShopRevision"] = currentSettings.Revision;
+        ViewData["Closed"] = !currentSettings.TakingOrders;
+        var error = CheckoutPricing.Apply(model, subtotal, currentSettings, routes, HttpMethods.IsPost(Request.Method));
         ModelState.Remove(nameof(model.RouteToken));
         ModelState.Remove(nameof(model.QuotedFee));
         ModelState.Remove(nameof(model.QuotedVoucher));

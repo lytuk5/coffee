@@ -18,11 +18,12 @@ public sealed class AddressLookup(GrabMaps grab, Geoapify geo)
         return Regex.Replace(text, @" +", " ").Trim();
     }
 
-    public async Task<(string? Pin, string? Label, string? Error)> Find(string? address, CancellationToken cancellation)
+    public async Task<(string? Pin, string? Label, string? Error)> Find(string? address, CancellationToken cancellation,
+        string? shopPin = null, double maxKm = 0, List<DeliveryChoice>? choices = null)
     {
         if (string.IsNullOrWhiteSpace(address) || address.Trim().Length is < 6 or > 400)
             return (null, null, "Nhập số nhà, tên đường hoặc tên địa điểm.");
         return grab.Enabled ? await grab.Find(address.Trim(), cancellation)
-            : await geo.Find(address.Trim(), cancellation);
+            : await geo.Find(address.Trim(), cancellation, shopPin, maxKm, choices);
     }
 }

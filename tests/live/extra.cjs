@@ -86,4 +86,41 @@ require('./qa.cjs')(async ({page, login, init, checkout, form, post, stock, coun
             await p.waitForURL('**/Orders**')
         } finally { await browser.close() }
     })
+    await test('X05 composing address waits for commit',async()=>{
+        const p=await page(360)
+        await checkout(p,await init(p))
+        const session=await p.context().newCDPSession(p)
+        const requests=[]
+        p.on('request',r=>{if(new URL(r.url()).pathname==='/Cart/Shipping')requests.push(r.url())})
+        await p.focus('#Address')
+        await p.locator('#Address').selectText()
+        const draft='Đường Nguyễn'
+        await session.send('Input.imeSetComposition',{text:draft,selectionStart:draft.length,selectionEnd:draft.length})
+        assert.equal(await p.inputValue('#Address'),draft)
+        assert.equal(await p.inputValue('[name=RouteToken]'),'')
+        assert(await p.isDisabled('[data-checkout-submit]'))
+        await p.waitForTimeout(1200)
+        assert.equal(requests.length,0,'draft address should stay local')
+        // A shop refresh or a voucher reset may ask for a quote outside the key event handler.
+        await p.evaluate(()=>{
+            const v=document.querySelector('[name=Voucher]')
+            const original=v.value
+            for(const value of ['TEMP',original]){
+                v.value=value
+                v.dispatchEvent(new Event('input',{bubbles:true}))
+            }
+        })
+        await p.waitForTimeout(1000)
+        assert.equal(requests.length,0,'voucher reset during composition must not send a draft')
+        assert.equal(await p.inputValue('[name=RouteToken]'),'')
+        assert(await p.isDisabled('[data-checkout-submit]'))
+        await session.send('Input.insertText',{text:'Test nearby'})
+        assert.equal(await p.inputValue('#Address'),'Test nearby')
+        await p.waitForFunction(()=>document.querySelector('[name=RouteToken]').value)
+        await p.waitForTimeout(950)
+        assert.equal(requests.length,1)
+        assert(await p.isEnabled('[data-checkout-submit]'))
+        assert.equal(await p.evaluate(()=>document.activeElement.id),'Address')
+        await p.close()
+    })
 })

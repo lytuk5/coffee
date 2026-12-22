@@ -77,6 +77,8 @@ public partial class OrderRepository
             null => "Không xác định được đơn hàng",
             { PaymentMethod: not "transfer" } or { BankTransferDemo: true } => "Không phải đơn chuyển khoản thật",
             { BankTransferTransactionId: not null } => "Đơn đã có giao dịch khác",
+            // A delayed notification and a second payment are indistinguishable after manual confirmation.
+            { TransferConfirmedAtUtc: not null } => "Đơn đã xác nhận thủ công. Đối chiếu sao kê để phân biệt thông báo trễ và chuyển thêm.",
             _ when paidUtc == null || paidUtc > DateTime.UtcNow.AddMinutes(2) ||
                 paidUtc <= order.PlacedUtc.AddSeconds(-1) => "Thời điểm giao dịch không hợp lệ",
             _ when !QrBanks.Matches(order.BankTransferBankCode, gateway) => "Sai ngân hàng nhận",

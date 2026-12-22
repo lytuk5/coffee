@@ -138,7 +138,7 @@ public class AdminController(CafeDbContext database) : Controller
         ViewData["ItemId"] = id;
         var item = id is null
             ? new MenuItem { Id = Guid.NewGuid().ToString("N"), ImageUrl = MenuData.PlaceholderImage, StockQuantity = 0, IsSoldOut = true }
-            : FindMenuItemForPhotoUpdate(id);
+            : FindMenuItemForUpdate(id);
         if (item is null)
             return NotFound();
 
@@ -335,12 +335,27 @@ public class AdminController(CafeDbContext database) : Controller
     [HttpPost]
     public IActionResult Delete(string id, string? q, string? category, string? state, int page = 1)
     {
-        var item = database.MenuItems.SingleOrDefault(item => item.Id == id);
+        // A checkout updates the same menu row before inserting its order. Wait for
+        // that transaction before reading reservations, and hold the lock until delete.
+        using var transaction = database.Database.BeginTransaction();
+        var item = database.Database.IsSqlServer()
+            ? FindMenuItemForUpdate(id)
+            : database.MenuItems.SingleOrDefault(item => item.Id == id);
         if (item is null)
             return NotFound();
 
+        if (database.Orders.Any(order =>
+                (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Preparing ||
+                 order.Status == OrderStatus.Shipping) &&
+                order.Items.Any(line => line.ItemId == id && line.StockDeducted)))
+        {
+            TempData["Error"] = "Món còn trong đơn đang xử lý. Hãy tạm ngừng bán để vẫn có thể hoàn kho khi hủy đơn.";
+            return RedirectToAction(nameof(Index), new { q, category, state, page });
+        }
+
         database.MenuItems.Remove(item);
         database.SaveChanges();
+        transaction.Commit();
         TempData["Success"] = "Đã xóa món.";
         return RedirectToAction(nameof(Index), new { q, category, state, page });
     }
@@ -352,7 +367,7 @@ public class AdminController(CafeDbContext database) : Controller
             return BadRequest();
 
         using var transaction = database.Database.BeginTransaction();
-        var item = FindMenuItemForPhotoUpdate(id);
+        var item = FindMenuItemForUpdate(id);
         if (item is null)
             return NotFound();
 
@@ -372,8 +387,8 @@ public class AdminController(CafeDbContext database) : Controller
         return RedirectToAction(nameof(Edit), controllerName: null, routeValues: new { id }, fragment: "edit-photos");
     }
 
-    // Serialize photo changes for the same menu item so the cover always points to a saved photo.
-    private MenuItem? FindMenuItemForPhotoUpdate(string id) =>
+    // Serialize edits, photo changes and deletion against order stock updates.
+    private MenuItem? FindMenuItemForUpdate(string id) =>
         database.MenuItems.FromSqlInterpolated($"SELECT * FROM dbo.MenuItems WITH (UPDLOCK) WHERE Id = {id}")
             .SingleOrDefault();
 

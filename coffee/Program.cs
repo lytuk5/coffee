@@ -42,8 +42,19 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Events.OnCheckSlidingExpiration = context =>
         {
             if (context.Principal?.IsInRole("Admin") == true)
-                context.ShouldRenew = context.Request.RouteValues["controller"] != null &&
-                    context.Request.RouteValues["action"]?.ToString() is not ("PaymentStatus" or "PaymentStatuses" or "Latest" or "Stages");
+            {
+                // Respect the framework's half-life threshold. Background refreshes
+                // must never extend the lifetime of an unattended admin session.
+                var request = context.Request;
+                context.ShouldRenew &= request.RouteValues["controller"] != null &&
+                    request.RouteValues["action"]?.ToString() is not
+                        ("PaymentStatus" or "PaymentStatuses" or "Latest" or "Stages" or
+                         "Availability" or "Summary" or "ViewScope" or "Shipping") &&
+                    !(request.RouteValues["action"]?.ToString() == "Checkout" &&
+                      request.Headers["X-Checkout-Refresh"] == "1") &&
+                    (!HttpMethods.IsGet(request.Method) ||
+                     !request.Headers.TryGetValue("Sec-Fetch-Mode", out var mode) || mode == "navigate");
+            }
             return Task.CompletedTask;
         };
         options.Events.OnValidatePrincipal = async context =>
@@ -93,7 +104,7 @@ builder.Services.AddRateLimiter(options =>
         ("registration", 5, 1),
         ("order-lookup", 6, 1),
         ("checkout", 20, 1),
-        ("shipping", 12, 1),
+        ("shipping", 30, 1),
         ("bank-webhook", 120, 1),
         ("account-login", 10, 1),
         ("password-reset-send", 5, 5),
@@ -123,6 +134,7 @@ builder.Services.AddHttpContextAccessor();
 
 // Session giữ giỏ khách vãng lai và quản trị viên.
 builder.Services.AddDistributedMemoryCache();
+builder.Services.AddMemoryCache();
 builder.Services.AddSession(options =>
 {
     options.Cookie.Name = sessionCookieName;

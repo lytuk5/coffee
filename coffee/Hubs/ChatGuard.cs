@@ -14,7 +14,7 @@ public sealed class ChatGuard : IHubFilter, IDisposable
     public async Task OnConnectedAsync(HubLifetimeContext connection, Func<HubLifetimeContext, Task> next)
     {
         var context = connection.Context;
-        live[context.ConnectionId] = (context.UserIdentifier!, context.User?.FindFirstValue("session_id"), context.Abort);
+        live[context.ConnectionId] = (context.UserIdentifier ?? "guest:" + context.ConnectionId, context.User?.FindFirstValue("session_id"), context.Abort);
         try { await next(connection); }
         catch (OperationCanceledException) when (context.ConnectionAborted.IsCancellationRequested)
         {
@@ -47,6 +47,18 @@ public sealed class ChatGuard : IHubFilter, IDisposable
         Func<HubInvocationContext, ValueTask<object?>> next)
     {
         var user = call.Context.User!;
+        if (user.Identity?.IsAuthenticated != true)
+        {
+            var http = call.Context.GetHttpContext();
+            if (http?.Items[CafeDuaHau.Services.GuestVisit.ChatKey] is not Guid)
+                throw new HubException("Phiên khách đã hết hạn.");
+            if (call.HubMethodName == nameof(CafeChatHub.SendMessage))
+            {
+                using var permit = messages.AttemptAcquire("guest:" + http.Connection.RemoteIpAddress);
+                if (!permit.IsAcquired) throw new HubException("Bạn gửi quá nhanh. Hãy thử lại sau một phút.");
+            }
+            return await next(call);
+        }
         var db = call.ServiceProvider.GetRequiredService<CafeDbContext>();
         var id = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
         var admin = user.IsInRole("Admin");
@@ -65,7 +77,14 @@ public sealed class ChatGuard : IHubFilter, IDisposable
             using var lease = messages.AttemptAcquire(id);
             if (!lease.IsAcquired) throw new HubException("Bạn gửi quá nhanh. Hãy thử lại sau một phút.");
         }
-        return await next(call);
+        try { return await next(call); }
+        catch (OperationCanceledException) when (call.Context.ConnectionAborted.IsCancellationRequested &&
+            call.HubMethodName is nameof(CafeChatHub.GetConversations) or nameof(CafeChatHub.GetMessages)
+                or nameof(CafeChatHub.ExistingIncomingMessages) or nameof(CafeChatHub.IncomingSince))
+        {
+            // The caller disconnected during a read. Never swallow failed writes or timeouts on live connections.
+            return null;
+        }
     }
 
     public void Dispose() => messages.Dispose();

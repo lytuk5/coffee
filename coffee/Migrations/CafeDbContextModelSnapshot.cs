@@ -97,8 +97,10 @@ namespace do_an_1.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
-                    b.Property<Guid>("CustomerAccountId")
+                    b.Property<Guid?>("CustomerAccountId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("GuestId").HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("FromAdmin")
                         .HasColumnType("bit");
@@ -115,6 +117,7 @@ namespace do_an_1.Migrations
 
                     b.HasIndex("CustomerAccountId", "Id");
 
+                    b.HasIndex("GuestId", "Id");
                     b.ToTable("ChatMessages");
                 });
 
@@ -776,8 +779,7 @@ namespace do_an_1.Migrations
                     b.HasOne("CafeDuaHau.Models.CustomerAccount", null)
                         .WithMany()
                         .HasForeignKey("CustomerAccountId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("CafeDuaHau.Models.CustomerCart", b =>

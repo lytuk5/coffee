@@ -1,7 +1,7 @@
 const {spawn}=require("node:child_process")
 const fs=require("node:fs"),crypto=require("node:crypto"),assert=require("node:assert/strict")
 const suite=process.argv[2]
-assert(["cart3","roles","cancel4","delivery","native","payments","resilience","ux3","extra","review38","shop","survey","preview"].includes(suite))
+assert(["cart3","roles","cancel4","delivery","native","payments","resilience","ux3","extra","review38","shop","survey","preview","checkoutreview","reloadreview","voucherreview","voucherrace","conversations","accountflows","continuity","boundaries","limits","statement"].includes(suite))
 assert(/^D:\\coffee-qa\\live\\suite-[a-f0-9]{32}$/i.test(__dirname))
 const base="http://127.0.0.1:39571"
 const env={}
@@ -17,6 +17,15 @@ Object.assign(env,{
     BankTransfer__WebhookApiKey:suite==="payments"?crypto.randomUUID():"",
     Logging__LogLevel__Default:"Error"
 })
+if(suite==="continuity") {
+    const keys=__dirname+"/isolated-keys-"+crypto.randomUUID()
+    fs.mkdirSync(keys)
+    env.QA_PERSIST_KEYS=keys
+}
+if(suite==="boundaries"){
+    env.QA_CLOCK=__dirname+"/clock-"+crypto.randomUUID()+".txt"
+    fs.writeFileSync(env.QA_CLOCK,"12:00")
+}
 const log=fs.openSync(suite+"-server.log","w")
 const start=(prog,args,cwd=".")=>spawn(prog,args,{cwd,env,windowsHide:true,stdio:["ignore",log,log]})
 const server=()=>start(env.DOTNET_ROOT+"/dotnet.exe",["bin/Release/net10.0/do_an_1.dll"],"app")

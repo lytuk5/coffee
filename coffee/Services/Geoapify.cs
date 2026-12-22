@@ -4,6 +4,7 @@ using CafeDuaHau.Models;
 
 namespace CafeDuaHau.Services;
 
+public record DeliveryChoice(string Label, string Pin);
 public sealed class Geoapify(IConfiguration config, IHttpClientFactory clients, ILogger<Geoapify> logger)
 {
     public bool Enabled => !string.Equals(config["Delivery:Provider"], "GrabMaps", StringComparison.OrdinalIgnoreCase);
@@ -48,7 +49,22 @@ public sealed class Geoapify(IConfiguration config, IHttpClientFactory clients, 
         value = Regex.Replace(value, @"\b(tp hcm|tphcm|tp ho chi minh|thanh pho ho chi minh|hcmc|hcm)\b", "ho chi minh");
         value = Regex.Replace(value, @"\bq *(\d+)\b", "quan $1");
         value = Regex.Replace(value, @"\bp +", "phuong ");
+        value = Regex.Replace(value, @"\b(?:ql|quoc lo) *(\d+) *([a-z]?)\b", "quoc lo $1$2");
+        value = Regex.Replace(value, @"\bquoc lo 1a\b", "quoc lo 1");
         return Regex.Replace(value, @"^so (?=\d)", "");
+    }
+
+    // Simplify the geocoder query only. Preserve the original address on the order.
+    private static string SearchAddress(string address)
+    {
+        var text = Regex.Replace(address.Normalize().Trim(), @"\s+", " ");
+        if (!Regex.IsMatch(text, @"(?i)^(?:s[ốo]\s+)?\d[\w/]*\s+\S")) return text;
+        text = Regex.Replace(text, @"(?i)^s[ốo] +(?=\d)", "");
+        text = Regex.Replace(text,
+            @"(?i)(?<=[\p{L}\d])[, ]+(?:tổ(?: dân phố)?|to dan pho|to|khu ph[oố]|kp\.?) *\d+[a-z]?(?=[, ]|$)", "");
+        text = Regex.Replace(text, @"(?i)\bq\.? *(?=\d+\b)", "Quận ");
+        text = Regex.Replace(text, @"(?i)\bp\.? *(?=\d+\b)", "Phường ");
+        return text.TrimEnd(' ', ',');
     }
 
     private static bool AreaMatches(JsonElement item, string area)
@@ -60,6 +76,14 @@ public sealed class Geoapify(IConfiguration config, IHttpClientFactory clients, 
         foreach (var part in parts)
         {
             if (remaining == part) return true;
+            var bare = Regex.Replace(part, @"^(phuong|quan|huyen|xa|thanh pho) ", "");
+            if (bare != part && !Regex.IsMatch(bare, @"^\d+$") &&
+                (remaining == bare || remaining.StartsWith(bare + " ", StringComparison.Ordinal)))
+            {
+                remaining = remaining[bare.Length..].TrimStart();
+                if (remaining.Length == 0) return true;
+                continue;
+            }
             if (remaining.StartsWith(part + " ", StringComparison.Ordinal))
                 remaining = remaining[(part.Length + 1)..];
         }
@@ -92,27 +116,51 @@ public sealed class Geoapify(IConfiguration config, IHttpClientFactory clients, 
         return AreaMatches(item, area);
     }
 
-    public async Task<(string? Pin, string? Label, string? Error)> Find(string address, CancellationToken ct)
+    public async Task<(string? Pin, string? Label, string? Error)> Find(string address, CancellationToken ct, string? shopPin = null, double maxKm = 0, List<DeliveryChoice>? choices = null)
     {
         try
         {
-            var query = Regex.Replace(address, @"(?i),\s*(thành phố |tp\.?\s*)?hồ chí minh\s*$", ", TP.HCM");
-            var data = await Request("geocode/search?format=json&lang=vi&filter=countrycode:vn&limit=5&text=" +
-                Uri.EscapeDataString(query), ct);
+            var search = SearchAddress(address);
+            var query = Regex.Replace(search, @"(?i),\s*(thành phố |tp\.?\s*)?hồ chí minh\s*$", ", TP.HCM");
+            var local = MapPin.Valid(shopPin);
+            var searchKm = maxKm is > 0 and <= 100 ? maxKm : 15;
+            var filter = local ? $"circle:{shopPin},{(int)Math.Ceiling(searchKm * 1000)}" : "countrycode:vn";
             var matches = new Dictionary<string, string>();
-            foreach (var item in data.GetProperty("results").EnumerateArray())
+            var nearby = new Dictionary<string,string>();
+            async Task Search(string text, string region)
             {
-                if (!Matches(item, address)) continue;
-                var label = Field(item, "formatted");
-                var pin = FormattableString.Invariant($"{item.GetProperty("lon").GetDouble():0.000000#},{item.GetProperty("lat").GetDouble():0.000000#}");
-                if (MapPin.Valid(pin) && !string.IsNullOrWhiteSpace(label)) matches[pin] = label;
+                var data = await Request($"geocode/search?format=json&lang=vi&filter={region}&limit=10&text=" +
+                    Uri.EscapeDataString(text), ct);
+                foreach (var item in data.GetProperty("results").EnumerateArray())
+                {
+                    if (Field(item,"country_code") != "vn" || Field(item,"result_type") is not ("building" or "amenity")) continue;
+                    var label = Field(item, "formatted");
+                    var pin = FormattableString.Invariant($"{item.GetProperty("lon").GetDouble():0.000000#},{item.GetProperty("lat").GetDouble():0.000000#}");
+                    if (!MapPin.Valid(pin) || string.IsNullOrWhiteSpace(label)) continue;
+                    if (Matches(item, search)) matches[pin] = label;
+                    else if (local && region == filter) nearby[pin] = label;
+                }
+            }
+            // Some map records use the modern road designation even when users type QL1A.
+            var road = Regex.Match(query, @"(?i)^(\d+[\w/]*)\s+(?:đường\s+)?(?:ql|qu[oố]c l[oộ])\s*1\s*a?\b");
+            if (local && road.Success)
+                await Search(road.Groups[1].Value + " Quốc Lộ 1", filter);
+            if (matches.Count == 0) await Search(query, filter);
+            if (local && matches.Count == 0) await Search(query, "countrycode:vn");
+            if (choices != null)
+            {
+                foreach (var pair in (matches.Count > 0 ? matches : nearby).Take(5))
+                    if (pair.Value.Length <= 400) choices.Add(new(pair.Value, pair.Key));
+                if (matches.Count != 1 && choices.Count > 0)
+                    return (null, null, matches.Count > 1 ? "Chọn đúng địa chỉ nhận hàng." :
+                        "Chưa khớp chính xác. Kiểm tra các địa chỉ gần giống bên trên.");
             }
             if (matches.Count == 0 && address.Contains('/'))
                 return (null, null, "Chưa xác minh được số nhà trong hẻm. Nhập đủ số nhà, tên đường, phường và thành phố.");
             if (matches.Count == 0 && Normalize(address).StartsWith("chung cu "))
                 return (null, null, "Chưa xác định được chung cư. Nhập tên tòa nhà và phường. Ghi tầng, số căn vào ghi chú.");
             if (matches.Count == 0)
-                return (null, null, "Chưa xác định được điểm giao. Kiểm tra số nhà, tên đường hoặc nhập tên địa điểm kèm phường, thành phố.");
+                return (null, null, "Chưa tìm thấy điểm giao. Thử thêm phường, thành phố hoặc nhập tên địa điểm giao cụ thể.");
             if (matches.Count > 1)
                 return (null, null, "Có nhiều điểm trùng tên. Hãy thêm phường hoặc quận và thành phố.");
             var match = matches.Single();

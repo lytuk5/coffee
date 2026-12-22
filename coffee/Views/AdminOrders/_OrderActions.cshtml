@@ -13,8 +13,14 @@
         <input type="hidden" name="page" value="@Model.Dashboard.Page" />
         @if (order.ManualTransfer && order.AwaitsTransfer)
         {
-            <button class="od-button od-next" asp-action="ConfirmManualTransfer" asp-route-id="@order.Id" data-confirm="Đã đối chiếu và nhận đủ @Money.Format(order.TotalAmount)?">Đã nhận tiền</button>
-            <label><input type="checkbox" name="checkedStatement" value="true" /> Đã kiểm tra sao kê, chưa nhận tiền</label>
+            <button class="od-button od-next" data-confirm-receipt asp-action="ConfirmManualTransfer" asp-route-id="@order.Id" data-confirm="Đã đối chiếu và nhận đủ @Money.Format(order.TotalAmount)?">Đã nhận tiền</button>
+            <label>
+                <input type="checkbox" name="checkedStatement" value="true" aria-describedby="statement-error-@order.Id" />
+                Đã kiểm tra sao kê, chưa nhận tiền
+            </label>
+            <span id="statement-error-@order.Id" data-statement-error role="alert" hidden data-conflict="Nếu sao kê xác nhận đã nhận đủ, hãy bỏ chọn ô chưa nhận tiền rồi bấm “Đã nhận tiền”.">
+                Hãy kiểm tra sao kê. Nếu chưa nhận tiền, đánh dấu ô trên trước khi duyệt hủy. Nếu đã nhận đủ, chọn “Đã nhận tiền”.
+            </span>
         }
         <button class="od-button od-cancel" name="approve" value="true" data-confirm="@(order.TransferConfirmedAtUtc.HasValue ? "Duyệt hủy và ghi nhận cần hoàn tiền cho khách?" : "Duyệt hủy và hoàn kho phần chưa dùng?")">Duyệt hủy</button>
         <button class="od-button" name="approve" value="false" data-confirm="Từ chối hủy và tiếp tục xử lý đơn?">Từ chối hủy</button>

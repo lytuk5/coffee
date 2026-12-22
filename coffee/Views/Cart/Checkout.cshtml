@@ -28,40 +28,21 @@
         <input type="hidden" asp-for="QuotedLoyaltyPercent" />
         <input type="hidden" asp-for="CheckoutToken" />
         <div asp-validation-summary="ModelOnly" role="alert" class="admin-validation"></div>
-        <div class="checkout-form-group checkout-payment">
-            <label asp-for="PaymentMethod"></label>
-            <select asp-for="PaymentMethod" aria-describedby="transfer-help">
-                <option value="cash">@(Model.Total == 0 ? "Không cần thanh toán" : "Thanh toán khi nhận hàng (COD)")</option>
-                <option value="transfer" disabled="@(!Model.TransferAvailable)">@(Model.HasQr ? "Chuyển khoản (QR)" : "Chuyển khoản ngân hàng")</option>
-            </select>
-            <small id="transfer-help">@(Model.TransferAvailable
-                ? Model.HasQr ? "Chọn chuyển khoản để xem mã QR sau khi đặt đơn." : "Thông tin chuyển khoản sẽ hiện sau khi đặt đơn."
-                : Model.Total == 0 ? "Đơn này không có số tiền cần chuyển." : "Cửa hàng chưa bật thanh toán chuyển khoản.")</small>
-            @if (Model.TransferAvailable || Model.TransferConfigured)
-            {
-                <div class="transfer-checkout-summary" data-transfer-summary data-qr="@(Model.HasQr ? "yes" : "no")" hidden="@(Model.PaymentMethod != "transfer")">
-                    <p>Thời hạn chuyển khoản là @Order.PaymentMinutes phút. @(BankTransfer.HasWebhook ? "Quán chờ đối soát thêm 5 phút trước khi tự hủy đơn." : "")</p>
-                    <strong>Số tiền cần chuyển <span data-transfer-amount>@Money.Format(Model.Total)</span></strong>
-                    @if (!BankTransfer.HasWebhook)
-                    {
-                        <small>Mã QR chuyển tiền thật. Quán sẽ xác nhận sau khi kiểm tra sao kê.</small>
-                    }
-                    else if (BankTransfer.Demo)
-                    {
-                        <small>Bản Demo đang dùng tài khoản thật. Nếu chỉ thử đặt món, hãy chọn tiền mặt.</small>
-                    }
-                </div>
-            }
-        </div>
         <div class="checkout-form-group">
             <label asp-for="RecipientName"></label>
-            <input asp-for="RecipientName" maxlength="100" autocomplete="name" placeholder="Nguyễn Văn A" />
+            <input asp-for="RecipientName" maxlength="100" autocomplete="shipping name" placeholder="Nguyễn Văn A" />
             <span asp-validation-for="RecipientName" class="field-validation-error"></span>
         </div>
         <div class="checkout-form-group">
             <label asp-for="RecipientPhone"></label>
-            <input asp-for="RecipientPhone" type="tel" autocomplete="tel" placeholder="09xxxxxxxx" />
-            <span asp-validation-for="RecipientPhone" class="field-validation-error"></span>
+            <input asp-for="RecipientPhone" type="tel" autocomplete="shipping tel" placeholder="09xxxxxxxx"
+                   aria-invalid="@(ViewData.ModelState[nameof(Model.RecipientPhone)]?.Errors.Count > 0 ? "true" : null)"
+                   aria-describedby="@(User.IsInRole("Customer") ? "recipient-phone-help recipient-phone-error" : "recipient-phone-error")" />
+            @if (User.IsInRole("Customer"))
+            {
+                <small id="recipient-phone-help">Đặt hộ? Nhập số người nhận. Số đăng ký của bạn vẫn giữ nguyên.</small>
+            }
+            <span asp-validation-for="RecipientPhone" id="recipient-phone-error" class="field-validation-error"></span>
         </div>
         <div class="checkout-form-group">
             @if (User.IsInRole("Customer"))
@@ -79,9 +60,13 @@
                 }
             }
             <label asp-for="Address"></label>
-            <textarea asp-for="Address" aria-describedby="address-help address-result" maxlength="400" autocomplete="street-address" rows="2" placeholder="Số nhà, tên đường hoặc tên địa điểm"></textarea>
-            <small class="delivery-rate" id="address-help">Nhập địa chỉ người nhận để tự tính phí, không cần bật định vị.</small>
-            <small class="delivery-rate">@Model.DeliveryRate · Tính theo mét, làm tròn đến đồng</small>
+            <textarea asp-for="Address" aria-describedby="address-help address-result" maxlength="400" autocomplete="street-address" rows="2" placeholder="Số nhà, tên đường, phường/xã, tỉnh/thành phố"></textarea>
+            <div class="delivery-choices" aria-label="Gợi ý địa chỉ" role="group"></div>
+            <small class="delivery-rate" id="address-help">Chọn địa chỉ gợi ý để xem phí giao hàng.</small>
+            <button type="button" data-move-area hidden>Chuyển tổ, khu phố sang ghi chú</button>
+            <details class="shipping-info"><summary>Cách tính phí giao hàng</summary>
+                <small class="delivery-rate">@Model.DeliveryRate · Tính theo mét, làm tròn đến đồng</small>
+            </details>
             <partial name="_GeoapifyCredit" />
             <output id="address-result" class="delivery-result" aria-live="polite"></output>
             <button type="button" class="btn-secondary" data-retry-shipping hidden>Tính lại phí giao</button>
@@ -113,7 +98,7 @@
             </div>
             <span asp-validation-for="Voucher" id="voucher-error" role="alert"></span>
             <section class="checkout-bill" data-route="@Url.Action("Shipping")" data-remaining-ms="@Model.RouteRemainingMs"
-                     data-subtotal="@Model.Items.Sum(i => i.LineTotal)" data-base="@(Model.Total - Model.QuotedFee)">
+                     data-base="@(Model.Total - Model.QuotedFee)">
                 <details open>
                     <summary><strong>Kiểm tra món</strong><span>@Model.Items.Sum(x => x.Quantity) phần</span></summary>
                     @foreach (var item in Model.Items)
@@ -143,17 +128,45 @@
 
                 <div class="checkout-dialog-total">Tổng thanh toán <strong>@(Model.RouteMeters == null ? "—" : Money.Format(Model.Total))</strong></div>
             </section>
+            <div data-review-cart hidden>
+                <p role="alert" data-review-message></p>
+                <a class="btn-secondary" asp-action="Index">Sửa giỏ hàng</a>
+                <button type="button" class="btn-secondary" data-accept-cart>Tôi đã kiểm tra giỏ hàng</button>
+            </div>
 
         </div>
 
-        @if (User.Identity?.IsAuthenticated != true)
-        {
-            <p class="guest-hint">Tra đơn bằng mã đơn và số điện thoại người nhận đã nhập khi đặt hàng.</p>
-        }
+        <div class="checkout-form-group checkout-payment">
+            <label asp-for="PaymentMethod"></label>
+            <select asp-for="PaymentMethod" aria-describedby="transfer-help">
+                <option value="cash">@(Model.Total == 0 ? "Không cần thanh toán" : "Thanh toán khi nhận hàng (COD)")</option>
+                <option value="transfer" disabled="@(!Model.TransferAvailable)">@(Model.HasQr ? "Chuyển khoản (QR)" : "Chuyển khoản ngân hàng")</option>
+            </select>
+            <small id="transfer-help">@(Model.TransferAvailable
+                ? Model.HasQr ? "Chọn chuyển khoản để xem mã QR sau khi đặt đơn." : "Thông tin chuyển khoản sẽ hiện sau khi đặt đơn."
+                : Model.Total == 0 ? "Đơn này không có số tiền cần chuyển." : "Cửa hàng chưa bật thanh toán chuyển khoản.")</small>
+            @if (Model.TransferAvailable || Model.TransferConfigured)
+            {
+                <div class="transfer-checkout-summary" data-transfer-summary data-qr="@(Model.HasQr ? "yes" : "no")" hidden="@(Model.PaymentMethod != "transfer")">
+                    <p>Thời hạn chuyển khoản là @Order.PaymentMinutes phút. @(BankTransfer.HasWebhook ? "Quán chờ đối soát thêm 5 phút trước khi tự hủy đơn." : "")</p>
+                    <strong>Số tiền cần chuyển <span data-transfer-amount>@Money.Format(Model.Total)</span></strong>
+                    @if (!BankTransfer.HasWebhook)
+                    {
+                        <small>Mã QR chuyển tiền thật. Quán sẽ xác nhận sau khi kiểm tra sao kê.</small>
+                    }
+                    else if (BankTransfer.Demo)
+                    {
+                        <small>Bản Demo đang dùng tài khoản thật. Nếu chỉ thử đặt món, hãy chọn tiền mặt.</small>
+                    }
+                </div>
+            }
+        </div>
         <div class="modal-actions">
             <span id="checkout-state" data-count="@Model.Items.Sum(i => i.Quantity)" role="status"></span>
             <a class="btn-secondary" asp-action="Index">Về giỏ hàng</a>
-            <button type="submit" class="btn-primary" data-checkout-submit aria-describedby="checkout-state" disabled="@(Model.RouteMeters == null || Model.InvalidVoucher)">Xác nhận đặt hàng</button>
+            <p role="status" data-availability="@Url.Action("Availability", "Cart")" data-revision="@ViewData["ShopRevision"]" hidden="@(ViewData["Closed"] is not true)">Quán đang ngừng nhận đơn. Giỏ hàng và thông tin giao hàng được giữ lại.</p>
+            <button type="button" class="btn-secondary" data-show-bill hidden>Xem lại món</button>
+            <button type="submit" class="btn-primary" data-checkout-submit aria-describedby="checkout-state" disabled="@(ViewData["Closed"] is true || Model.RouteMeters == null || Model.InvalidVoucher)">Xác nhận đặt hàng</button>
         </div>
     </form>
 </dialog>

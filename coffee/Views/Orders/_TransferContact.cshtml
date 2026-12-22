@@ -9,7 +9,7 @@
 }
 <div class="transfer-contact">
     <span>Cần hỗ trợ? Báo mã <strong>#@code</strong> để quán đối chiếu sao kê.</span>
-    @if (User.IsInRole("Customer"))
+    @if (!User.IsInRole("Admin"))
     {
         <button type="button" class="pay-btn" data-contact-order="@code">Nhắn quán</button>
     }
@@ -21,8 +21,5 @@
     {
         <a class="pay-btn" href="@zalo" target="_blank" rel="noopener noreferrer">Chat Zalo</a>
     }
-    @if (!canCall && !canMessage && User.Identity?.IsAuthenticated != true)
-    {
-        <span>Lưu mã đơn rồi <a asp-controller="Account" asp-action="Login">đăng nhập</a> để nhắn quán.</span>
-    }
+
 </div>

@@ -115,7 +115,8 @@ public class CafeDbContext(DbContextOptions<CafeDbContext> options) : DbContext(
 
         modelBuilder.Entity<ChatMessage>(chat =>
         {
-            chat.HasOne<CustomerAccount>().WithMany().HasForeignKey(message => message.CustomerAccountId);
+            chat.HasOne<CustomerAccount>().WithMany().HasForeignKey(message => message.CustomerAccountId).OnDelete(DeleteBehavior.Cascade);
+            chat.HasIndex(message => new { message.GuestId, message.Id });
             chat.HasIndex(message => new { message.CustomerAccountId, message.Id });
             chat.Property(message => message.Text).HasMaxLength(1000);
         });

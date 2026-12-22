@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CafeDuaHau.Hubs;
 
-[Authorize(Roles = "Admin,Customer")]
 public class CafeChatHub(CafeDbContext database) : Hub
 {
     private async Task<string> CurrentAdminGroup()
@@ -18,6 +17,12 @@ public class CafeChatHub(CafeDbContext database) : Hub
     }
     private bool IsAdmin => Context.User!.IsInRole("Admin");
 
+    private bool IsGuest => Context.User?.Identity?.IsAuthenticated != true;
+    private Guid VisitorId => IsGuest
+        ? Context.GetHttpContext()?.Items[GuestVisit.ChatKey] is Guid id ? id : throw new HubException("Phiên khách không hợp lệ.")
+        : CustomerIdentity.GetId(Context.User!);
+    private static string GuestName(Guid id) => $"Khách vãng lai #{id.ToString("N")[..6].ToUpperInvariant()}";
+
     public override async Task OnConnectedAsync()
     {
         var group = IsAdmin ? $"chat-admins:{Context.User!.FindFirst(AdminAccount.LoginVersionClaim)?.Value}" : (await GetConversationAsync(null)).Group;
@@ -25,31 +30,75 @@ public class CafeChatHub(CafeDbContext database) : Hub
         await base.OnConnectedAsync();
     }
 
+    [Authorize(Roles = "Admin")]
     public async Task<List<ChatConversation>> GetConversations()
     {
         if (!IsAdmin)
             throw new HubException("Chỉ chủ quán được xem danh sách khách.");
 
-        var latest = database.ChatMessages.GroupBy(message => message.CustomerAccountId)
+        var latest = database.ChatMessages.GroupBy(message => new { message.CustomerAccountId, message.GuestId })
             .Select(conversation => new
             {
-                CustomerId = conversation.Key,
+                conversation.Key.CustomerAccountId, conversation.Key.GuestId,
                 LastMessageId = conversation.Max(message => message.Id)
             });
 
-        return await (
-            from conversation in latest
-            join customer in database.CustomerAccounts on conversation.CustomerId equals customer.Id
-            orderby conversation.LastMessageId descending
-            select new ChatConversation(customer.Id, customer.UserName))
+        var rows = await (from c in latest
+            join customer in database.CustomerAccounts on c.CustomerAccountId equals customer.Id into accounts
+            from account in accounts.DefaultIfEmpty()
+            orderby c.LastMessageId descending
+            select new { c.CustomerAccountId, c.GuestId, Name = account.UserName })
             .ToListAsync(Context.ConnectionAborted);
+        return rows.Select(row => row.GuestId is Guid guest
+            ? new ChatConversation(guest, GuestName(guest))
+            : new ChatConversation(row.CustomerAccountId!.Value, row.Name)).ToList();
+    }
+
+    // A new page starts at the current inbox position. Reconnects fetch metadata only.
+    public async Task<object> IncomingSince(long? after)
+    {
+        var query = IncomingMessages();
+        if (after == null)
+        {
+            var latest = await query.MaxAsync(m => (long?)m.Id, Context.ConnectionAborted);
+            return new { cursor = latest ?? 0L, entries = Array.Empty<object>() };
+        }
+
+        var entries = await query.Where(m => m.Id > after.Value)
+            .OrderBy(m => m.Id).Take(100)
+            .Select(m => new { m.Id, CustomerAccountId = m.CustomerAccountId ?? m.GuestId })
+            .ToListAsync(Context.ConnectionAborted);
+        return new { cursor = entries.LastOrDefault()?.Id ?? after.Value, entries };
+    }
+
+    // Reconcile only IDs already marked unread on this device after a disconnect.
+    public async Task<List<long>> ExistingIncomingMessages(long[]? ids)
+    {
+        if (ids is not { Length: > 0 and <= 100 })
+            throw new HubException("Chỉ kiểm tra từ 1 đến 100 tin nhắn mỗi lần.");
+
+        return await IncomingMessages().Where(message => ids.Contains(message.Id))
+            .Select(message => message.Id).ToListAsync(Context.ConnectionAborted);
+    }
+
+    private IQueryable<ChatMessage> IncomingMessages()
+    {
+        var query = database.ChatMessages.AsNoTracking();
+        if (IsAdmin)
+            query = query.Where(message => !message.FromAdmin);
+        else
+        {
+            var customer = VisitorId;
+            query = query.Where(message => (message.CustomerAccountId ?? message.GuestId) == customer && message.FromAdmin);
+        }
+        return query;
     }
 
     public async Task<List<ChatMessage>> GetMessages(Guid? customerId)
     {
         var (conversation, _) = await GetConversationAsync(customerId);
         var recent = await database.ChatMessages.AsNoTracking()
-            .Where(message => message.CustomerAccountId == conversation)
+            .Where(message => (message.CustomerAccountId ?? message.GuestId) == conversation)
             .OrderByDescending(message => message.Id)
             .Take(100)
             .ToListAsync(Context.ConnectionAborted);
@@ -66,7 +115,8 @@ public class CafeChatHub(CafeDbContext database) : Hub
 
         var message = new ChatMessage
         {
-            CustomerAccountId = conversation,
+            CustomerAccountId = group.StartsWith("chat-guest:") ? null : conversation,
+            GuestId = group.StartsWith("chat-guest:") ? conversation : null,
             FromAdmin = IsAdmin,
             Text = text,
             SentAt = DateTimeOffset.UtcNow
@@ -74,22 +124,22 @@ public class CafeChatHub(CafeDbContext database) : Hub
 
         database.ChatMessages.Add(message);
         await database.SaveChangesAsync(Context.ConnectionAborted);
-        await Clients.Groups(await CurrentAdminGroup(), group).SendAsync("MessageReceived", message, IsAdmin ? null : Context.User?.Identity?.Name);
+        await Clients.Groups(await CurrentAdminGroup(), group).SendAsync("MessageReceived", message, IsAdmin ? null : IsGuest ? GuestName(conversation) : Context.User?.Identity?.Name);
         return message;
     }
 
     [Authorize(Roles = "Admin")]
     public async Task<bool> DeleteCustomerMessage(Guid customerId, long messageId)
     {
+        var (_, group) = await GetConversationAsync(customerId);
         var deleted = await database.ChatMessages
             .Where(message => message.Id == messageId &&
-                message.CustomerAccountId == customerId && !message.FromAdmin)
+                (message.CustomerAccountId ?? message.GuestId) == customerId && !message.FromAdmin)
             .ExecuteDeleteAsync(Context.ConnectionAborted);
 
         if (deleted == 0)
             return false;
 
-        var (_, group) = await GetConversationAsync(customerId);
         await Clients.Groups(await CurrentAdminGroup(), group)
             .SendAsync("MessageDeleted", customerId, messageId);
         return true;
@@ -99,9 +149,12 @@ public class CafeChatHub(CafeDbContext database) : Hub
     {
         var id = IsAdmin
             ? customerId ?? throw new HubException("Hãy chọn khách để trò chuyện.")
-            : CustomerIdentity.GetId(Context.User!);
+            : VisitorId;
         if (!IsAdmin && customerId.HasValue && customerId.Value != id)
             throw new HubException("Bạn chỉ có thể xem cuộc trò chuyện của mình.");
+
+        if (IsGuest || (IsAdmin && await database.ChatMessages.AnyAsync(m => m.GuestId == id, Context.ConnectionAborted)))
+            return (id, $"chat-guest:{id:N}");
 
         var version = await database.CustomerAccounts.Where(customer => customer.Id == id)
             .Select(customer => (long?)customer.LoginVersion).SingleOrDefaultAsync(Context.ConnectionAborted);

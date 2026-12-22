@@ -15,14 +15,15 @@
     {
         <form method="post" asp-action="Lookup" class="shop-panel order-lookup">
             <h2>Tra cứu đơn hàng</h2>
-            <p>Hãy lưu mã đơn trước khi đóng tab cuối cùng của quán. Khi mở lại, bạn có thể tra cứu bằng mã đơn và số điện thoại.</p>
+            <p>Nhập số điện thoại để xem trạng thái đơn gần nhất hoặc nhập mã để xem một đơn cụ thể.</p>
             <div>
-                <label>Mã đơn hàng<input name="code" value="@ViewData["LookupCode"]" required maxlength="33" placeholder="Ví dụ: A12B34" /></label>
-                <label>Số điện thoại người nhận<input type="tel" name="phone" value="@ViewData["LookupPhone"]" inputmode="numeric" required pattern="\s*0(?:\s*[0-9]){9}\s*" maxlength="32" placeholder="10 chữ số" /></label>
+                <label>Số điện thoại người nhận hoặc mã đơn hàng
+                    <input name="lookup" value="@ViewData["LookupInput"]" required maxlength="33" autocomplete="off" placeholder="10 chữ số hoặc mã đơn, ví dụ A12B34" />
+                </label>
                 <button class="btn-primary" type="submit">@(ViewData["LookupResult"] == null ? "Tra cứu" : "Cập nhật")</button>
             </div>
             @if (ViewData["LookupResult"] is string result) { <strong role="status">@result</strong> }
-            else if (ViewData["LookupFailed"] is true) { <p role="alert">Không tìm thấy đơn phù hợp. Hãy kiểm tra số điện thoại và thử dùng mã đơn đầy đủ.</p> }
+            else if (ViewData["LookupFailed"] is true) { <p role="alert">@(ViewData["LookupError"] ?? "Không tìm thấy đơn phù hợp. Hãy kiểm tra số điện thoại hoặc mã đơn hàng.")</p> }
         </form>
     }
 
@@ -100,7 +101,7 @@
                         @if (order.CancellationPending)
                         {
                             <p role="status">Đang chờ quán duyệt hủy. Đơn vẫn có hiệu lực. Nếu đổi ý, hãy liên hệ quán và cung cấp mã đơn.</p>
-                            @if (User.IsInRole("Customer") && !order.AwaitsTransfer)
+                            @if (!User.IsInRole("Admin") && !order.AwaitsTransfer)
                             {
                                 <button type="button" class="pay-btn" data-contact-order="@(order.Id[^6..].ToUpperInvariant())">Nhắn quán</button>
                             }

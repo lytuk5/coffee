@@ -1,0 +1,53 @@
+require('./qa.cjs')(async({page,go,login,post,init,checkout,form,stock,count,latest,base,test,assert})=>{
+    await test('member retries original checkout with original antiforgery token after restart',async()=>{
+        const p=await page(390)
+        await login(p,'qa_continue',true)
+        const item=await init(p)
+        await checkout(p,item)
+        const original=await form(p),before=stock(item),n=count()
+        const send=()=>p.request.post(base+'/Cart/Checkout',{form:original,maxRedirects:0})
+        const accepted=await send()
+        assert.equal(accepted.status(),302)
+        assert.equal(count(),n+1)
+        const id=latest().Id
+        const ready=new Promise(resolve=>process.once('message',resolve))
+        process.send('restart')
+        assert.equal(await ready,'ready')
+        const replay=await send()
+        assert.equal(replay.status(),302)
+        assert(replay.headers().location.includes(id))
+        assert.equal(count(),n+1)
+        assert.equal(latest().Id,id)
+        assert.equal(stock(item),before-1)
+        assert.equal((await p.request.get(base+'/Account/Profile',{maxRedirects:0})).status(),200)
+        await p.close()
+    })
+    await test('password recovery without configured SMS preserves the account',async()=>{
+        const p=await page(360)
+        await go(p,'/Account/ForgotPassword')
+        const res=await post(p,'/Account/ForgotPassword',{UserName:'qa_continue',PhoneNumber:'0900000008'})
+        assert.equal(res.status(),200)
+        const text=await p.evaluate(html=>new DOMParser().parseFromString(html,'text/html').body.textContent,await res.text())
+        assert.match(text,/SMS đang tạm gián đoạn/)
+        await login(p,'qa_continue')
+        await p.close()
+    })
+    await test('admin change password checks current password and revokes both sessions',async()=>{
+        const a=await page(1440),b=await page(390)
+        await login(a)
+        await login(b)
+        await go(a,'/Account/ChangeAdminPassword')
+        const old=process.env.COFFEE_TEST_PASSWORD,next=old+'a1!'
+        const change=CurrentPassword=>post(a,'/Account/ChangeAdminPassword',{CurrentPassword,NewPassword:next,ConfirmPassword:next})
+        assert.equal((await change(next+'x')).status(),200)
+        const admin=t=>t.request.get(base+'/Admin',{maxRedirects:0})
+        assert.equal((await admin(b)).status(),200)
+        assert.equal((await change(old)).status(),302)
+        for(const t of [a,b]) assert([401,302].includes((await admin(t)).status()))
+        process.env.COFFEE_TEST_PASSWORD=next
+        try {
+            await login(a)
+            assert.equal((await admin(a)).status(),200)
+        } finally {process.env.COFFEE_TEST_PASSWORD=old}
+    })
+})

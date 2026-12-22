@@ -232,3 +232,18 @@
     .admin-orders .order-revenue { margin-left:0; }
     .settings-field :is(input, select), .settings-panel.admin-form .settings-field input { font-size: 16px; }
 }
+
+#stock-dialog { width:min(560px,94vw); max-width:94vw; box-sizing:border-box; }
+#stock-dialog .stock-tabs { display:grid; grid-template-columns:1fr 1.45fr 1fr; gap:4px; padding:4px; background:#edf5f1; border-radius:10px; margin-block:14px; }
+#stock-dialog .stock-tabs a { display:flex; justify-content:center; align-items:center; text-align:center; padding:6px 2px; font-size:13px; min-height:38px; border:0; background:transparent; color:#275849; }
+#stock-dialog .stock-tabs [aria-current=true] { background:#10634e; color:white; }
+#stock-dialog .stock-row { grid-template-columns:minmax(0,1fr) 92px auto; gap:12px; margin:0; padding:12px 0; }
+#stock-dialog .stock-row label { grid-column:auto; margin:0; font-size:15px; overflow-wrap:anywhere; }
+#stock-dialog .stock-note { font-size:12px; }
+#stock-dialog .stock-row input { text-align:center; margin:0; }
+#stock-dialog .stock-row button { padding:6px 14px; }
+@media(max-width:480px) {
+    #stock-dialog { padding:16px; }
+    #stock-dialog .stock-row { grid-template-columns:minmax(0,1fr) 72px auto; gap:7px; }
+    #stock-dialog .stock-tabs a { font-size:12px; }
+}

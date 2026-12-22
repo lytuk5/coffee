@@ -185,7 +185,7 @@
     }
     <div id="network-notice" role="status" hidden data-summary="@Url.Action("Summary", "Cart")"></div>
     <script src="~/js/site.js" asp-append-version="true"></script>
-    @if (isAdmin || User.IsInRole("Customer"))
+    @if (User.Identity?.IsAuthenticated != true || isAdmin || User.IsInRole("Customer"))
     {
         <partial name="_CafeChat" />
         <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>

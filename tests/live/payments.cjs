@@ -38,6 +38,24 @@ await test('36 stored recipient account and wrong account review',async()=>{
  await report(105,'DH'+id2,amount)
  assert.equal(order(id2).BankTransferTransactionId,105)
 })
+await test('manual confirmation keeps later notifications under review, even after refund',async()=>{
+ // Simulate a shop enabling the webhook after this earlier order was created.
+ sql('UPDATE Orders SET ManualTransfer=1 WHERE Id=?',id)
+ await post(a,'/AdminOrders/ConfirmManualTransfer',{id})
+ const when=order(id).TransferConfirmedAtUtc
+ assert(when)
+ await report(106,'DH'+id,amount)
+ assert.match(val('SELECT Reason FROM TransferReviews WHERE TransactionId=106 AND OrderId=?',id),/xác nhận thủ công/)
+ assert.equal(order(id).BankTransferTransactionId,null)
+ await status(a,id,'Cancelled','Pending',{transferConfirmed:true})
+ assert.equal(order(id).Status,1)
+ await post(a,'/AdminOrders/Refund',{id,reference:'qa-manual-refund'})
+ for(let i=0;i<2;i++)await report(107,'DH'+id,amount)
+ assert.equal(val('SELECT count(*) FROM TransferReviews WHERE OrderId=? AND TransactionId=107 AND ResolvedUtc IS NULL',id),1)
+ assert.equal(val('SELECT count(*) FROM OrderEvents WHERE OrderId=? AND IsRefund=1',id),1)
+ assert.equal(order(id).BankTransferTransactionId,null)
+ assert.equal(order(id).TransferConfirmedAtUtc,when)
+})
 await test('52 paid cancellation pending refund',async()=>{
  await status(a,id2,'Cancelled','Pending',{transferConfirmed:true})
  assert.equal(order(id2).Status,1)

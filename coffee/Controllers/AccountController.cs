@@ -119,8 +119,15 @@ public partial class AccountController(CafeDbContext database, CartService cart,
         {
             await database.SaveChangesAsync();
         }
-        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
+        catch (DbUpdateException error) when (
+            error.InnerException is SqlException { Number: 2601 or 2627 } ||
+            database.Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
         {
+            // Let the unique index arbitrate simultaneous submissions. Do not
+            // misreport an unrelated database failure as a duplicate user.
+            if (!await database.CustomerAccounts.AsNoTracking().AnyAsync(
+                account => account.NormalizedUserName == normalized, HttpContext.RequestAborted))
+                throw;
             ModelState.AddModelError(nameof(form.UserName), "Tên đăng nhập đã được sử dụng.");
             return AccountView(nameof(Register), form);
         }

@@ -76,6 +76,31 @@
     // ---------- Xác nhận trước khi hủy đơn ----------
     document.addEventListener("click", event => {
         const button = event.target.closest("[data-confirm]");
+        if (button?.hasAttribute("data-refund-confirm") && !button.form.reportValidity()) {
+            event.preventDefault();
+            return;
+        }
+        const confirmingReceipt = button?.hasAttribute("data-confirm-receipt");
+        if (confirmingReceipt || button?.matches('button[name="approve"][value="true"]')) {
+            const statement = button.form?.querySelector('input[name="checkedStatement"]');
+            const warning = button.form?.querySelector("[data-statement-error]");
+            if (statement && warning && statement.checked === confirmingReceipt) {
+                event.preventDefault();
+                if (warning.hidden) {
+                    const guidance = warning.textContent;
+                    if (confirmingReceipt) warning.textContent = warning.dataset.conflict;
+                    warning.hidden = false;
+                    statement.setAttribute("aria-invalid", "true");
+                    statement.addEventListener("change", () => {
+                        warning.hidden = true;
+                        warning.textContent = guidance;
+                        statement.removeAttribute("aria-invalid");
+                    }, { once: true });
+                }
+                statement.focus();
+                return;
+            }
+        }
         if (button && !window.confirm(button.dataset.confirm)) event.preventDefault();
     });
 
@@ -86,12 +111,15 @@
         const input = document.getElementById(button.getAttribute("aria-controls"));
         if (!input) return;
 
-        const visible = input.type === "password";
+        setPasswordVisibility(button, input, input.type === "password");
+    });
+
+    function setPasswordVisibility(button, input, visible) {
         input.type = visible ? "text" : "password";
         button.textContent = visible ? "Ẩn" : "Hiện";
         button.setAttribute("aria-label", visible ? "Ẩn mật khẩu" : "Hiện mật khẩu");
         button.setAttribute("aria-pressed", String(visible));
-    });
+    }
 
     const loginDialog = document.getElementById("login-dialog");
     if (loginDialog && typeof loginDialog.showModal === "function") {
@@ -99,6 +127,18 @@
         const title = loginDialog.querySelector("#login-dialog-title");
         const error = loginDialog.querySelector(".login-dialog-error");
         let changing = false;
+
+        function clearAccountSecrets() {
+            for (const field of loginDialog.querySelectorAll('input[type="password"], input[autocomplete$="-password"], input[autocomplete="one-time-code"]'))
+                field.value = "";
+            for (const button of loginDialog.querySelectorAll("[data-password-toggle]")) {
+                const input = document.getElementById(button.getAttribute("aria-controls"));
+                if (input) setPasswordVisibility(button, input, false);
+            }
+            error.hidden = true;
+        }
+        loginDialog.addEventListener("close", clearAccountSecrets);
+        window.addEventListener("pagehide", clearAccountSecrets);
 
         if (standalone) {
             loginDialog.removeAttribute("open");
@@ -134,6 +174,7 @@
                     return;
                 }
 
+                if (!loginDialog.open) return;
                 if (response.status === 429) {
                     error.textContent = await response.text();
                     error.hidden = false;
@@ -148,6 +189,7 @@
                 const focus = focusPassword ? content.querySelector('input[type="password"]') : null;
                 (focus ?? content.querySelector("[autofocus]"))?.focus();
             } catch {
+                if (!loginDialog.open) return;
                 error.textContent = "Chưa thể hoàn tất. Vui lòng thử lại.";
                 error.hidden = false;
             } finally {
@@ -226,11 +268,28 @@
             window.addEventListener("resize", fitCheckout);
             fitCheckout();
         }
-        const invalid = checkoutDialog.querySelector(".input-validation-error, .validation-summary-errors");
-        if (invalid) {
-            invalid.tabIndex = -1;
-            invalid.focus();
-        }
+        // Deferred checkout code restores the edited draft before DOMContentLoaded.
+        document.addEventListener("DOMContentLoaded", () => {
+            // The server error belongs to the submitted value. Keep it available if the user undoes an edit.
+            const rejectedPhone = checkoutDialog.querySelector('#RecipientPhone[aria-invalid="true"]');
+            const phoneError = checkoutDialog.querySelector("#recipient-phone-error");
+            if (rejectedPhone && phoneError) {
+                const syncPhoneError = () => {
+                    const unchanged = rejectedPhone.value === rejectedPhone.defaultValue;
+                    phoneError.hidden = !unchanged;
+                    rejectedPhone.classList.toggle("input-validation-error", unchanged);
+                    if (unchanged) rejectedPhone.setAttribute("aria-invalid", "true");
+                    else rejectedPhone.removeAttribute("aria-invalid");
+                };
+                rejectedPhone.addEventListener("input", syncPhoneError);
+                syncPhoneError();
+            }
+            const invalid = checkoutDialog.querySelector(".input-validation-error, .validation-summary-errors");
+            if (invalid) {
+                if (invalid.matches(".validation-summary-errors")) invalid.tabIndex = -1;
+                invalid.focus();
+            }
+        }, { once: true });
         checkoutDialog.addEventListener("close", () => window.location.assign(checkoutDialog.dataset.back));
     }
 

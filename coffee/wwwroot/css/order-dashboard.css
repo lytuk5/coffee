@@ -164,7 +164,7 @@ body { background:linear-gradient(180deg,#fff3e9 0,#fcfaf6 245px,#f7f9f7 580px) 
 .menu-toggle[aria-checked=true] i::before { transform:translateX(15px); }
 @media(min-width:1011px) {
     .menu-board .od-filter select[name=category] { flex-basis:28%; }
-    .menu-board .od-actions { width:1%; }
+    .menu-board .od-actions { width:155px; }
     .menu-board .menu-prices { max-width:180px; }
 }
 @media(max-width:1010px) {
@@ -177,3 +177,11 @@ body { background:linear-gradient(180deg,#fff3e9 0,#fcfaf6 245px,#f7f9f7 580px) 
     .menu-board .od-actions>div { justify-content:flex-start; flex-wrap:wrap; }
     .menu-board .od-actions .od-button { min-height:34px; }
 }.od-dish .dish-icon { display:grid; place-items:center; width:30px; height:30px; flex:none; border-radius:6px; background:#f8f1e7; font-size:18px; }
+
+.menu-board .od-actions > div { align-items:flex-start; justify-content:flex-start; gap:8px; }
+.menu-board .od-actions .od-button { min-height:34px; padding-inline:9px; }
+.dish-options summary { cursor:pointer; list-style:none; }
+.dish-options summary::-webkit-details-marker { display:none; }
+.menu-board .dish-options[open] .od-button { display:flex; width:100%; justify-content:center; margin-bottom:4px; }
+.menu-board .dish-options[open] summary { background:#e8f6ef; }
+.menu-board .dish-options:not([open]) > :not(summary) { display:none; }

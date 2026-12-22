@@ -90,14 +90,17 @@
                     </td>
                     <td class="od-actions"><div>
                         <a asp-action="Edit" asp-route-id="@item.Id" class="od-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4"/></svg>Sửa</a>
+                        <details name="menu-options" class="dish-options">
+                            <summary class="od-button" aria-label="Thao tác khác cho @item.Name">Thêm ▾</summary>
                         <a asp-controller="Menu" asp-action="Details" asp-route-id="@item.Id" asp-fragment="reviews" class="od-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg>Đánh giá</a>
-                        <a asp-controller="Menu" asp-action="Details" asp-route-id="@item.Id" class="od-button" title="Xem chi tiết @item.Name" aria-label="Xem chi tiết @item.Name">•••</a>
+                        <a asp-controller="Menu" asp-action="Details" asp-route-id="@item.Id" class="od-button" title="Xem chi tiết @item.Name" aria-label="Xem chi tiết @item.Name">Chi tiết</a>
                         <form method="post" asp-action="SetMenuPaused" asp-route-q="@ViewData["Keyword"]" asp-route-category="@ViewData["Category"]" asp-route-state="@state" asp-route-page="@ViewData["Page"]" asp-route-id="@item.Id">
                             <button class="od-button" name="paused" value="@(item.IsPaused ? "false" : "true")">@(item.IsPaused ? "Mở bán lại" : "Ngừng bán")</button>
                         </form>
                         <form method="post" asp-action="Delete" asp-route-q="@ViewData["Keyword"]" asp-route-category="@ViewData["Category"]" asp-route-state="@state" asp-route-page="@ViewData["Page"]" asp-route-id="@item.Id" data-ask-delete>
                             <button class="od-button od-cancel" title="Xóa vĩnh viễn">Xóa</button>
                         </form>
+                        </details>
                     </div></td>
                 </tr>
             }
@@ -157,8 +160,8 @@
     {
         <p role="status">@stockMessage</p>
     }
-    <nav aria-label="Lọc theo tồn kho">
-        @foreach (var (filter, label) in new[] { ("all", "Tất cả món"), ("low", "Sắp hết (1–5 phần)"), ("out", "Hết hàng") })
+    <nav class="stock-tabs" aria-label="Lọc theo tồn kho">
+        @foreach (var (filter, label) in new[] { ("all", "Tất cả"), ("low", "Sắp hết (1–5)"), ("out", "Hết hàng") })
         {
             <a class="btn-secondary" aria-current="@(stockFilter == filter ? "true" : null)"
                href="@Url.Action("Index", StockRoute(filter, 1))#stock-dialog">@label</a>
@@ -178,11 +181,11 @@
                 @item.Name
                 @if (item.StockQuantity == null && !item.IsSoldOut)
                 {
-                    <small class="stock-note">Đang bán · chưa đặt số lượng</small>
+                    <small class="stock-note">Chưa đặt số lượng</small>
                 }
             </label>
             <input id="stock-@item.Id" type="number" name="quantity" min="0" step="1" required
-                   value="@item.StockQuantity" placeholder="Chưa nhập" />
+                   value="@item.StockQuantity" placeholder="—" />
             <button class="btn-secondary" type="submit" aria-label="Lưu tồn kho @item.Name">Lưu</button>
         </form>
     }

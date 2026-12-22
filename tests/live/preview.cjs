@@ -1,4 +1,135 @@
-require('./qa.cjs')(async ({page,tab,go,init,checkout,add,count,stock,sql,val,test,assert,latest})=>{
+require('./qa.cjs')(async ({page,tab,go,init,checkout,add,count,stock,sql,val,test,assert,latest,post,form})=>{
+    await test('Guest checkout shows the fee and total without lookup or price warnings',async()=>{
+        const p=await page(390),id=await init(p)
+        const price=val('SELECT PricePerKm FROM OnlineSettings WHERE Id=1'),free=val('SELECT FreeKm FROM OnlineSettings WHERE Id=1')
+        try {
+            sql('UPDATE OnlineSettings SET PricePerKm=50000,FreeKm=0 WHERE Id=1')
+            await checkout(p,id)
+            const fee=Number(await p.inputValue('#QuotedFee'))
+            const total=await p.innerText('.checkout-dialog-total strong')
+            assert(fee>Number(await p.getAttribute('[data-route]','data-base')))
+            assert.equal(await p.locator('.checkout-dialog').getByText(/Tra cứu bằng số điện thoại/i).count(),0)
+            assert.equal(await p.innerText('#checkout-state'),'Giao '+fee.toLocaleString('vi-VN')+'đ · Tổng 1 phần '+total)
+            assert(await p.isEnabled('[data-checkout-submit]'))
+        } finally {
+            sql('UPDATE OnlineSettings SET PricePerKm=?,FreeKm=? WHERE Id=1',price,free)
+            await p.close()
+        }
+    })
+    await test('Select a suggestion without loading map tiles and clear the quote on edit',async()=>{
+        const p=await page(390),id=await init(p)
+        const tiles=[]
+        p.on('request',r=>{if(new URL(r.url()).hostname==='tile.openstreetmap.org')tiles.push(r.url())})
+        await checkout(p,id)
+        const fee=await p.inputValue('#QuotedFee')
+        const pin=await p.inputValue('#DeliveryPin')
+        await p.click('.delivery-choices button')
+        await p.waitForFunction(()=>!!document.querySelector('#RouteToken').value)
+        assert.equal(await p.inputValue('#DeliveryPin'),pin)
+        assert.equal(await p.inputValue('#QuotedFee'),fee)
+        assert.equal(await p.locator('#delivery-preview, .leaflet-container').count(),0)
+        assert.deepEqual(tiles,[])
+        assert(await p.isEnabled('[data-checkout-submit]'))
+        await p.fill('#Address','new')
+        assert.equal(await p.inputValue('#DeliveryPin'),'')
+        assert.equal(await p.inputValue('#RouteToken'),'')
+        await p.close()
+    })
+    await test('close and reopen during checkout',async()=>{
+        const p=await page(390),id=await init(p)
+        await checkout(p,id)
+        const before=stock(id),n=count(),data=await form(p)
+        try {
+            sql('UPDATE OnlineSettings SET Paused=1')
+            await p.waitForSelector('[data-availability]:visible',{timeout:12000})
+            assert(await p.isDisabled('[data-checkout-submit]'))
+            await post(p,'/Cart/Checkout',data)
+            assert.equal(count(),n)
+            assert.equal(stock(id),before)
+        } finally { sql('UPDATE OnlineSettings SET Paused=0') }
+        await p.waitForSelector('[data-checkout-submit]:enabled',{timeout:15000})
+        assert.equal(await p.inputValue('#RecipientName'),data.RecipientName)
+        assert.equal(await p.inputValue('#Address'),data.Address)
+        assert(await p.isHidden('[data-availability]'))
+        assert.equal(count(),n)
+        assert.equal(stock(id),before)
+        await p.close()
+    })
+    await test('checkout keeps draft and retries when reopening preview loses network',async()=>{
+        const p=await page(360),id=await init(p)
+        await checkout(p,id)
+        const n=count(),left=stock(id)
+        const saved=await form(p)
+        let failed=false
+        await p.route('**/Cart/Checkout',async route=>{
+            if(route.request().method()==='POST' && !failed){
+                failed=true
+                return route.abort('internetdisconnected')
+            }
+            return route.continue()
+        })
+        try{
+            sql('UPDATE OnlineSettings SET Paused=1')
+            await p.waitForSelector('[data-availability]:visible',{timeout:12000})
+            await p.fill('#Note','Giữ đơn cho mẹ 🍉')
+            sql('UPDATE OnlineSettings SET Paused=0')
+            await p.waitForSelector('[data-checkout-submit]:enabled',{timeout:22000})
+            assert(failed)
+            assert.equal(await p.inputValue('#Note'),'Giữ đơn cho mẹ 🍉')
+            assert.equal(await p.inputValue('#Address'),saved.Address)
+            assert.equal(count(),n)
+            assert.equal(stock(id),left)
+        }finally{
+            sql('UPDATE OnlineSettings SET Paused=0')
+            await p.close()
+        }
+    })
+    await test('background preview cannot confirm even without preview field',async()=>{
+        const p=await page(1440),id=await init(p)
+        await checkout(p,id)
+        const n=count(),left=stock(id)
+        const data=await form(p)
+        delete data.preview
+        const result=await p.request.post(p.url(),{form:data,headers:{'X-Checkout-Refresh':'1'},maxRedirects:0})
+        assert.equal(result.status(),200)
+        assert.match(await result.text(),/checkout-dialog-form/)
+        assert.equal(count(),n)
+        assert.equal(stock(id),left)
+        await p.close()
+    })
+    await test('price change during closure and typing while refreshing',async()=>{
+        const p=await page(390),id=await init(p)
+        await checkout(p,id)
+        const n=count(),left=stock(id)
+        const price=val("SELECT Price FROM MenuSizes WHERE MenuItemId=? AND Label='M'",id)
+        try{
+            sql('UPDATE OnlineSettings SET Paused=1')
+            await p.waitForSelector('[data-availability]:visible',{timeout:12000})
+            sql("UPDATE MenuSizes SET Price=Price+2000 WHERE MenuItemId=? AND Label='M'",id)
+            const sent=p.waitForRequest(r=>r.headers()['x-checkout-refresh']==='1',{timeout:12000})
+            await p.route('**/Cart/Checkout',async r=>{
+                await new Promise(resolve=>setTimeout(resolve,800))
+                await r.continue()
+            })
+            sql('UPDATE OnlineSettings SET Paused=0')
+            await sent
+            await p.fill('#Note','Xin ít đá 🍉')
+            await p.waitForSelector('[data-accept-cart]:visible',{timeout:12000})
+            assert(await p.isDisabled('[data-checkout-submit]'))
+            assert.equal(await p.evaluate(()=>document.activeElement.id),'Note')
+            await p.click('[data-accept-cart]')
+            await p.waitForSelector('[data-checkout-submit]:enabled',{timeout:12000})
+            assert.equal(await p.inputValue('#Note'),'Xin ít đá 🍉')
+            const fee=Number(await p.inputValue('[name=QuotedFee]'))
+            assert.equal(Number((await p.innerText('.checkout-dialog-total strong')).replace(/\D/g,'')),price+2000+fee)
+            assert.equal(count(),n)
+            assert.equal(stock(id),left)
+        }finally{
+            sql('UPDATE OnlineSettings SET Paused=0')
+            sql("UPDATE MenuSizes SET Price=? WHERE MenuItemId=? AND Label='M'",price,id)
+            await p.close()
+        }
+    })
     for(const change of ['cart','menu','both']) await test('voucher preview after '+change+' change',async()=>{
         const p=await page(change==='cart'?360:1440)
         const id=await init(p)

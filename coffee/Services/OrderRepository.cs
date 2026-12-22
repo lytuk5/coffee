@@ -325,9 +325,12 @@ public partial class OrderRepository(CafeDbContext database)
                     .ExecuteUpdate(update => update
                         .SetProperty(item => item.StockQuantity, item => (int?)(item.StockQuantity + quantity))
                         .SetProperty(item => item.IsSoldOut, false));
-                if (restored == 0 && stockedItem.Any())
+                if (restored == 0)
                 {
-                    return OrderStatusUpdateResult.StockLimitExceeded;
+                    if (stockedItem.Any()) return OrderStatusUpdateResult.StockLimitExceeded;
+                    // A legacy deletion must not silently hide an inventory discrepancy
+                    // or prevent a customer from cancelling a paid order.
+                    Log(orderId, actor, $"Không thể hoàn kho {quantity} phần {group.First().Name}. Món đã xóa hoặc không còn theo dõi tồn kho. Cần đối chiếu thủ công.");
                 }
             }
         }

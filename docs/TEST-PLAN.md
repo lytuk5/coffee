@@ -2,6 +2,20 @@
 
 [Bảng 63 ca](TEST-RESULTS.md) tập hợp thao tác và tiêu chí từ KIEM-THU-60-CA.md và TIEP-TUC.md. Xem [quyết định môi trường](../REPORT.md).
 
+## Cách chạy bản thường và người duyệt giả lập
+
+Trong môi trường thử ổ D đã chuẩn bị, chạy lệnh sau ở gốc dự án để kiểm tra tất cả các nhóm trình duyệt.
+
+~~~powershell
+& ./tests/live/run.ps1
+~~~
+
+Nếu danh sách có cả review38 và nhóm khác, lệnh tạo hai thư mục suite riêng. Dòng QA BUILD regular liệt kê các nhóm dùng AccountController.cs giống bản gốc. Dòng QA BUILD synthetic chỉ dành cho review38. Trước khi mở máy chủ, mỗi bản phải qua kiểm tra mã băm và dấu hiệu tài khoản thử phụ. Nếu một nhóm thất bại, nhóm kia vẫn được thử và lệnh tổng báo lỗi. Dùng lệnh sau để chạy riêng ba nhóm liên quan đến tài khoản và chat.
+
+~~~powershell
+& ./tests/live/run.ps1 -Cases @('review38','accountflows','conversations')
+~~~
+
 ## Tái kiểm tra thành phần
 
 Chạy PowerShell từ gốc dự án trên D với môi trường đã chuẩn bị. SQLite trong bộ nhớ dùng đối chiếu tên danh mục không phân biệt hoa thường, tự gán khóa dòng món và tạo bảng sự kiện tối giản. Không chạy website.
@@ -58,3 +72,18 @@ Chạy trong PowerShell 7 từ thư mục gốc dự án. Dùng một tiến tr�
 - Các nhóm trình duyệt có sử dụng HTTP trực tiếp trong phiên đăng nhập và truy vấn kiểm chứng CSDL. Phân biệt với thử thủ công trên điện thoại và với SQL Server. Không dùng bản sao thử để triển khai.
 
 Xem [nhật ký kiểm thử](QA-EVIDENCE.md) và [bảng 63 tình huống](TEST-RESULTS.md).
+
+Để kiểm tra luồng đăng nhập gốc riêng, chạy ./tests/live/run.ps1 -Cases cancel4,extra. Chỉ bản thử dành cho review38 có mã đăng nhập danh tính phụ. Chỉ tiến trình nhóm review38 đặt biến kích hoạt danh tính đó. cancel4 còn kiểm tra khách và thành viên mở QR ở tab thứ hai, ngừng thanh toán khi chờ duyệt hủy và mở lại sau khi từ chối trong hạn.
+
+## Chạy tách biệt danh tính phụ của ca 38
+
+Có thể chạy riêng hai nhóm bằng hai lệnh dưới đây theo thứ tự trong PowerShell 7 trên ổ D. Mỗi lệnh tạo một bản thử riêng. Bản thứ hai chỉ chạy review38. Giữ nguyên các điều kiện về cổng và môi trường đã nêu ở trên.
+
+~~~powershell
+./tests/live/run.ps1 -Cases cart3,roles,cancel4,delivery,native,payments,resilience,ux3,extra,shop,survey,preview,checkoutreview,reloadreview,voucherreview,voucherrace,conversations,accountflows,continuity,boundaries,limits,statement
+./tests/live/run.ps1 -Cases review38
+~~~
+
+## Kiểm tra nhật ký máy chủ
+
+Trong môi trường thử trên ổ D, chạy node --test tests/live/check-server-log.test.cjs để thử bộ đọc nhật ký. Khi chạy tests/live/run.ps1, mỗi nhóm có tệp kết quả và tệp kết thúc bằng -server.log trong thư mục suite. Dòng QA NOTE ghi nhận mẫu ngoại lệ đã đối chiếu với ca đạt. Dòng QA ERROR yêu cầu kiểm tra lại nhật ký gốc và làm lượt chạy thất bại. Giữ nguyên các tệp để điều tra. Không đưa thông tin phiên hoặc dữ liệu cá nhân vào báo cáo.

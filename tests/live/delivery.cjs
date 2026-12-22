@@ -87,6 +87,24 @@ await test('45 COD refusal with waste and no delivered revenue',async()=>{
  assert.equal(order(id).Status,1);assert.equal(stock(item),left)
  assert.equal(events(id,'QA refused'),1);assert.equal(val('select sum(TotalAmount) from Orders where Status=2'),order(oid).TotalAmount)
 })
+await test('open orders block deletion without preventing pause or partial stock return',async()=>{
+ await go(p,'/Menu')
+ const id=await place(p,item,3),left=stock(item)
+ for(const next of ['Pending','Preparing','Shipping']){
+  if(next!=='Pending')await status(a,id,next)
+  assert.equal(order(id).Status,{Pending:0,Preparing:3,Shipping:4}[next])
+  await post(a,'/Admin/Delete',{id:item})
+  assert.equal(stock(item),left)
+  await go(a,'/Admin')
+  assert.match(await a.innerText('body'),/Món còn trong đơn đang xử lý/)
+ }
+ await post(a,'/Admin/SetMenuPaused',{id:item,paused:true})
+ assert.equal(val('SELECT IsPaused FROM MenuItems WHERE Id=?',item),1)
+ await status(a,id,'Cancelled','Shipping',{['consumed['+item+']']:1})
+ assert.equal(order(id).Status,1)
+ assert.equal(stock(item),left+2)
+ await post(a,'/Admin/SetMenuPaused',{id:item,paused:false})
+})
 await test('46 paid delivery failure separates retry from refund',async()=>{
  await go(p,'/Menu')
  const id=await place(p,item,1,true)

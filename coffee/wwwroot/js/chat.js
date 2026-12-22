@@ -76,6 +76,10 @@
     let sending = false;
     let historyRequest = null;
     let conversationRefresh = null;
+    let connectionVersion = 0;
+    let inboxCursor = null;
+    let catchingUp = false;
+    const liveDuringSync = new Set();
 
     function updateUnread() {
         const count = [...unreadConversations.values()].reduce((total, ids) => total + ids.size, 0);
@@ -118,7 +122,11 @@
     });
 
     panel.addEventListener("keydown", event => {
-        if (event.key === "Escape") selectForDeletion(null);
+        if (event.key !== "Escape" || messageToDelete === null) return;
+        event.preventDefault();
+        const trigger = list.querySelector(".chat-selected .chat-message-text");
+        selectForDeletion(null);
+        trigger?.focus();
     });
 
     function watchLongPress(button, id) {
@@ -190,6 +198,11 @@
             conversations.clear();
             entries.forEach(entry => conversations.set(entry.customerId, entry.userName));
             arrivals.forEach((name, id) => conversations.set(id, name));
+            // A different tab may delete the last message while this client is offline.
+            for (const id of unreadConversations.keys()) {
+                if (!conversations.has(id)) unreadConversations.delete(id);
+            }
+            updateUnread();
             renderConversations();
         } finally {
             if (conversationRefresh === arrivals) conversationRefresh = null;
@@ -234,6 +247,8 @@
             item.append(text);
             if (isAdmin && !message.fromAdmin) {
                 watchLongPress(text, message.id);
+                text.setAttribute("aria-keyshortcuts", "Delete");
+                text.title = "Nhấn giữ hoặc nhấn phím Delete để hiện nút xóa";
                 const remove = document.createElement("button");
                 remove.type = "button";
                 remove.className = "chat-delete";
@@ -251,6 +266,12 @@
                     } finally {
                         remove.disabled = !connected;
                     }
+                });
+                text.addEventListener("keydown", event => {
+                    if (event.key !== "Delete" || !connected) return;
+                    event.preventDefault();
+                    selectForDeletion(message.id);
+                    remove.focus();
                 });
                 item.append(remove);
             }
@@ -300,6 +321,18 @@
     }
 
     connection.on("NewOrder", id => window.dispatchEvent(new CustomEvent("order-arrived", { detail: id })));
+    function recordUnread(message, senderName) {
+        const key = isAdmin ? message.customerAccountId : null;
+        if ((!panel.hidden && (!isAdmin || selected === key)) || deletedMessages.has(message.id)) return;
+        if (!unreadConversations.has(key)) unreadConversations.set(key, new Set());
+        const ids = unreadConversations.get(key);
+        if (ids.has(message.id)) return;
+        ids.add(message.id);
+        notifiedChat = key;
+        const name = isAdmin ? senderName || conversations.get(key) || "Khách hàng" : "Dưa Hấu Coffee";
+        notice.textContent = "Tin nhắn mới từ " + name;
+    }
+
     connection.on("MessageReceived", (message, senderName) => {
         const inCurrentChat = !isAdmin || selected === message.customerAccountId;
         const isIncoming = message.fromAdmin !== isAdmin;
@@ -309,16 +342,10 @@
                 conversations.set(message.customerAccountId, senderName);
         }
 
-        if (isIncoming && (panel.hidden || !inCurrentChat)) {
-            const key = isAdmin ? message.customerAccountId : null;
-            if (!unreadConversations.has(key)) unreadConversations.set(key, new Set());
-            const ids = unreadConversations.get(key);
-            if (!ids.has(message.id)) {
-                ids.add(message.id);
-                notifiedChat = key;
-                const name = isAdmin ? senderName || conversations.get(key) || "Khách hàng" : "Dưa Hấu Coffee";
-                notice.textContent = "Tin nhắn mới từ " + name;
-            }
+        if (isIncoming) {
+            if (catchingUp) liveDuringSync.add(message.id);
+            else inboxCursor = Math.max(inboxCursor ?? 0, message.id);
+            recordUnread(message, senderName);
             updateUnread();
         }
 
@@ -336,7 +363,10 @@
         expandedDates.delete(messageId);
         unreadConversations.get(isAdmin ? customerId : null)?.delete(messageId);
         updateUnread();
+        const restoreFocus = list.contains(document.activeElement) &&
+            document.activeElement.closest(".chat-message")?.dataset.messageId === String(messageId);
         if (messages.delete(messageId)) displayMessages([]);
+        if (restoreFocus) (picker || input).focus();
         if (isAdmin) loadConversations().catch(() => {
             if (connected) status.textContent = "Chưa thể tải danh sách khách.";
         });
@@ -365,7 +395,47 @@
         }
     });
 
+    async function reconcileUnread(version) {
+        // Preserve new arrivals and changes made by opening a chat during this request.
+        const snapshot = Array.from(unreadConversations, ([key, ids]) =>
+            Array.from(ids, id => ({ key, id }))).flat();
+        for (let offset = 0; offset < snapshot.length; offset += 100) {
+            const batch = snapshot.slice(offset, offset + 100);
+            const existing = new Set(await connection.invoke("ExistingIncomingMessages", batch.map(item => item.id)));
+            if (!connected || version !== connectionVersion) return;
+            for (const { key, id } of batch) {
+                const current = unreadConversations.get(key);
+                if (!current || existing.has(id)) continue;
+                current.delete(id);
+                if (!current.size) unreadConversations.delete(key);
+            }
+        }
+        if (snapshot.length) {
+            updateUnread();
+            if (isAdmin) renderConversations();
+        }
+    }
+
+    async function syncInbox(version) {
+        let page;
+        do {
+            page = await connection.invoke("IncomingSince", inboxCursor);
+            if (version !== connectionVersion) return;
+            for (const entry of page.entries) {
+                if (!liveDuringSync.has(entry.id)) recordUnread(entry);
+            }
+            inboxCursor = page.cursor;
+        } while (page.entries.length === 100);
+        for (const id of liveDuringSync) inboxCursor = Math.max(inboxCursor, id);
+        liveDuringSync.clear();
+        catchingUp = false;
+        updateUnread();
+        if (isAdmin) renderConversations();
+    }
+
     async function restoreChat() {
+        const version = ++connectionVersion;
+        catchingUp = true;
         connected = true;
         updateControls();
         status.textContent = "";
@@ -374,10 +444,25 @@
         } catch {
             if (connected) status.textContent = "Chưa thể tải danh sách khách.";
         }
+        if (version !== connectionVersion) return;
         loadMessages();
+        try {
+            await reconcileUnread(version);
+            if (version !== connectionVersion) return;
+            await syncInbox(version);
+        } catch {
+            if (connected && version === connectionVersion && !status.textContent)
+                status.textContent = "Chưa cập nhật được số tin chưa đọc.";
+            if (connected && version === connectionVersion) {
+                setTimeout(() => {
+                    if (version === connectionVersion && connected) restoreChat();
+                }, 5000);
+            }
+        }
     }
 
     function disconnectChat(message) {
+        connectionVersion++;
         connected = false;
         historyRequest = null;
         conversationRefresh = null;

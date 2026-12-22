@@ -140,7 +140,59 @@ var request=db.Orders.AsNoTracking().Single(o=>o.Id==manual.Id).CancellationRequ
 Check(repo.ReviewCancellation(manual.Id,request,true,false,false,true,"demo")==Unchanged &&
     repo.ReviewCancellation(manual.Id,request,true,false,true,false,"demo")==Unchanged &&
     repo.ReviewCancellation(manual.Id,request,true,false,true,true,"demo")==Updated,"33 stale statement review");
-var empty=new RevenueReport(feb,feb,[],[]);
+// Compare the actual MVC action and its workbook on a fixed Vietnam day.
+{
+    using var revenueDb = new CafeDbContext(options);
+    using var isolatedSales = revenueDb.Database.BeginTransaction();
+    var reportDay = new DateOnly(2024, 1, 1);
+    var dayStart = new DateTime(2023, 12, 31, 17, 0, 0);
+    var revenueController = new AdminOrdersController(new OrderRepository(revenueDb), revenueDb, null!);
+    Order AddSale(DateTime at, int amount, int quantity, int fee=0)
+    {
+        var sale = new Order { Id=Guid.NewGuid().ToString("N"), Status=Delivered, DeliveredAtUtc=at,
+            CustomerPhone="0000000000", PaymentMethod="cash", TotalAmount=amount, DeliveryFee=fee,
+            CreatedAt=at, UpdatedAt=at.AddHours(7) };
+        var line=Line("QA",quantity);
+        line.Price=30000;
+        sale.Items.Add(line);
+        revenueDb.Orders.Add(sale);
+        // SQLite cannot generate the second column of an owned composite key.
+        revenueDb.Entry(line).Property<int>("Id").CurrentValue=1;
+        return sale;
+    }
+    AddSale(dayStart.AddSeconds(-1), 30000, 1);
+    AddSale(dayStart, 59000, 2, 5000);
+    AddSale(dayStart.AddDays(1).AddSeconds(-1), 30000, 1).PaymentMethod="transfer";
+    AddSale(dayStart.AddHours(5), 0, 1).DeliveredAtUtc=null;
+    AddSale(dayStart.AddDays(1), 10000, 1);
+    AddSale(dayStart.AddHours(1), 5000, 1).Status=Cancelled;
+    revenueDb.SaveChanges();
+    RevenueReport Report() => (RevenueReport)((Microsoft.AspNetCore.Mvc.ViewResult)
+        revenueController.Revenue(reportDay,reportDay,null,default).GetAwaiter().GetResult()).Model!;
+    var summary=Report();
+    Check(summary.Sales.Count==3 && summary.Units==4 && summary.Total==89000 && summary.Cash==59000 &&
+        summary.Transfer==30000 && summary.Products.Sum(p=>p.Amount)==84000 && summary.PreviousTotal==30000 &&
+        summary.PreviousCount==1 && summary.PreviousUnits==1,"Revenue Vietnam year boundary, discount, legacy and free");
+    var file=(Microsoft.AspNetCore.Mvc.FileContentResult)revenueController.Revenue(reportDay,reportDay,"excel",default).GetAwaiter().GetResult();
+    using var workbook=new ClosedXML.Excel.XLWorkbook(new MemoryStream(file.FileContents));
+    Check(workbook.Worksheet(1).Cell(3,5).GetDouble()==summary.Total &&
+        workbook.Worksheet(2).Cell(2,3).GetDouble()==84000 &&
+        workbook.Worksheet(3).LastRowUsed()!.RowNumber()==4 &&
+        workbook.Worksheet(3).Range("E2:E4").Cells().Sum(c=>c.GetDouble())==summary.Total &&
+        workbook.Worksheet(3).Range("F2:F4").Cells().Sum(c=>c.GetDouble())==5000,"Revenue Excel matches displayed model");
+    for(int i=0;i<2000;i++) AddSale(dayStart.AddHours(-2),60000,2);
+    revenueDb.SaveChanges();
+    revenueDb.ChangeTracker.Clear();
+    var warm=Report();
+    Check(warm.PreviousTotal==120030000 && warm.PreviousCount==2001 && warm.PreviousUnits==4001 &&
+        warm.Total==89000,"Revenue prior period 2001 orders");
+    var watch=System.Diagnostics.Stopwatch.StartNew();
+    long allocated=GC.GetTotalAllocatedBytes(true);
+    for(int i=0;i<5;i++) Report();
+    Console.WriteLine($"Revenue 5 runs ms={watch.ElapsedMilliseconds} allocated={GC.GetTotalAllocatedBytes(true)-allocated}");
+    isolatedSales.Rollback();
+}
+var empty=new RevenueReport(feb,feb,[]);
 using(var book=new ClosedXML.Excel.XLWorkbook(new MemoryStream(empty.Excel())))
     Check(book.Worksheets.Count==3 && book.Worksheet(1).Cell(3,5).GetDouble()==0 &&
         book.Worksheet(3).LastRowUsed()!.RowNumber()==1,"54 empty Excel roundtrip");
@@ -201,10 +253,12 @@ var guest=new OrdersController(repo,db,cart,null!,null!) {
 foreach (var prefix in new[]{'a','b'})
     db.Orders.Add(new Order { Id=new string(prefix,26)+"abcdef",CustomerPhone="0000000000",CustomerKey=new string(prefix,64) });
 db.SaveChanges();
-await guest.Lookup("ABCDEF","0000000000");
+await guest.Lookup("ABCDEF");
 Check(guest.ViewData["LookupFailed"] is true && guest.ViewData["LookupResult"]==null,"16 ambiguous suffix");
-await guest.Lookup(new string('a',26)+"abcdef","0000000000");
-Check(guest.ViewData["LookupFailed"] is false,"15-16 full code with recipient phone");
+await guest.Lookup(new string('a',26)+"abcdef");
+Check(guest.ViewData["LookupFailed"] is false && guest.ViewData["LookupResult"]?.ToString()?.Contains("#ABCDEF")==true,"15-16 full order code");
+await guest.Lookup("0000000000");
+Check(guest.ViewData["LookupFailed"] is false && guest.ViewData["LookupResult"]?.ToString()?.StartsWith("Đơn gần nhất")==true,"15-16 latest guest order by phone");
 db.CustomerAccounts.Where(c=>c.Id==account).ExecuteUpdate(u=>u.SetProperty(c=>c.PhoneNumber,"0000000001"));
 Check(db.Orders.AsNoTracking().Single(o=>o.Id==old.Id).CustomerPhone==old.CustomerPhone,"18 phone snapshot");
 

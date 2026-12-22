@@ -58,7 +58,6 @@ dialog #network-notice { position:sticky; top:0; left:auto; transform:none; widt
 .delivery-support img { max-width:100%; max-height:420px; object-fit:contain; }
 .checkout-dialog .modal-actions { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; }
 .checkout-dialog .modal-actions #checkout-state { grid-column: 1 / -1; padding: 0; color: #075d45; font-size: 14px; font-weight: 600; line-height: 1.4; }
-.checkout-dialog .modal-actions #checkout-state.high-fee { color: #93400b; }
 .checkout-dialog [data-checkout-submit]:disabled { opacity: 1; background: #e2ebe6; color: #476058; }
 .delivery-rate, .delivery-result { display: block; font-size: 13px; line-height: 1.5; margin-top: 4px; }
 .delivery-result { color: #075d45; font-weight: 600; }
@@ -69,3 +68,16 @@ dialog #network-notice { position:sticky; top:0; left:auto; transform:none; widt
 .checkout-items { overflow-wrap: anywhere; font-weight: 600; }
 .transfer-contact { display:flex; flex-wrap:wrap; align-items:center; gap:8px; grid-column:1/-1; width:100%; font-size:14px; line-height:1.5; margin-block:8px; }
 .transfer-contact .pay-btn { min-height:44px; }
+
+#checkout-dialog .delivery-rate { color:#50685f; font-size:12px; }
+#checkout-dialog .shipping-info { margin-top:8px; font-size:13px; }
+#checkout-dialog .shipping-info summary { cursor:pointer; color:#086249; font-weight:600; }
+#checkout-dialog [data-move-area]:not([hidden]) { display:block; background:#e8f5ef; border:0; color:#075d45; padding:9px; border-radius:6px; margin-top:6px; cursor:pointer; }
+#checkout-dialog .checkout-payment { padding-block:12px; border-top:1px solid #d9e8e1; }
+#checkout-dialog #transfer-help { color:#50685f; font-size:12px; margin-top:4px; }
+#checkout-dialog .delivery-result:not(:empty) { margin-block:8px; }
+.delivery-choices:not(:empty) { display:grid; max-height:220px; overflow:auto; border:1px solid #c9dfd6; border-radius:12px; margin:6px 0; }
+.delivery-choices button { text-align:left; position:relative; background:white; color:#123e34; padding:11px 12px 11px 38px; border:0; border-bottom:1px solid #e3eee9; cursor:pointer; white-space:normal; }
+.delivery-choices button:before { content:""; position:absolute; left:15px; top:16px; width:10px; height:10px; border:2px solid #087858; border-radius:50% 50% 50% 0; transform:rotate(-45deg); }
+.delivery-choices button:hover,.delivery-choices button:focus-visible { background:#edf8f3; }
+.delivery-choices small { display:block; color:#526a62; line-height:1.45; margin-top:3px; }

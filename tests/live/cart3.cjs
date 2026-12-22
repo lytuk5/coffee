@@ -12,15 +12,45 @@ await test('08 simultaneous first cart',async()=>{
 await go(p,'/Cart');await go(m,'/Cart')
 const key=await p.locator('.cart-quantity-form [name=key]').first().inputValue()
 await test('09 stale absolute quantity conflict',async()=>{
- const old=await qty(p)
- await post(p,'/Cart/SetQuantity',{key,quantity:4,expectedQuantity:old})
- await post(m,'/Cart/SetQuantity',{key,quantity:7,expectedQuantity:old})
+ const old=await qty(p), revision=(await (await p.request.get(base+'/Cart/Summary')).json()).revision
+ await post(p,'/Cart/SetQuantity',{key,quantity:4,expectedQuantity:old,revision})
+ await post(m,'/Cart/SetQuantity',{key,quantity:7,expectedQuantity:old,revision})
  assert.equal(await qty(p),4)
 })
 await test('extra simultaneous increment',async()=>{
  const n=await qty(p)
  await Promise.all([p,m].map(t=>post(t,'/Cart/Update',{key,delta:1})))
  assert.equal(await qty(p),n+2)
+})
+await test('stale remove preserves three items', async()=>{
+ await post(p,'/Cart/SetQuantity',{key,quantity:1,expectedQuantity:await qty(p),revision:(await (await p.request.get(base+'/Cart/Summary')).json()).revision})
+ await go(p,'/Cart')
+ const revision=(await (await p.request.get(base+'/Cart/Summary')).json()).revision
+ // Keep the independent QA connection reading the old snapshot across the HTTP write.
+ // Always release it before checking the committed quantity from the next request.
+ db.exec('BEGIN')
+ try{
+  assert.equal(val('SELECT COUNT(*) FROM CustomerCarts'),1)
+  const write=await post(m,'/Cart/SetQuantity',{key,quantity:3,expectedQuantity:1,revision})
+  assert.equal(write.status(),302)
+ }finally{db.exec('ROLLBACK')}
+ await post(p,'/Cart/Remove',{key,revision})
+ assert.equal(await qty(m),3)
+})
+await test('older revision rejected even after quantity returns to three',async()=>{
+ await go(p,'/Cart')
+ const revision=await p.locator('form[action$="/Remove"] [name=revision]').first().inputValue()
+ const current=async()=> (await (await m.request.get(base+'/Cart/Summary')).json()).revision
+ await post(m,'/Cart/Update',{key,delta:1,revision})
+ assert.equal(await qty(p),4)
+ await post(m,'/Cart/Update',{key,delta:-1,revision:await current()})
+ assert.equal(await qty(p),3)
+ assert.notEqual(revision,await current())
+ await post(p,'/Cart/Update',{key,delta:-1,revision})
+ await post(p,'/Cart/Remove',{key,revision})
+ assert.equal(await qty(p),3)
+ await post(p,'/Cart/Remove',{key})
+ assert.equal(await qty(p),3)
 })
 await test('07 stale checkout',async()=>{
  await checkout(p,id,0)

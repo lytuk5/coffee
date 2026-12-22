@@ -3,6 +3,10 @@ const base=process.env.ASPNETCORE_URLS,file=process.env.QA_DB
 assert(base==='http://127.0.0.1:39571'&&path.dirname(path.resolve(file))===__dirname&&/^run\d+\.db$/.test(path.basename(file)))
 const db=new(require("node:sqlite").DatabaseSync)(file)
 db.exec('PRAGMA busy_timeout=5000')
+// The server has finished creating its isolated database before qa.cjs opens it.
+// Verify that browser-driven writes can coexist with the harness's reads.
+const journal = db.prepare('PRAGMA journal_mode').get().journal_mode
+if (journal !== 'wal') assert.equal(db.prepare('PRAGMA journal_mode=WAL').get().journal_mode, 'wal')
 const sql=(q,...args)=>db.prepare(q).run(...args),one=(q,...args)=>db.prepare(q).get(...args),val=(q,...args)=>Object.values(one(q,...args))[0]
 const browsers=[],go=(p,url)=>p.goto(base+url,{waitUntil:'domcontentloaded'})
 async function tab(context){
