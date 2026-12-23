@@ -46,9 +46,9 @@ public partial class BankTransferWebhookController(
         if (transfer.TransferType == "out")
         {
             var matches = RefundMemo().Matches(transfer.Content ?? "");
-            if (matches.Count == 1)
+            if (matches.Count > 0)
                 orders.MatchRefund(matches[0].Value.ToUpperInvariant(), null, transfer.Id, transfer.AccountNumber.Trim(),
-                    transfer.Gateway, (int)transfer.TransferAmount, paidUtc, transfer.ReferenceCode?.Trim());
+                    transfer.Gateway, (int)transfer.TransferAmount, paidUtc, transfer.ReferenceCode?.Trim(), matches.Count > 1);
             return Ok(new { success = true });
         }
 

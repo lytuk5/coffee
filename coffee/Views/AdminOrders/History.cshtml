@@ -85,12 +85,21 @@
         <ol class="journal-list">
         @foreach (var entry in Model)
         {
-            var (label, tone) = entry.IsRefund ? ("Đã hoàn tiền", "green") : entry.Detail switch
+            var (label, tone) = entry.IsRefund ? ("Đã hoàn tiền", "green") : entry.Kind switch
             {
-                "Đã đặt đơn" => ("Đã đặt đơn", "gray"),
-                var d when d.StartsWith("Đã hủy") || d.StartsWith("Khách hủy") || d.StartsWith("Duyệt hủy") => ("Đã hủy", "red"),
-                var d when d.StartsWith("Đã đối chiếu") || d.StartsWith("Khớp tiền ra") => ("Đã đối chiếu", "blue"),
-                var d when d.StartsWith("Đã cấp QR") || d.StartsWith("Đã kiểm tra người nhận") => ("Chờ đối soát", "amber"),
+                "Placed" => ("Đã đặt đơn", "gray"),
+                "Cancelled" => ("Đã hủy", "red"),
+                "Matched" => ("Đã đối chiếu", "blue"),
+                "RefundPending" => ("Chờ đối soát", "amber"),
+                "RefundAlert" => ("Cần đối soát", "red"),
+                "Recipient" => ("Tài khoản hoàn", "blue"),
+                "CancelRequested" => ("Yêu cầu hủy", "amber"),
+                "CancelDenied" => ("Từ chối hủy", "red"),
+                "Delivery" => ("Giao hàng", "blue"),
+                "Incident" => ("Sự cố", "amber"),
+                "Preparing" => ("Đang pha chế", "blue"),
+                "Shipping" => ("Đang giao", "blue"),
+                "Delivered" => ("Đã giao", "green"),
                 _ => ("Nhật ký", "gray")
             };
             <li class="@tone">

@@ -30,14 +30,23 @@ public partial class OrderRepository(CafeDbContext database, Microsoft.AspNetCor
             : database.Orders.Where(order => false);
     }
 
-    public sealed record OrderStage(OrderStatus Status, string Review, bool Reported, bool Confirmed);
+    public sealed record OrderStage(OrderStatus Status, string Review, bool Reported, bool Confirmed, bool Refunded, string RefundStage);
 
-    public Dictionary<string, OrderStage> Stages(OrderOwner owner, string[] ids) =>
-        ForOwner(owner).Where(o => ids.Contains(o.Id)).Select(o => new
+    public Dictionary<string, OrderStage> Stages(OrderOwner owner, string[] ids)
+    {
+        var rows = ForOwner(owner).Where(o => ids.Contains(o.Id)).Select(o => new
         {
             o.Id, o.Status, Reported = o.TransferReportedAtUtc.HasValue, Confirmed = o.TransferConfirmedAtUtc.HasValue,
-            Review = o.CancellationDeniedUtc != null ? "denied" : o.CancellationRequestId != null ? "pending" : ""
-        }).ToDictionary(o => o.Id, o => new OrderStage(o.Status, o.Review, o.Reported, o.Confirmed));
+            Review = o.CancellationDeniedUtc != null ? "denied" : o.CancellationRequestId != null && o.Status != OrderStatus.Cancelled && o.Status != OrderStatus.Delivered ? "pending" : ""
+        }).ToList();
+        var cancelled = rows.Where(o => o.Status == OrderStatus.Cancelled && o.Confirmed).Select(o => o.Id).ToArray();
+        var refunded = cancelled.Length == 0 ? new HashSet<string>() :
+            database.Database.SqlQueryRaw<string>("SELECT OrderId AS [Value] FROM OrderEvents WHERE IsRefund=1")
+                .Where(id => cancelled.Contains(id)).ToHashSet();
+        var instructions = RefundsFor(cancelled);
+        return rows.ToDictionary(o => o.Id, o => new OrderStage(o.Status, o.Review, o.Reported, o.Confirmed,
+            refunded.Contains(o.Id), instructions.GetValueOrDefault(o.Id)?.Stage ?? ""));
+    }
 
     public List<string> WaitingIds(OrderOwner owner, string[] ids) =>
         AwaitingTransfer(ForOwner(owner)).Where(o => ids.Contains(o.Id)).Select(o => o.Id).ToList();
@@ -221,7 +230,7 @@ public partial class OrderRepository(CafeDbContext database, Microsoft.AspNetCor
 
         database.Orders.Add(order);
         database.SaveChanges();
-        Log(order.Id, order.CreatedByStaff == true ? "Quản trị viên" : "Khách hàng", "Đã đặt đơn");
+        Log(order.Id, order.CreatedByStaff == true ? "Quản trị viên" : "Khách hàng", "Đã đặt đơn", "Placed");
         transaction.Commit();
         return (null, false, false);
     }
@@ -255,7 +264,7 @@ public partial class OrderRepository(CafeDbContext database, Microsoft.AspNetCor
             .Where(o => o.Id == id && o.ManualTransfer && !o.BankTransferDemo && o.TotalAmount > 0)
             .ExecuteUpdate(update => update.SetProperty(o => o.TransferConfirmedAtUtc, DateTime.UtcNow));
         if (updated != 1) return false;
-        Log(id, actor, "Đã đối chiếu giao dịch trên tài khoản ngân hàng và xác nhận nhận đủ tiền");
+        Log(id, actor, "Đã đối chiếu giao dịch trên tài khoản ngân hàng và xác nhận nhận đủ tiền", "Matched");
         tx.Commit();
         return true;
     }
@@ -356,7 +365,7 @@ public partial class OrderRepository(CafeDbContext database, Microsoft.AspNetCor
             }
         }
 
-        Log(orderId, actor, detail ?? status.Label());
+        Log(orderId, actor, detail ?? status.Label(), status.ToString());
         return OrderStatusUpdateResult.Updated;
     }
 }

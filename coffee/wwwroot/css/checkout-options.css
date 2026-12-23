@@ -88,7 +88,15 @@
 #checkout-dialog .modal-actions [data-checkout-submit]:disabled {background:#dcece3;color:#38624a}
 #checkout-dialog :is(.guest-tracking,.shipping-info) {font-size:12px;margin:0}
 #checkout-dialog .shipping-info summary {font-size:12px;padding:3px 0}
-#checkout-dialog .modal-actions #checkout-state[data-compact] {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* Touch users need a visible total while the keyboard covers the bill. */
+@media (pointer:fine) and (min-height:481px) {
+    #checkout-dialog:has(#PaymentMethod option[value=cash]:checked) .modal-actions #checkout-state[data-compact] {
+        position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+    }
+}
+#checkout-dialog:has(#Address:placeholder-shown) .modal-actions #checkout-state[data-compact] {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+}
 @media(max-width:420px){
     #checkout-dialog {padding:14px 14px 0;border-radius:10px}
     #checkout-dialog .payment-picker select {font-size:13px}

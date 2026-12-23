@@ -3,9 +3,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CafeDuaHau.Services;
 
-public sealed record OrderEvent(long Id, string OrderId, DateTime OccurredUtc, string Actor, string Detail, bool IsRefund);
+public sealed record OrderEvent(long Id, string OrderId, DateTime OccurredUtc, string Actor, string Detail, bool IsRefund, string? Kind);
 public sealed record TransferReview(long TransactionId, string? OrderId, int Amount, int? Expected,
-    string Reason, DateTime ReceivedUtc, string? Resolution, DateTime? ResolvedUtc, string? ResolvedBy);
+    string Reason, DateTime ReceivedUtc, string? Resolution, DateTime? ResolvedUtc, string? ResolvedBy, bool IsOutgoing);
 public partial class OrderRepository
 {
     public static readonly IReadOnlyDictionary<string, string> IncidentTypes =
@@ -36,27 +36,33 @@ public partial class OrderRepository
         }
         var detail = $"{label} — {note}";
         if (detail.Length > 512) return false;
-        Log(id, actor, detail);
+        Log(id, actor, detail, "Incident");
         return true;
     }
 
-    private void Log(string id, string actor, string detail) =>
+    private void Log(string id, string actor, string detail, string kind = "Note") =>
         database.Database.ExecuteSqlInterpolated(
-            $"INSERT INTO OrderEvents(OrderId,Actor,Detail) VALUES({id},{actor},{detail})");
+            $"INSERT INTO OrderEvents(OrderId,Actor,Detail,Kind) VALUES({id},{actor},{detail},{kind})");
 
     public List<OrderEvent> History(string id) => database.Database.SqlQuery<OrderEvent>($"""
-        SELECT Id, OrderId, OccurredUtc, Actor, Detail, IsRefund FROM OrderEvents WHERE OrderId={id}
+        SELECT Id, OrderId, OccurredUtc, Actor, Detail, IsRefund, Kind FROM OrderEvents WHERE OrderId={id}
         """).OrderByDescending(e => e.OccurredUtc).ThenByDescending(e => e.Id).ToList();
+
+    private void LockTransfer(long transactionId)
+    {
+        if (database.Database.ProviderName != "Microsoft.EntityFrameworkCore.SqlServer") return;
+        var resource = $"SePay:{transactionId}";
+        database.Database.ExecuteSqlInterpolated($"""
+            DECLARE @result int;
+            EXEC @result = sys.sp_getapplock @Resource={resource}, @LockMode='Exclusive', @LockOwner='Transaction';
+            IF @result < 0 THROW 50002, 'Cannot lock transfer.', 1;
+            """);
+    }
 
     public void RecordBankTransfer(string? id, string account, int amount, long transactionId, string? gateway, DateTime? paidUtc)
     {
         using var tx = database.Database.BeginTransaction();
-        var key = $"SePay:{transactionId}";
-        database.Database.ExecuteSqlInterpolated($"""
-            DECLARE @result int;
-            EXEC @result = sys.sp_getapplock @Resource={key}, @LockMode='Exclusive', @LockOwner='Transaction';
-            IF @result < 0 THROW 50002, 'Cannot lock transfer.', 1;
-            """);
+        LockTransfer(transactionId);
         if (database.Orders.Any(o => o.BankTransferTransactionId == transactionId) ||
             database.Database.SqlQuery<long>($"SELECT TransactionId AS [Value] FROM TransferReviews WHERE TransactionId={transactionId}").Any()) return;
 
@@ -116,7 +122,7 @@ public partial class OrderRepository
         database.Orders.Where(o => o.Id == id).ExecuteUpdate(update => update
             .SetProperty(o => o.BankTransferTransactionId, transactionId)
             .SetProperty(o => o.TransferConfirmedAtUtc, o => o.TransferConfirmedAtUtc ?? paid));
-        Log(id!, "SePay", $"Ghi nhận giao dịch #{transactionId} · {amount:N0} đ");
+        Log(id!, "SePay", $"Ghi nhận giao dịch #{transactionId} · {amount:N0} đ", "Matched");
         tx.Commit();
     }
 
@@ -212,8 +218,8 @@ public partial class OrderRepository
         var code = string.Concat(reference.Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant();
         var detail = $"Đã nhận đủ tiền sau khi hủy · Mã giao dịch đến {code}";
         var logged = database.Database.ExecuteSqlInterpolated($"""
-            INSERT INTO OrderEvents(OrderId,Actor,Detail)
-            SELECT {id},{actor},{detail}
+            INSERT INTO OrderEvents(OrderId,Actor,Detail,Kind)
+            SELECT {id},{actor},{detail},'Matched'
             WHERE NOT EXISTS (SELECT 1 FROM OrderEvents WITH (UPDLOCK,HOLDLOCK)
                 WHERE Detail={detail} OR (OrderId={id} AND IsRefund=1))
             AND NOT EXISTS (SELECT 1 FROM TransferReviews WHERE OrderId={id})
@@ -229,10 +235,11 @@ public partial class OrderRepository
         var detail = $"Đã hoàn tiền · {reference.Trim()}";
         // A second admin may have submitted this order or reference while the form was open.
         return database.Database.ExecuteSqlInterpolated($"""
-            INSERT INTO OrderEvents(OrderId,Actor,Detail,IsRefund)
-            SELECT Id,{actor},{detail},1 FROM Orders WITH (UPDLOCK)
+            INSERT INTO OrderEvents(OrderId,Actor,Detail,IsRefund,Kind)
+            SELECT Id,{actor},{detail},1,'Refunded' FROM Orders WITH (UPDLOCK)
             WHERE Id={id} AND Status={(int)OrderStatus.Cancelled} AND PaymentMethod=N'transfer' AND BankTransferDemo=0
             AND TransferConfirmedAtUtc IS NOT NULL AND TotalAmount={amount}
+            AND NOT EXISTS (SELECT 1 FROM TransferReviews WHERE OrderId={id} AND IsOutgoing=1 AND ResolvedUtc IS NULL)
             AND NOT EXISTS (SELECT 1 FROM OrderEvents WITH (UPDLOCK,HOLDLOCK)
                 WHERE IsRefund=1 AND (OrderId={id} OR UPPER(Detail)=UPPER({detail})))
             """) == 1;

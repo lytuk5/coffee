@@ -36,6 +36,7 @@ require('./qa.cjs')(async ({page,go,login,test,assert})=>{
             const r=await go(p,path)
             assert.equal(r.status(),200)
             if(path!=='/') assert.equal(new URL(p.url()).pathname.toLowerCase(),path.toLowerCase())
+            if(role==="guest")await p.locator("#app-root").waitFor({state:"attached"})
             for(const width of [320,1440]){
                 await p.setViewportSize({width,height:800})
                 await p.waitForTimeout(250)

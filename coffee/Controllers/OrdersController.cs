@@ -373,35 +373,33 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
     }
 
     [HttpPost]
-    public IActionResult SubmitRefund([FromForm] string id, [FromForm] string? refundBank,
-        [FromForm] string? refundAccount, [FromForm] string? refundName, int page = 1)
+    public IActionResult RequestRefundCorrection([FromForm] string id, int page = 1)
     {
-        var payee = new RefundRecipient(refundBank ?? "", refundAccount?.Trim() ?? "", refundName?.Trim() ?? "");
-        var saved = ModelState.IsValid && orders.SubmitRefund(id, OrderOwner.From(HttpContext), payee);
-        TempData[saved ? "Success" : "Error"] = saved ? "Đã gửi thông tin nhận hoàn tiền." :
-            "Không thể lưu. Kiểm tra thông tin hoặc liên hệ quán nếu đã gửi trước đó.";
+        var ok = ModelState.IsValid && orders.RequestRefundCorrection(id, OrderOwner.From(HttpContext));
+        TempData[ok ? "Success" : "Error"] = ok ? "Đã gửi yêu cầu sửa tài khoản. Liên hệ quán để kiểm tra giao dịch." :
+            "Không thể thay đổi. Liên hệ quán để kiểm tra trạng thái chuyển khoản.";
         return RedirectToAction(nameof(Index), null, new { page }, $"order-{id}");
     }
 
     [HttpPost]
-    public IActionResult Cancel(string id, int page = 1, bool requestApproval = false,
-        [FromForm] string? refundBank = null, [FromForm] string? refundAccount = null, [FromForm] string? refundName = null)
+    public IActionResult SubmitRefund([FromForm] string id, [FromForm] string? refundBank,
+        [FromForm] string? refundAccount, [FromForm] string? refundName, int page = 1, [FromForm] string? revision = null)
     {
-        RefundRecipient? refund = null;
-        if (refundBank != null || refundAccount != null || refundName != null)
-        {
-            refund = new(refundBank ?? "", refundAccount?.Trim() ?? "", refundName?.Trim() ?? "");
-            if (!refund.Valid)
-            {
-                TempData["Error"] = "Chưa hủy đơn. Nhập đủ ngân hàng, số tài khoản, tên chủ tài khoản hoặc để trống cả ba.";
-                return RedirectToAction(nameof(Index), null, new { page }, $"order-{id}");
-            }
-        }
-        var result = orders.Cancel(id, OrderOwner.From(HttpContext), requestApproval, refund);
+        var payee = new RefundRecipient(refundBank ?? "", refundAccount?.Trim() ?? "", refundName?.Trim() ?? "");
+        var saved = ModelState.IsValid && orders.SubmitRefund(id, OrderOwner.From(HttpContext), payee, revision);
+        TempData[saved ? "Success" : "Error"] = saved ? "Đã gửi thông tin nhận hoàn tiền." :
+            "Không thể lưu. Kiểm tra thông tin và tải lại đơn. Nếu QR đã cấp, liên hệ quán để đối soát.";
+        return RedirectToAction(nameof(Index), null, new { page }, $"order-{id}");
+    }
+
+    [HttpPost]
+    public IActionResult Cancel(string id, int page = 1, bool requestApproval = false)
+    {
+        var result = orders.Cancel(id, OrderOwner.From(HttpContext), requestApproval);
         if (result == OrderStatusUpdateResult.Updated)
             TempData["Success"] = "Đã hủy đơn hàng thành công.";
         else if (result == OrderStatusUpdateResult.PaidCancellation)
-            TempData["Success"] = "Đã hủy đơn. Bạn có thể theo dõi trạng thái hoàn tiền trong Đơn của tôi.";
+            TempData["Success"] = "Đã hủy đơn. Bổ sung tài khoản nhận hoàn tiền bên dưới đơn đã hủy.";
         else if (result == OrderStatusUpdateResult.Requested)
             TempData["Success"] = "Đã gửi yêu cầu hủy. Đơn vẫn có hiệu lực đến khi quán duyệt.";
         else

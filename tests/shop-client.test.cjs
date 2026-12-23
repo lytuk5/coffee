@@ -26,7 +26,7 @@ for (const [type,marked,other,resets] of [
 })
 function page(sessionStorage, version="cart1", statuses=[200], address="Default address",postNavigation=null) {
     const timers = new Map(), requests = [], nodes = {}
-    const node = key => nodes[key] ??= {value:"", dataset:{base:"100"}, classList:{remove(){},toggle(){}},
+    const node = key => nodes[key] ??= {value:"", parentElement:{firstChild:{textContent:""},querySelector:()=>null}, toggleAttribute(name, enabled){this[name]=enabled}, dataset:{base:"100"}, classList:{remove(){},toggle(){}},
         addEventListener(k,fn){this[k]=fn}, replaceChildren(){this.childElementCount=0}, dispatchEvent(){}, setAttribute(){}, querySelector:node}
     const form=node("form")
     if(postNavigation){

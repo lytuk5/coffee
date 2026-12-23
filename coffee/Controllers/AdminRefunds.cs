@@ -10,9 +10,9 @@ public partial class AdminOrdersController
     [HttpPost]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public IActionResult IssueRefund([FromForm] string id, [FromForm] string memo, [FromForm] int amount,
-        [FromForm] bool verified)
+        [FromForm] bool verified, [FromForm] bool reopen = false)
     {
-        if (ModelState.IsValid && verified && orders.IssueRefund(id, memo, amount, User.Identity?.Name ?? "Admin") is { } qr)
+        if (ModelState.IsValid && verified && orders.IssueRefund(id, memo, amount, User.Identity?.Name ?? "Admin", reopen) is { } qr)
         {
             var png = QRCoder.PngByteQRCodeHelper.GetQRCode(qr.Payload, QRCoder.QRCodeGenerator.ECCLevel.M, 6);
             return View(new RefundQrPage(id, qr.Payee, qr.Amount, qr.Memo, Convert.ToBase64String(png)));

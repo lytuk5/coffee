@@ -798,7 +798,9 @@
             if (!response.ok || response.redirected) return;
             const stages = await response.json();
             const changed = cards.filter(c => stages[c.dataset.live] != null &&
-                (Date.now() >= Number(c.dataset.refreshAt) || stages[c.dataset.live].status !== Number(c.dataset.stage) ||
+                (stages[c.dataset.live].refunded ||
+                 (stages[c.dataset.live].refundStage ?? "") !== (c.dataset.refundStage ?? "") ||
+                 Date.now() >= Number(c.dataset.refreshAt) || stages[c.dataset.live].status !== Number(c.dataset.stage) ||
                  stages[c.dataset.live].review !== c.dataset.review ||
                  stages[c.dataset.live].reported !== (c.dataset.reported === "1") ||
                  stages[c.dataset.live].confirmed !== (c.dataset.confirmed === "1")));

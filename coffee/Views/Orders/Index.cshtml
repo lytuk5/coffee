@@ -31,23 +31,42 @@
         <div class="orders-list" data-stages="@Url.Action("Stages")" data-status-url="@Url.Action("PaymentStatuses")">
             @foreach (var order in Model)
             {
-                <div class="history-card" data-live="@(order.CanReorder ? "" : order.Id)" data-stage="@((int)order.Status)" data-reported="@(order.TransferReportedAtUtc.HasValue ? "1" : "0")" data-confirmed="@(order.TransferConfirmedAtUtc.HasValue ? "1" : "0")" data-review="@(order.CancellationDeniedUtc.HasValue ? "denied" : order.CancellationPending ? "pending" : "")" id="order-@order.Id">
+                var waitingRefund = order.Status == OrderStatus.Cancelled && order.PaymentMethod == "transfer" &&
+                    !order.BankTransferDemo && order.TransferConfirmedAtUtc != null && !order.RefundRecorded && order.TotalAmount > 0;
+                var instruction = refunds.GetValueOrDefault(order.Id);
+                <div class="history-card" data-refund-stage="@(instruction?.Stage ?? "")" data-live="@(order.CanReorder && !waitingRefund ? "" : order.Id)" data-stage="@((int)order.Status)" data-reported="@(order.TransferReportedAtUtc.HasValue ? "1" : "0")" data-confirmed="@(order.TransferConfirmedAtUtc.HasValue ? "1" : "0")" data-review="@(order.CancellationDeniedUtc.HasValue ? "denied" : order.CancellationPending ? "pending" : "")" id="order-@order.Id">
                     <partial name="_OrderHeading" model="order" />
                     <partial name="_DeliveryGuidance" model="order" />
                     <partial name="_OrderDetails" model="order" />
-                    @if (order.Status == OrderStatus.Cancelled && order.PaymentMethod == "transfer" && !order.BankTransferDemo &&
-                        order.TransferConfirmedAtUtc != null && !order.RefundRecorded && order.TotalAmount > 0)
+                    @if (waitingRefund)
                     {
-                        if (refunds.ContainsKey(order.Id))
+                        if (instruction?.IssuedUtc != null)
                         {
-                            <p class="refund-notice">Đã gửi tài khoản nhận hoàn tiền. Nếu cần sửa, liên hệ quán trước khi chuyển.</p>
+                            @if (instruction.ChangeRequested)
+                            {
+                                <p class="refund-notice">Đã yêu cầu sửa tài khoản. Liên hệ quán để xác minh giao dịch gốc.</p>
+                            }
+                            else if (instruction.SentBy == null && instruction.OutgoingId == null)
+                            {
+                                <form method="post" asp-action="RequestRefundCorrection" class="refund-notice">
+                                    Quán đã tạo QR. Nếu sai tài khoản, hãy báo quán ngay.
+                                    <input type="hidden" name="id" value="@order.Id" />
+                                    <input type="hidden" name="page" value="@ViewData["OrderPage"]" />
+                                    <button class="pay-btn" type="submit" data-confirm="Yêu cầu quán dừng dùng QR này và kiểm tra sao kê?">Yêu cầu sửa tài khoản</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <p class="refund-notice">Quán đang đối soát giao dịch hoàn tiền.</p>
+                            }
                         }
                         else
                         {
                             <form method="post" asp-action="SubmitRefund">
                                 <input type="hidden" name="id" value="@order.Id" />
                                 <input type="hidden" name="page" value="@ViewData["OrderPage"]" />
-                                <partial name="_RefundRecipient" model="true" />
+                                <input type="hidden" name="revision" value="@instruction?.Memo" />
+                                <partial name="_RefundRecipient" model="@(instruction != null)" />
                             </form>
                         }
                     }
@@ -104,17 +123,13 @@
                         {
                             var code = order.Id[^6..].ToUpperInvariant();
                             var message = direct ? $"Hủy toàn bộ đơn #{code} ({Money.Format(order.TotalAmount)})?" : $"Gửi yêu cầu hủy đơn #{code} để quán kiểm tra và duyệt?";
-                            if (paid) { message += " Sau khi hủy, đơn sẽ chuyển sang chờ hoàn tiền."; }
+                            if (paid) { message += " Bạn có thể gửi tài khoản nhận hoàn tiền sau khi hủy."; }
                             else if (order.ManualTransfer) { message += " Nếu đã nhận tiền, quán sẽ xử lý hoàn tiền khi hủy."; }
                             <form method="post" asp-action="Cancel" class="cancel-order-form" data-direct-ms="@remaining">
                                 <input type="hidden" name="id" value="@order.Id" />
                                 <input type="hidden" name="page" value="@ViewData["OrderPage"]" />
                                 <input type="hidden" name="requestApproval" value="@(direct ? "false" : "true")" />
                                 <small>@(direct ? "Có thể hủy" : "Gửi yêu cầu hủy") trước @order.DirectCancelUntilUtc.AddHours(7).ToString("HH:mm:ss")@(paid ? " · Chờ hoàn tiền sau khi hủy" : direct ? "" : " · Cần quán duyệt")</small>
-                                @if (paid && order.PaymentMethod == "transfer")
-                                {
-                                    <partial name="_RefundRecipient" model="false" />
-                                }
                                 <button type="submit" class="pay-btn pay-cancel" data-confirm="@message">
                                     @(direct ? "Hủy đơn hàng" : "Yêu cầu hủy đơn")
                                 </button>

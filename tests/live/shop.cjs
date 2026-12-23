@@ -27,7 +27,8 @@ require('./qa.cjs')(async ({page,go,init,fill,count,latest,test,assert}) => {
             await p.fill('#Voucher','X')
             assert(await submit.isDisabled())
             await p.reload()
-            await p.waitForFunction(()=>document.querySelector('[name=RouteToken]').value)
+            // A guest reload can briefly render the session verification page.
+            await p.waitForFunction(()=>document.querySelector('[name=RouteToken]')?.value)
             assert.equal(await p.inputValue('#Voucher'),'X')
             assert(await submit.isDisabled())
             await p.fill('#Voucher','')

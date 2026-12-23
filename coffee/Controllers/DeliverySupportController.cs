@@ -87,7 +87,7 @@ public sealed class DeliverySupportController(CafeDbContext db, OrderRepository 
             c.AcceptedUtc == null).ExecuteUpdate(set => set.SetProperty(c => c.AcceptedUtc, now)) != 1)
             return Back(id, "Đơn hoặc đề nghị vừa thay đổi. Không áp dụng địa chỉ mới.");
         var detail = $"Xác nhận đổi địa chỉ. Phí {change.Fee} đ. Hẹn {change.ScheduledUtc.AddHours(7):dd/MM/yyyy HH:mm}.";
-        db.Database.ExecuteSqlInterpolated($"INSERT INTO OrderEvents(OrderId,Actor,Detail) VALUES({id},{"Người đặt"},{detail})");
+        db.Database.ExecuteSqlInterpolated($"INSERT INTO OrderEvents(OrderId,Actor,Detail,Kind) VALUES({id},{"Người đặt"},{detail},'Delivery')");
         tx.Commit();
         return Back(id, "Đã cập nhật địa chỉ, phí và giờ hẹn.", true);
     }

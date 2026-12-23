@@ -6,6 +6,8 @@ using CafeDuaHau.Services;
 using CafeDuaHau.Controllers;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using System.Security.Claims;
@@ -21,6 +23,11 @@ void Check(bool ok, string name)
 using (var sqlModel = new CafeDbContext(new DbContextOptionsBuilder<CafeDbContext>()
     .UseSqlServer("Server=(localdb)\\MSSQLLocalDB;Database=CafeDuaHauTest_ModelOnly;Integrated Security=true").Options))
 {
+    Check(sqlModel.Database.GetMigrations().Contains("20261223000002_RefundAudit"), "refund audit migration registered");
+    var refundScript = sqlModel.GetService<IMigrator>().GenerateScript(
+        "20261222000004_OrderItemOriginalPrice", "20261223000002_RefundAudit");
+    Check(refundScript.Contains("CREATE TABLE RefundInstructions") && refundScript.Contains("[IsOutgoing]") &&
+        refundScript.Contains("[ChangeRequested]") && refundScript.Contains("[Kind]"), "SQL Server refund upgrade script");
     Check(!sqlModel.Database.HasPendingModelChanges(), "SQL Server migration snapshot matches model");
     Check(sqlModel.Database.GetMigrations().Contains("20261222000003_FreeShippingDiscount"), "free shipping migration registered");
 }
@@ -100,7 +107,7 @@ connection.CreateCollation("Latin1_General_100_CI_AS", StringComparer.OrdinalIgn
 var options = new DbContextOptionsBuilder<CafeDbContext>().UseSqlite(connection).Options;
 using var db = new CafeDbContext(options);
 db.Database.EnsureCreated();
-db.Database.ExecuteSqlRaw("CREATE TABLE OrderEvents(Id INTEGER PRIMARY KEY,OrderId TEXT, Actor TEXT, Detail TEXT, IsRefund INTEGER DEFAULT 0, OccurredUtc TEXT DEFAULT CURRENT_TIMESTAMP); CREATE TABLE TransferReviews(TransactionId INTEGER,OrderId TEXT,Amount INTEGER,Expected INTEGER,Reason TEXT,ReceivedUtc TEXT,Resolution TEXT,ResolvedUtc TEXT,ResolvedBy TEXT)");
+db.Database.ExecuteSqlRaw("CREATE TABLE RefundInstructions(OrderId TEXT PRIMARY KEY,Recipient TEXT,Memo TEXT,IssuedUtc TEXT,IssuedBy TEXT,SentBy TEXT,OutgoingId INTEGER,OutgoingRef TEXT,ChangeRequested INTEGER DEFAULT 0); CREATE TABLE OrderEvents(Id INTEGER PRIMARY KEY,Kind TEXT,OrderId TEXT, Actor TEXT, Detail TEXT, IsRefund INTEGER DEFAULT 0, OccurredUtc TEXT DEFAULT CURRENT_TIMESTAMP); CREATE TABLE TransferReviews(TransactionId INTEGER,OrderId TEXT,Amount INTEGER,Expected INTEGER,Reason TEXT,IsOutgoing INTEGER DEFAULT 0,ReceivedUtc TEXT,Resolution TEXT,ResolvedUtc TEXT,ResolvedBy TEXT)");
 var repo = new OrderRepository(db);
 var account = Guid.NewGuid();
 db.CustomerAccounts.Add(new() { Id=account, UserName="demo" });

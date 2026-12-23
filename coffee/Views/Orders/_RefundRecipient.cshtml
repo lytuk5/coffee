@@ -1,10 +1,10 @@
 @model bool
 @using CafeDuaHau.Services
 <details class="refund-destination">
-    <summary>Tài khoản nhận hoàn tiền @(Model ? "" : "(có thể bổ sung sau)")</summary>
+    <summary>@(Model ? "Đã gửi tài khoản · Sửa tài khoản nhận hoàn tiền" : "Gửi tài khoản nhận hoàn tiền")</summary>
     <p>Nhập tài khoản đã dùng để thanh toán. Kiểm tra kỹ trước khi gửi. Quán sẽ đối chiếu với giao dịch gốc.</p>
     <label>Ngân hàng
-        <select name="refundBank" required="@Model">
+        <select name="refundBank" required>
             <option value="">Chọn ngân hàng</option>
             @foreach (var bank in QrBanks.All)
             {
@@ -13,10 +13,10 @@
         </select>
     </label>
     <label>Số tài khoản
-        <input name="refundAccount" inputmode="numeric" autocomplete="off" pattern="[0-9]{3,19}" maxlength="19" required="@Model" />
+        <input name="refundAccount" inputmode="numeric" autocomplete="off" pattern="[0-9]{3,19}" maxlength="19" required />
     </label>
     <label>Tên chủ tài khoản
-        <input name="refundName" maxlength="100" autocomplete="off" required="@Model" />
+        <input name="refundName" maxlength="100" autocomplete="off" required />
     </label>
-    @if (Model) { <button type="submit" class="pay-btn">Gửi tài khoản nhận tiền</button> }
+    <button type="submit" class="pay-btn">@(Model ? "Cập nhật tài khoản" : "Gửi tài khoản nhận tiền")</button>
 </details>

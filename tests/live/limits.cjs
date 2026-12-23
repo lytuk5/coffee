@@ -7,6 +7,7 @@ require('./qa.cjs')(async({page,go,login,init,checkout,add,post,place,stock,coun
     const follow=async(t,res)=>{
         assert.equal(res.status(),302)
         await go(t,res.headers().location)
+        await t.locator("#app-root").waitFor({state:"attached"})
         return t.innerText('body')
     }
     await test('41 stock overflow rollback and retry',async()=>{

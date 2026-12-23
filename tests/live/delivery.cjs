@@ -9,11 +9,11 @@ const history=id=>'/AdminOrders/History/'+id
 const support=id=>'/DeliverySupport/Index/'+id
 const events=(id,part)=>val('select count(*) from OrderEvents where OrderId=? and Detail like ?',id,'%'+part+'%')
 async function note(id,kind,quantity){
- await go(a,history(id));await a.click('details summary')
+ await go(a,history(id));await a.locator('.journal-fields').waitFor()
  await a.selectOption('[name=kind]',kind)
  if(quantity){await a.selectOption('[name=itemId]',item);await a.fill('[name=quantity]',String(quantity))}
  await a.fill('[name=note]','QA '+kind)
- await a.click('form[action*="Incident"] button')
+ await a.click('form[action*="Incident"] button[type=submit]')
 }
 await status(a,oid,'Preparing');await status(a,oid,'Shipping')
 await test('43 failed contact timestamp',async()=>{

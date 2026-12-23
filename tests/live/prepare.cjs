@@ -37,6 +37,7 @@ adapt("Data/CafeDbContext.cs",[[/Latin1_General_100_CI_AS/g,"NOCASE"]])
 // SQLite has neither SQL Server collations nor accent-insensitive instr.
 // Compare only the small fixture catalog in memory, then retain SQL paging.
 adapt("Controllers/MenuController.cs",[
+    ["MenuReviews WITH (UPDLOCK,HOLDLOCK)","MenuReviews"],
     ["Latin1_General_100_BIN2","BINARY"],
     ['items = items.Where(item => EF.Functions.Collate(item.Name.Replace("đ", "d").Replace("Đ", "D"), "Latin1_General_100_CI_AI").Contains(search));',
      `var compare = System.Globalization.CultureInfo.GetCultureInfo("en-US").CompareInfo;
@@ -52,7 +53,6 @@ adapt("Services/OrderRepository.cs",[
     ["database.Orders.Add(order);",'database.Orders.Add(order); int seq=0; foreach(var line in database.ChangeTracker.Entries<OrderItem>()) line.Property<int>("Id").CurrentValue=++seq;']
 ])
 adapt("Services/OrderOperations.cs",[
-    [/var key = \$"SePay:[\s\S]*?if \(database.Orders.Any/,"if (database.Orders.Any"],
     [/ WITH \(UPDLOCK(,HOLDLOCK)?\)/g,""],
     ["DATEADD(hour,-7,CreatedAt)","datetime(CreatedAt,'-7 hours')"],
     [/IF NOT EXISTS \(SELECT 1 FROM TransferReviews WHERE TransactionId=\{transactionId\}\)/,""],

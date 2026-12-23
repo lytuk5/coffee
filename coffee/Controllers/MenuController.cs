@@ -1,6 +1,5 @@
 using CafeDuaHau.Services;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using CafeDuaHau.Data;
 using CafeDuaHau.Models;
@@ -355,23 +354,16 @@ public class MenuController(CafeDbContext database, IWebHostEnvironment environm
             TempData["Error"] = ModelState.Values.SelectMany(value => value.Errors).First().ErrorMessage;
         else
         {
-            database.MenuReviews.Add(new MenuReview
-            {
-                MenuItemId = id,
-                CustomerAccountId = customerId,
-                Rating = form.Rating,
-                Comment = form.Comment.Trim(),
-                CreatedAt = DateTime.UtcNow.AddHours(7)
-            });
-            try
-            {
-                await database.SaveChangesAsync(cancellationToken);
-                TempData["Success"] = "Đã gửi đánh giá.";
-            }
-            catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
-            {
-                TempData["Error"] = "Bạn đã đánh giá món này.";
-            }
+            // Two tabs may both pass CanReviewAsync. Reserve the unique key during insertion.
+            var added = await database.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO MenuReviews(MenuItemId,CustomerAccountId,Rating,Comment,CreatedAt)
+                SELECT {id},{customerId},{form.Rating},{form.Comment.Trim()},{DateTime.UtcNow.AddHours(7)}
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM MenuReviews WITH (UPDLOCK,HOLDLOCK)
+                    WHERE MenuItemId={id} AND CustomerAccountId={customerId})
+                """, cancellationToken);
+            if (added == 1) TempData["Success"] = "Đã gửi đánh giá.";
+            else TempData["Error"] = "Bạn đã đánh giá món này.";
         }
 
         return AfterReview(id, fromOrders, page);
