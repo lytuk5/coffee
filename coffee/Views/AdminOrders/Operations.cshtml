@@ -1,7 +1,9 @@
 @using CafeDuaHau.Services
 @model OperationsPage
+@inject OrderRepository RefundStore
 @{
     ViewData["Title"] = "Đối soát & hoàn tiền";
+    var instructions = RefundStore.RefundsFor(Model.Refunds.Where(r => r.OccurredUtc == null).Select(r => r.Id).ToArray());
     var tabs = new[] {
         (Key: "refunds", Name: "Chờ hoàn", Count: Model.Pending),
         (Key: "reviews", Name: "Cần đối soát", Count: Model.Waiting),
@@ -26,7 +28,7 @@
             <summary><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8Q12 12 12 14m0 3h.01"/></svg>Hướng dẫn</summary>
             <div>
                 <strong>Đơn đã hủy sau khi nhận tiền</strong>
-                <p>Đối chiếu khoản thu, xác minh người nhận và hoàn đủ qua ngân hàng. Dùng mã giao dịch chuyển đi để ghi nhận một lần cho mỗi đơn.</p>
+                <p>Xác minh tài khoản khách với khoản thu gốc. Tạo QR một lần, chuyển đúng nội dung rồi xác nhận đã chuyển. Khi SePay báo tiền ra khớp, hệ thống ghi nhận hoàn tiền. Nếu thiếu thông báo, kiểm tra sao kê rồi ghi nhận thủ công.</p>
                 <strong>Giao dịch chưa khớp</strong>
                 <p>So sánh thông báo SePay với sao kê và đơn liên quan. Khi đã xử lý xong, lưu kết quả để quán tra lại. Bước này giữ nguyên trạng thái thanh toán.</p>
                 <a asp-action="Index" asp-route-payment="review">Kiểm tra đơn chờ xác nhận chuyển khoản →</a>
@@ -121,19 +123,48 @@
                     }
                     else
                     {
+                        <div class="refund-steps">
+                        @if (instructions.TryGetValue(item.Id, out var row) && RefundStore.ReadRecipient(row) is { } payee)
+                        {
+                            <div class="ld-form">
+                                <h2>Tài khoản khách cung cấp</h2>
+                                <strong>@payee.Name · @payee.Bank · @payee.Account</strong>
+                                @if (row.IssuedUtc == null)
+                                {
+                                    <form method="post" asp-action="IssueRefund">
+                                        <input type="hidden" name="id" value="@item.Id" />
+                                        <input type="hidden" name="amount" value="@item.TotalAmount" />
+                                        <input type="hidden" name="memo" value="@row.Memo" />
+                                        <label class="ld-check"><input type="checkbox" name="verified" value="true" required />
+                                            Tôi đã đối chiếu với người chuyển ban đầu và kiểm tra đơn chưa hoàn.</label>
+                                        <button type="submit" class="ld-btn ld-save">Tạo VietQR hoàn @money</button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <strong>@row.IssuedBy đã tạo QR · @row.Memo</strong>
+                                    <p>Không chuyển lại tiền. Kiểm tra sao kê trước khi xử lý tiếp.</p>
+                                    <p>@(row.OutgoingId.HasValue ? $"Đã khớp tiền ra SePay #{row.OutgoingId}" : "Chờ thông báo tiền ra từ SePay.")</p>
+                                    @if (row.SentBy == null) { <partial name="_RefundSent" model="row.Memo" /> }
+                                    else { <p>@row.SentBy đã xác nhận chuyển. Tải lại trang để xem kết quả đối soát.</p> }
+                                }
+                            </div>
+                        }
+                        else { <p>Chưa có tài khoản sử dụng được. Khách có thể bổ sung trong Đơn của tôi.</p> }
                         <form asp-action="Refund" method="post" class="ld-form" autocomplete="off">
                             <input type="hidden" name="id" value="@item.Id" />
                             <input type="hidden" name="amount" value="@item.TotalAmount" />
                             <input type="hidden" name="q" value="@Model.Query" />
                             <input type="hidden" name="page" value="@Model.Page" />
-                            <h2>Ghi nhận hoàn @money</h2>
-                            <p>Kiểm tra sao kê và người nhận trước khi hoàn tiền qua ngân hàng. Website chỉ lưu biên nhận.</p>
+                            <h2>Ghi nhận thủ công · @money</h2>
+                            <p>Khi không nhận được thông báo tự động, kiểm tra sao kê và chỉ ghi nhận khoản đã chuyển thành công.</p>
                             <label>Mã giao dịch hoàn tiền
                                 <input name="reference" required maxlength="128" pattern=".*\S.*" title="Nhập mã giao dịch trên biên lai ngân hàng" placeholder="Mã trên biên lai chuyển tiền đi" />
                             </label>
                             <label class="ld-check"><input type="checkbox" name="checkedStatement" value="true" required />Tôi đã kiểm tra sao kê và chuyển trả đủ @money cho đơn @orderCode.</label>
                             <button type="submit" class="ld-btn ld-save" data-refund-confirm data-confirm="Bạn đã hoàn đủ @money cho đơn #@item.Id qua ngân hàng? Hệ thống chỉ ghi nhận giao dịch.">Ghi nhận đã hoàn</button>
                         </form>
+                        </div>
                     }
                 </div>
             </details>

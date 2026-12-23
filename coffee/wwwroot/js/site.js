@@ -315,7 +315,7 @@
                     submit.textContent = qr ? "Đặt đơn và xem QR" : "Đặt đơn và xem tài khoản";
                     help.textContent = qr ? "Mã QR sẽ hiện sau khi đặt đơn." : "Thông tin chuyển khoản sẽ hiện sau khi đặt đơn.";
                 } else {
-                    submit.textContent = "Đặt đơn · Trả khi nhận";
+                    submit.textContent = "Đặt đơn · " + checkoutDialog.querySelector(".checkout-dialog-total strong").textContent;
                     help.textContent = summary ? "Trả tiền mặt cho người giao hàng." : "Quán hiện chỉ nhận tiền mặt khi giao hàng.";
                 }
             };

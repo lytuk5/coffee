@@ -100,7 +100,7 @@ connection.CreateCollation("Latin1_General_100_CI_AS", StringComparer.OrdinalIgn
 var options = new DbContextOptionsBuilder<CafeDbContext>().UseSqlite(connection).Options;
 using var db = new CafeDbContext(options);
 db.Database.EnsureCreated();
-db.Database.ExecuteSqlRaw("CREATE TABLE OrderEvents(OrderId TEXT, Actor TEXT, Detail TEXT, IsRefund INTEGER DEFAULT 0, OccurredUtc TEXT DEFAULT CURRENT_TIMESTAMP); CREATE TABLE TransferReviews(TransactionId INTEGER,OrderId TEXT,Amount INTEGER,Expected INTEGER,Reason TEXT,ReceivedUtc TEXT,Resolution TEXT,ResolvedUtc TEXT,ResolvedBy TEXT)");
+db.Database.ExecuteSqlRaw("CREATE TABLE OrderEvents(Id INTEGER PRIMARY KEY,OrderId TEXT, Actor TEXT, Detail TEXT, IsRefund INTEGER DEFAULT 0, OccurredUtc TEXT DEFAULT CURRENT_TIMESTAMP); CREATE TABLE TransferReviews(TransactionId INTEGER,OrderId TEXT,Amount INTEGER,Expected INTEGER,Reason TEXT,ReceivedUtc TEXT,Resolution TEXT,ResolvedUtc TEXT,ResolvedBy TEXT)");
 var repo = new OrderRepository(db);
 var account = Guid.NewGuid();
 db.CustomerAccounts.Add(new() { Id=account, UserName="demo" });

@@ -17,14 +17,18 @@
         const preview = form.querySelector("[data-preview]");
         const route = form.querySelector("[data-route]");
         const state = form.querySelector("#checkout-state");
+        function setStatus(message, compact = false) {
+            state.toggleAttribute("data-compact", compact);
+            state.textContent = message;
+        }
         let voucherDirty = false;
         const points = form.elements.SkipLoyalty;
         let savedChoice = points?.value;
         const pointsChanged = () => points?.value !== savedChoice;
         const changed = () => {
-            state.textContent = rejected() ? "Mã không hợp lệ. Hãy sửa hoặc xóa mã giảm giá." : pointsChanged() ? "Bấm Cập nhật tiền để xác nhận lựa chọn dùng điểm." : "Bấm Cập nhật tiền để kiểm tra mã giảm giá.";
+            setStatus(rejected() ? "Mã không hợp lệ. Hãy sửa hoặc xóa mã giảm giá." : pointsChanged() ? "Bấm Áp dụng để xác nhận lựa chọn dùng điểm." : "Bấm Áp dụng để kiểm tra mã giảm giá.");
+            form.querySelector("[data-checkout-submit]").textContent = "Đặt đơn";
             form.dataset.quoteDirty = "true";
-            preview.textContent = "Cập nhật tiền";
             form.querySelector(".checkout-dialog-total strong").textContent = "Cần cập nhật";
             form.querySelector("[data-checkout-submit]").disabled = true;
             form.querySelector("[data-transfer-summary]")?.setAttribute("hidden", "");
@@ -156,7 +160,7 @@
             showBill?.addEventListener("click", inspectBill);
             function updateOrderButton() {
                 submit.disabled = !!locating || closed || composingAddress || voucherDirty || !fields.RouteToken.value || needsReview();
-                if (needsReview()) state.textContent = "Hóa đơn đã đổi. Kiểm tra lại trước khi đặt.";
+                if (needsReview()) setStatus("Hóa đơn đã đổi. Kiểm tra lại trước khi đặt.");
             }
             acceptCart?.addEventListener("click", () => {
                 if (!needsReview() || closed || composingAddress || voucherDirty || !fields.RouteToken.value) return;
@@ -288,7 +292,6 @@
                     const amountChanged = quotedAmount !== null && fields.RouteToken.value &&
                         !voucherDirty && nextAmount !== quotedAmount;
                     if (cartChanged || (amountChanged && !applyingVoucher) || needsReview()) requireReview(priorCount);
-                    preview.textContent = "Áp dụng";
                     closed = false;
                     updateReviewButton();
                     notice.dataset.revision = nextNotice.dataset.revision;
@@ -326,7 +329,7 @@
                         notice.hidden = false;
                         submit.disabled = true;
                         notice.textContent = closedMessage;
-                        state.textContent = "Đang chờ quán mở lại.";
+                        setStatus("Đang chờ quán mở lại.");
                     } else if (!checkingPreview && shop.open === true && (closed || shop.revision !== notice.dataset.revision)) {
                         await refreshPreview();
                     }
@@ -343,7 +346,7 @@
             let total = form.querySelector(".checkout-dialog-total strong");
             const money = amount => amount.toLocaleString("vi-VN") + "đ";
             function showQuote(fee, amount) {
-                state.textContent = "Giao " + money(fee) + " · Tổng " + state.dataset.count + " phần " + money(amount);
+                setStatus("Giao " + money(fee) + " · Tổng " + state.dataset.count + " phần " + money(amount), true);
             }
             function renderQuote(fee) {
                 updateReviewButton();
@@ -352,6 +355,7 @@
                 quotedAddress = address.value.trim();
                 quotedAmount = amount;
                 if (needsReview()) requireReview(state.dataset.count);
+                total.parentElement.firstChild.textContent = "Tổng thanh toán ";
                 total.textContent = money(amount);
                 const transfer = form.querySelector("[data-transfer-amount]");
                 if (transfer) transfer.textContent = money(amount);
@@ -407,7 +411,6 @@
                 if (needsReview()) requireReview(state.dataset.count);
                 if (voucherError) voucherError.hidden = !rejected();
                 if (voucherDirty) return changed();
-                preview.textContent = "Áp dụng";
                 if (fields.RouteToken.value) renderQuote(Number(fields.QuotedFee.value));
                 else if (!retryScheduled) calculate();
             });
@@ -425,7 +428,7 @@
                 pinStatus.textContent = message;
                 usePin.hidden = true;
                 usePin.textContent = "";
-                locate.querySelector("span").textContent = "Dùng vị trí hiện tại (tùy chọn)";
+                locate.querySelector("span").textContent = "Dùng vị trí hiện tại";
                 if (wasLocating) updateOrderButton();
             }
             function chooseAddress(item) {
@@ -520,7 +523,7 @@
                 addressHelp.hidden = false;
                 if (selection && selection.label !== address.value.trim()) selection = null;
                 retryButton.hidden = true;
-                state.textContent = address.value.trim() ? "Đang tính phí giao…" : "Nhập địa chỉ để tính phí và đặt hàng.";
+                setStatus(address.value.trim() ? "Đang tính phí giao…" : "Nhập địa chỉ để tính phí và đặt hàng.", !address.value.trim());
                 form.dataset.quoteDirty = "true";
                 form.querySelector("[data-transfer-summary]")?.setAttribute("hidden", "");
                 clearTimeout(timer);
@@ -532,8 +535,10 @@
                 distance.textContent = "";
                 output.hidden = false;
                 output.textContent = "";
-                feeLabel.textContent = address.value.trim() ? "Đang tính…" : "—";
-                total.textContent = "—";
+                feeLabel.textContent = address.value.trim() ? "Đang tính…" : "Nhập địa chỉ để tính phí";
+                total.parentElement.firstChild.textContent = "Tạm tính ";
+                total.textContent = money(Number(route.dataset.base));
+                submit.textContent = "Đặt đơn · " + total.textContent;
                 submit.disabled = true;
                 const transfer = form.querySelector("[data-transfer-amount]");
                 if (transfer) transfer.textContent = "Chờ phí giao";
@@ -547,20 +552,20 @@
                 if (composingAddress) return;
                 invalidate();
                 if (closed) {
-                    state.textContent = "Đang chờ quán mở lại.";
+                    setStatus("Đang chờ quán mở lại.");
                     return;
                 }
                 const destination = address.value.trim();
                 if (destination.length < 6) {
-                    feeLabel.textContent = "—";
-                    state.textContent = destination ? "Nhập địa chỉ đầy đủ để tính phí." : "Nhập địa chỉ để xem phí giao hàng.";
+                    feeLabel.textContent = "Chưa tính phí";
+                    setStatus(destination ? "Nhập địa chỉ đầy đủ để tính phí." : "Nhập địa chỉ để xem phí giao hàng.", !destination);
                     if (destination) output.textContent = "Thêm số nhà, tên đường hoặc tên địa điểm.";
                     return;
                 }
                 const controller = pending = new AbortController();
                 let received = false;
                 const timeout = setTimeout(() => controller.abort("timeout"), 15000);
-                state.textContent = "Đang tính quãng đường…";
+                setStatus("Đang tính quãng đường…");
                 try {
                     const body = new URLSearchParams({
                         address: destination, checkoutToken: fields.CheckoutToken.value,
@@ -609,8 +614,8 @@
                         (controller.signal.aborted && controller.signal.reason !== "timeout")) return;
                     reconnect = !received && error?.name === "TypeError";
                     retryButton.hidden = retryScheduled || choices.childElementCount > 0;
-                    state.textContent = reconnect ? "Kiểm tra kết nối. Phí giao sẽ tự tính lại khi có mạng." : "Chưa có phí giao. Xem thông báo ở ô địa chỉ.";
-                    feeLabel.textContent = "—";
+                    setStatus(reconnect ? "Kiểm tra kết nối. Phí giao sẽ tự tính lại khi có mạng." : "Chưa có phí giao. Xem thông báo ở ô địa chỉ.");
+                    feeLabel.textContent = "Chưa tính phí";
                     output.textContent = reconnect ? "Không kết nối được. Khi có mạng, bấm Tính lại phí giao nếu cần." :
                         controller.signal.reason === "timeout" ? "Tính phí quá lâu. Vui lòng thử lại." :
                         error?.constructor === Error ? error.message : "Chưa tính được phí. Vui lòng thử lại.";

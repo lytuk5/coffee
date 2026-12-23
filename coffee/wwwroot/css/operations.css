@@ -121,3 +121,9 @@ body {background:linear-gradient(180deg,#fff3e9,#fcfaf6 245px,#f5f8f6 580px) fix
     .ld-form,.ld-receipt {padding:12px}
     .ld-footer nav {gap:4px;flex-wrap:wrap}
 }
+.refund-qr {width:min(490px,94%);margin:25px auto 60px;padding:20px;background:white;border-radius:16px;text-align:center;overflow-wrap:anywhere;color:#173c33;--line:#dce6e1;--muted:#51675f;--brand:#10644e}
+.refund-qr img {display:block;width:min(100%,280px);margin:auto}
+.refund-qr h2 {font:700 24px/1.4 Poppins,sans-serif;color:#105d42;margin:16px 0}
+.refund-qr p {font-size:14px;line-height:1.55;margin:10px 0}
+.refund-steps,.refund-steps form {display:grid;gap:12px;min-width:0}
+.refund-qr .ld-form {text-align:left}

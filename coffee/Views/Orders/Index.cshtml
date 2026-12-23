@@ -1,8 +1,10 @@
 @model List<Order>
+@inject CafeDuaHau.Services.OrderRepository RefundStore
 @inject CafeDuaHau.Data.CafeDbContext StoreDatabase
 @using CafeDuaHau.Services
 @{
     ViewData["Title"] = "Đơn của tôi";
+    var refunds = RefundStore.RefundsFor(Model.Where(o => o.Status == OrderStatus.Cancelled && o.TransferConfirmedAtUtc != null).Select(o => o.Id).ToArray());
     var reviewableItems = ViewData["ReviewableItems"] as HashSet<string> ?? [];
     var ownReviews = ViewData["OwnReviews"] as Dictionary<string, MenuReview> ?? [];
 }
@@ -33,6 +35,22 @@
                     <partial name="_OrderHeading" model="order" />
                     <partial name="_DeliveryGuidance" model="order" />
                     <partial name="_OrderDetails" model="order" />
+                    @if (order.Status == OrderStatus.Cancelled && order.PaymentMethod == "transfer" && !order.BankTransferDemo &&
+                        order.TransferConfirmedAtUtc != null && !order.RefundRecorded && order.TotalAmount > 0)
+                    {
+                        if (refunds.ContainsKey(order.Id))
+                        {
+                            <p class="refund-notice">Đã gửi tài khoản nhận hoàn tiền. Nếu cần sửa, liên hệ quán trước khi chuyển.</p>
+                        }
+                        else
+                        {
+                            <form method="post" asp-action="SubmitRefund">
+                                <input type="hidden" name="id" value="@order.Id" />
+                                <input type="hidden" name="page" value="@ViewData["OrderPage"]" />
+                                <partial name="_RefundRecipient" model="true" />
+                            </form>
+                        }
+                    }
                     <div class="history-actions">
                     <strong>@(order.Status == OrderStatus.Cancelled ? "Giá trị đơn đã hủy" : "Tổng tiền:") @Money.Format(order.TotalAmount)</strong>
                     @if (order.CanReorder)
@@ -93,6 +111,10 @@
                                 <input type="hidden" name="page" value="@ViewData["OrderPage"]" />
                                 <input type="hidden" name="requestApproval" value="@(direct ? "false" : "true")" />
                                 <small>@(direct ? "Có thể hủy" : "Gửi yêu cầu hủy") trước @order.DirectCancelUntilUtc.AddHours(7).ToString("HH:mm:ss")@(paid ? " · Chờ hoàn tiền sau khi hủy" : direct ? "" : " · Cần quán duyệt")</small>
+                                @if (paid && order.PaymentMethod == "transfer")
+                                {
+                                    <partial name="_RefundRecipient" model="false" />
+                                }
                                 <button type="submit" class="pay-btn pay-cancel" data-confirm="@message">
                                     @(direct ? "Hủy đơn hàng" : "Yêu cầu hủy đơn")
                                 </button>

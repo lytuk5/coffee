@@ -58,7 +58,12 @@
     }
     <script src="~/js/ui-events.js" asp-append-version="true"></script>
     <link rel="stylesheet" href="~/css/online.css" asp-append-version="true" />
-    @if (controller == "AdminOrders" && ViewContext.RouteData.Values["action"]?.ToString() == "Operations")
+    @if (controller == "AdminOrders" && ViewContext.RouteData.Values["action"]?.ToString() == "History")
+    {
+        <link rel="stylesheet" href="~/css/order-history.css" asp-append-version="true" />
+        <script src="~/js/order-history.js" asp-append-version="true" defer></script>
+    }
+    @if (controller == "AdminOrders" && ViewContext.RouteData.Values["action"]?.ToString() is "Operations" or "IssueRefund")
     {
         <link rel="stylesheet" href="~/css/operations.css" asp-append-version="true" />
     }

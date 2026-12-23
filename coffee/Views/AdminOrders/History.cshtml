@@ -1,11 +1,20 @@
 @model List<CafeDuaHau.Services.OrderEvent>
 @{ ViewData["Title"] = "Nhật ký đơn hàng"; }
-<section class="view view-tracking admin-orders">
+<section class="order-journal">
     <a asp-action="Index">← Quản lý đơn hàng</a>
-    <h2>Nhật ký đơn hàng</h2>
-    <p>Đơn #@ViewData["OrderId"] · Giờ Việt Nam</p>
     @if (ViewData["IncidentOrder"] is Order order)
     {
+        var status = order.Status switch {
+            OrderStatus.Cancelled => Model.Any(e => e.IsRefund) ? "Đã hoàn tiền" : "Đã hủy",
+            OrderStatus.Preparing => "Đang pha chế", OrderStatus.Shipping => "Đang giao",
+            OrderStatus.Delivered => "Đã giao", _ => "Chờ xác nhận"
+        };
+        <div class="journal-title"><h1>Nhật ký đơn hàng</h1><span class="journal-pill @(status == "Đã hủy" ? "red" : "green")">@status</span></div>
+        <p class="journal-id">Đơn #<span>@order.Id</span> · Giờ Việt Nam (GMT+7)
+            <button type="button" data-order-copy="@order.Id" aria-label="Sao chép mã đơn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 8V3H3v12h5"/></svg>
+            </button><small role="status"></small>
+        </p>
         @if (order.Status is OrderStatus.Shipping or OrderStatus.Delivered)
         {
             <p><a asp-controller="DeliverySupport" asp-action="Index" asp-route-id="@order.Id">Điểm giao và yêu cầu hỗ trợ</a></p>
@@ -32,10 +41,11 @@
                 </form>
             </details>
         }
-        <details>
-            <summary>Ghi nhận sự cố giao hàng</summary>
+        <div class="journal-box">
+            <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a2 2 0 0 1 4 0l8 15q1 2-2 2H4q-3 0-2-2Z M12 9v5m0 3v.5"/></svg>Ghi nhận sự cố giao hàng</h2>
             <form asp-action="Incident" asp-route-id="@order.Id" method="post">
                 <p>Nhật ký lưu giờ và người ghi. Việc đổi phí, giao lại, hủy và hoàn tiền cần xử lý riêng.</p>
+                <div class="journal-fields">
                 <label>Loại sự cố
                     <select name="kind" required>
                         <option value="">Chọn sự cố</option>
@@ -45,32 +55,50 @@
                         }
                     </select>
                 </label>
-                <p>Với món thiếu hoặc bị đổ, chọn món và nhập số phần bị ảnh hưởng.</p>
-                <label>Món
+                <label>Món ảnh hưởng
                     <select name="itemId">
                         <option value="">Không áp dụng</option>
                         @foreach (var group in order.Items.GroupBy(i => i.ItemId))
                         {
-                            <option value="@group.Key">@group.First().Name · @group.Sum(i => i.Quantity) phần</option>
+                            <option value="@group.Key" data-limit="@group.Sum(i => i.Quantity)">@group.First().Name · @group.Sum(i => i.Quantity) phần</option>
                         }
                     </select>
                 </label>
-                <label>Số phần <input name="quantity" type="number" min="1" /></label>
+                <div><label for="incident-qty">Số phần</label>
+                    <div class="journal-step">
+                        <button type="button" data-delta="-1" aria-label="Giảm số phần">−</button>
+                        <input id="incident-qty" name="quantity" type="number" min="1" />
+                        <button type="button" data-delta="1" aria-label="Tăng số phần">+</button>
+                    </div>
+                </div>
+                </div>
                 <p><label>Diễn biến và hướng xử lý
                     <textarea required name="note" maxlength="240" placeholder="Ghi thời điểm liên hệ, giờ hẹn hoặc kết quả trao đổi. Không ghi dữ liệu cá nhân."></textarea>
                 </label></p>
-                <button type="submit" class="btn-primary">Lưu nhật ký</button>
+                <button type="submit" class="journal-save"><span aria-hidden="true">✓</span> Lưu nhật ký</button>
             </form>
-        </details>
+        </div>
     }
-    @if (Model.Count == 0) { <p>Đơn này chưa có sự kiện được ghi lại.</p> }
-    <div class="orders-list">
-    @foreach (var entry in Model)
-    {
-        <article class="order-card">
-            <strong>@entry.Detail</strong>
-            <p>@entry.OccurredUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss") · @entry.Actor</p>
-        </article>
-    }
+    <div class="journal-box">
+        <h2><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="17" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="M8 12h8M8 16h6"/></svg>Lịch sử nhật ký &amp; Trạng thái đơn</h2>
+        @if (Model.Count == 0) { <p>Đơn này chưa có sự kiện được ghi lại.</p> }
+        <ol class="journal-list">
+        @foreach (var entry in Model)
+        {
+            var (label, tone) = entry.IsRefund ? ("Đã hoàn tiền", "green") : entry.Detail switch
+            {
+                "Đã đặt đơn" => ("Đã đặt đơn", "gray"),
+                var d when d.StartsWith("Đã hủy") || d.StartsWith("Khách hủy") || d.StartsWith("Duyệt hủy") => ("Đã hủy", "red"),
+                var d when d.StartsWith("Đã đối chiếu") || d.StartsWith("Khớp tiền ra") => ("Đã đối chiếu", "blue"),
+                var d when d.StartsWith("Đã cấp QR") || d.StartsWith("Đã kiểm tra người nhận") => ("Chờ đối soát", "amber"),
+                _ => ("Nhật ký", "gray")
+            };
+            <li class="@tone">
+                <div><span class="journal-pill">@label</span><strong>@entry.Detail</strong></div>
+                <p><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>@entry.OccurredUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss") ·
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21q0-7 8-7t8 7"/></svg>@entry.Actor</p>
+            </li>
+        }
+        </ol>
     </div>
 </section>

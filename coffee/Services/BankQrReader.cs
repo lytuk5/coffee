@@ -36,7 +36,7 @@ public static class BankQrReader
     }
 
     // VietQR NAPAS account transfer. Discard the source amount and transfer message.
-    public static string? PaymentPayload(CafeDuaHau.Models.Order order)
+    public static string? PaymentPayload(CafeDuaHau.Models.Order order, string? refundMemo = null)
     {
         var bank = QrBanks.All.FirstOrDefault(b => b.Code.Equals(order.BankTransferBankCode, StringComparison.OrdinalIgnoreCase)
             || b.Bin == order.BankTransferBankCode || b.Name.Equals(order.BankTransferBankCode, StringComparison.OrdinalIgnoreCase));
@@ -48,7 +48,7 @@ public static class BankQrReader
         var merchant = Field("00", "A000000727") + Field("01", recipient) + Field("02", "QRIBFTTA");
         var data = "000201010212" + Field("38", merchant) + "5303704"
             + Field("54", order.TotalAmount.ToString(System.Globalization.CultureInfo.InvariantCulture))
-            + "5802VN" + Field("62", Field("08", order.BankTransferReference)) + "6304";
+            + "5802VN" + Field("62", Field("08", refundMemo ?? order.BankTransferReference)) + "6304";
         return data + Checksum(data);
     }
 

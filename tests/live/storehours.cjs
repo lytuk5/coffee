@@ -1,18 +1,23 @@
 require('./qa.cjs')(async ({page,go,init,add,test,assert,sql}) => {
-    await test('outside daily hours shows next opening and protects against stale stock', async () => {
+    await test('outside daily hours shows only the closed notice and protects against stale stock', async () => {
         const p = await page(390)
         const time = offset => new Date(Date.now() + (7 * 60 + offset) * 60000).toISOString().slice(11,19)
         try {
             const id = await init(p)
             sql('UPDATE OnlineSettings SET Opens=?, Closes=?', time(15), time(60))
             await go(p,'/Menu')
-            assert.match(await p.innerText('[data-store-hours]'),/Mở lại lúc/)
+            assert.equal((await p.innerText('[data-store-hours]')).trim(),'Quán đã đóng cửa')
             assert.equal(await p.locator('[data-open-item]:enabled').count(),0)
             sql('UPDATE MenuItems SET StockQuantity=0 WHERE Id=?',id)
             sql('UPDATE OnlineSettings SET Opens=?, Closes=?', time(-15), time(60))
             await p.evaluate(() => window.dispatchEvent(new Event('online')))
             await p.waitForSelector('[data-open-item]:enabled')
             assert(await p.locator('[data-open-item]').first().isDisabled())
+            assert(await p.locator('[data-store-hours]').isHidden())
+            sql('UPDATE OnlineSettings SET Opens=?, Closes=?', time(15), time(60))
+            await p.evaluate(() => window.dispatchEvent(new Event('online')))
+            await p.waitForSelector('[data-store-hours]')
+            assert.equal((await p.innerText('[data-store-hours]')).trim(),'Quán đã đóng cửa')
         } finally {
             sql("UPDATE OnlineSettings SET Opens='00:00:00', Closes='00:00:00'")
             await p.close()

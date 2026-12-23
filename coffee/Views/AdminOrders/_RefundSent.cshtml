@@ -1,0 +1,8 @@
+@model string
+<form asp-action="MarkRefundSent" method="post" class="ld-form">
+    <input type="hidden" name="memo" value="@Model" />
+    <label class="ld-check"><input type="checkbox" name="verified" value="true" required />
+        Tôi đã kiểm tra biên lai, đúng tài khoản người trả ban đầu và đã chuyển đủ tiền thành công.
+    </label>
+    <button class="ld-btn ld-save" type="submit">Xác nhận đã chuyển và đối soát</button>
+</form>

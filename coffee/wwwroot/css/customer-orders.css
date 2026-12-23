@@ -194,3 +194,8 @@ body { background:linear-gradient(#fff2e7,#fcfaf7 320px,#f7faf8) fixed; }
     .my-history .delivery-steps li { font-size:12px; }
     .delivery-guidance .pay-btn { width:100%; }
 }
+.refund-destination,.refund-notice {box-sizing:border-box;width:100%;flex:1 0 100%;min-width:0;border-radius:10px;padding:12px;background:#f1faf6;color:#154e3e;font-size:14px;text-align:left}
+.refund-destination summary {cursor:pointer;font-weight:600}
+.refund-destination label,.refund-destination p {display:block;margin:8px 0}
+.refund-destination :is(input,select) {box-sizing:border-box;width:100%;min-width:0;display:block;border:1px solid #b7d5c8;border-radius:7px;padding:8px;background:white;color:#183e35;font-size:16px}
+.history-actions .cancel-order-form:has(.refund-destination) {display:flex;flex-wrap:wrap;width:100%;min-width:0}

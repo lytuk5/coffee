@@ -13,7 +13,7 @@ public enum OrderStatusUpdateResult
     StockLimitExceeded
 }
 
-public partial class OrderRepository(CafeDbContext database)
+public partial class OrderRepository(CafeDbContext database, Microsoft.AspNetCore.DataProtection.IDataProtectionProvider? protection = null)
 {
     public static DateTime VietnamToday => DateTime.UtcNow.AddHours(7).Date;
 

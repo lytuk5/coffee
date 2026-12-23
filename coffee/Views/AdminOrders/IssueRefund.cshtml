@@ -1,0 +1,12 @@
+@model CafeDuaHau.Controllers.RefundQrPage
+@{ ViewData["Title"] = "Chuyển hoàn qua ngân hàng"; }
+<section class="ledger refund-qr">
+    <a asp-action="Operations" asp-route-tab="refunds">← Đối soát và hoàn tiền</a>
+    <h2>Hoàn @Money.Format(Model.Amount)</h2>
+    <p>Đơn #@Model.Id[^6..] · @Model.Payee.Bank · @Model.Payee.Account</p>
+    <strong>@Model.Payee.Name</strong>
+    <img src="data:image/png;base64,@Model.Image" alt="VietQR chuyển hoàn cho khách" />
+    <p>Nội dung chuyển khoản <strong>@Model.Memo</strong></p>
+    <p>Quét bằng tài khoản quán đã nhận tiền. Kiểm tra tên, số tài khoản, số tiền và giữ nguyên nội dung. Chỉ chuyển một lần. Nếu chưa rõ kết quả, kiểm tra sao kê trước khi tiếp tục.</p>
+    <partial name="_RefundSent" model="Model.Memo" />
+</section>

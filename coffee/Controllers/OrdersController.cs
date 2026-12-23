@@ -373,9 +373,31 @@ public class OrdersController(OrderRepository orders, CafeDbContext database, Ca
     }
 
     [HttpPost]
-    public IActionResult Cancel(string id, int page = 1, bool requestApproval = false)
+    public IActionResult SubmitRefund([FromForm] string id, [FromForm] string? refundBank,
+        [FromForm] string? refundAccount, [FromForm] string? refundName, int page = 1)
     {
-        var result = orders.Cancel(id, OrderOwner.From(HttpContext), requestApproval);
+        var payee = new RefundRecipient(refundBank ?? "", refundAccount?.Trim() ?? "", refundName?.Trim() ?? "");
+        var saved = ModelState.IsValid && orders.SubmitRefund(id, OrderOwner.From(HttpContext), payee);
+        TempData[saved ? "Success" : "Error"] = saved ? "Đã gửi thông tin nhận hoàn tiền." :
+            "Không thể lưu. Kiểm tra thông tin hoặc liên hệ quán nếu đã gửi trước đó.";
+        return RedirectToAction(nameof(Index), null, new { page }, $"order-{id}");
+    }
+
+    [HttpPost]
+    public IActionResult Cancel(string id, int page = 1, bool requestApproval = false,
+        [FromForm] string? refundBank = null, [FromForm] string? refundAccount = null, [FromForm] string? refundName = null)
+    {
+        RefundRecipient? refund = null;
+        if (refundBank != null || refundAccount != null || refundName != null)
+        {
+            refund = new(refundBank ?? "", refundAccount?.Trim() ?? "", refundName?.Trim() ?? "");
+            if (!refund.Valid)
+            {
+                TempData["Error"] = "Chưa hủy đơn. Nhập đủ ngân hàng, số tài khoản, tên chủ tài khoản hoặc để trống cả ba.";
+                return RedirectToAction(nameof(Index), null, new { page }, $"order-{id}");
+            }
+        }
+        var result = orders.Cancel(id, OrderOwner.From(HttpContext), requestApproval, refund);
         if (result == OrderStatusUpdateResult.Updated)
             TempData["Success"] = "Đã hủy đơn hàng thành công.";
         else if (result == OrderStatusUpdateResult.PaidCancellation)

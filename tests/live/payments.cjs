@@ -209,4 +209,67 @@ await test('owner lookup pauses payment for cancellation and mirrors reported tr
  assert.match(await expired.innerText(),/Mã QR đã hết hạn/)
  assert.match(await expired.innerText(),/không chuyển thêm tiền/)
 })
+await test('refund QR requires owner, verified admin, exact outgoing and recipient confirmation',async()=>{
+ const buyer=await page(390)
+ const details={refundBank:'MB',refundAccount:'000123456789',refundName:'QA TEST'}
+ for(const early of [true,false]){
+  await go(buyer,'/Menu')
+  const key=await place(buyer,item,1,true)
+  const {TotalAmount:amount,BankTransferAccountNumber:account}=order(key)
+  await report(early?8401:8402,'DH'+key,amount,account)
+  assert(order(key).TransferConfirmedAtUtc)
+  await go(buyer,'/Orders')
+  const card=buyer.locator('#order-'+key)
+  await card.locator('[name=refundBank]').waitFor({state:'attached'})
+  await post(buyer,'/Orders/Cancel',{id:key,...(early?details:{})})
+  const instruction=()=>one('SELECT * FROM RefundInstructions WHERE OrderId=?',key)
+  if(!early){
+   await post(p,'/Orders/SubmitRefund',{id:key,...details})
+   assert(!instruction())
+   await post(buyer,'/Orders/SubmitRefund',{id:key,...details})
+  }
+  const memo=instruction().Memo
+  assert(!instruction().Recipient.includes(details.refundAccount))
+  await post(buyer,'/Orders/SubmitRefund',{id:key,...details,refundAccount:'000000'})
+  assert.equal(instruction().Memo,memo)
+  await go(a,'/AdminOrders/Operations?q='+key)
+  assert((await a.innerText('body')).includes(details.refundAccount))
+  const issue=()=>post(a,'/AdminOrders/IssueRefund',{id:key,amount,memo,verified:true})
+  const results=await Promise.all([issue(),issue()])
+  assert.deepEqual(results.map(x=>x.status()).sort(),[200,302])
+  const html=await results.find(x=>x.status()===200).text()
+  assert(html.includes('data:image/png;base64,')&&html.includes(memo))
+  const sent=()=>post(a,'/AdminOrders/MarkRefundSent',{memo,verified:true})
+  const refunds=()=>val('SELECT count(*) FROM OrderEvents WHERE OrderId=? AND IsRefund=1',key)
+  const outgoing=async(overrides={})=>{
+    const r=await fetch(base+'/webhooks/sepay',{method:'POST',headers:{Authorization:'Apikey '+process.env.BankTransfer__WebhookApiKey,'Content-Type':'application/json'},body:JSON.stringify({
+      id:early?8501:8502,transferType:'out',accountNumber:account,content:memo,gateway:'MB',transferAmount:amount,referenceCode:'QA'+memo,
+      transactionDate:new Date(Date.now()+25200000).toISOString().slice(0,19).replace('T',' '),...overrides})})
+    assert.equal(r.status,200)
+  }
+  await outgoing({transferAmount:amount-1})
+  await outgoing({accountNumber:'987654321'})
+  await outgoing({content:memo+' '+memo})
+  assert.equal(instruction().OutgoingId,null)
+  if(early)await sent();else await outgoing()
+  assert.equal(refunds(),0)
+  if(early)await outgoing();else await sent()
+  await outgoing()
+  assert.equal(refunds(),1)
+  assert.equal((await issue()).status(),302)
+  await go(a,'/AdminOrders/History?id='+key)
+  await a.locator('.journal-list li:first-child.green').waitFor()
+  for(const width of [1000,360]){
+   await a.setViewportSize({width,height:820})
+   assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+  }
+  await a.selectOption('[name=kind]','missing')
+  await a.selectOption('[name=itemId]',{index:1})
+  await a.click('[data-delta="1"]')
+  assert.equal(await a.inputValue('#incident-qty'),'1')
+  await a.fill('[name=note]','QA incident')
+  await a.click('.journal-save')
+  await a.getByText(/QA incident/).first().waitFor()
+ }
+})
 })

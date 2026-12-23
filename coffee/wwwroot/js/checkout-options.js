@@ -1,36 +1,7 @@
 (() => {
     const form = document.querySelector(".checkout-dialog-form");
     if (!form) return;
-    const { Note: note, Voucher: voucher, RouteToken: token, QuotedFee: chargedFee } = form.elements;
-    const shortcuts = form.querySelector("[data-dropoffs]");
-    const help = form.querySelector("#delivery-note-help");
-    const notes = [...shortcuts.querySelectorAll("button")];
-    const selected = text => note.value.split(/[;\n]/).some(part => part.trim() === text);
-    function syncNotes() {
-        help.textContent = "";
-        for (const option of notes)
-            option.setAttribute("aria-pressed", String(selected(option.textContent)));
-    }
-    shortcuts.hidden = false;
-    for (const option of notes) option.addEventListener("click", () => {
-        const text = option.textContent;
-        let next = note.value;
-        if (selected(text)) {
-            // Remove only complete phrases, preserving custom instructions and line breaks.
-            next = next.split("\n").map(line => line.split(";").filter(part => part.trim() !== text)
-                .join(";").trimStart()).join("\n").trim();
-        } else next = [note.value.trimEnd(), text].filter(Boolean).join("; ");
-        if (next.length > note.maxLength) {
-            help.textContent = "Ghi chú tối đa " + note.maxLength + " ký tự. Hãy rút gọn trước khi thêm.";
-            return;
-        }
-        note.value = next;
-        note.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    note.addEventListener("input", syncNotes);
-    window.addEventListener("pageshow", syncNotes);
-    syncNotes();
-
+    const { Voucher: voucher, RouteToken: token, QuotedFee: chargedFee } = form.elements;
     const route = form.querySelector("[data-route]");
     const panel = form.querySelector("[data-offer-list]");
     const main = panel.querySelector("[data-offer-choice]");

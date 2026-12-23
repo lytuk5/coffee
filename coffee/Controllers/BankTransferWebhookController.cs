@@ -29,7 +29,7 @@ public partial class BankTransferWebhookController(
                 SHA256.HashData(Encoding.UTF8.GetBytes(bankTransfer.WebhookApiKey))))
             return Unauthorized();
 
-        if (transfer.TransferType != "in")
+        if (transfer.TransferType is not ("in" or "out"))
             return Ok(new { success = true });
 
         if (transfer.Id <= 0 || transfer.TransferAmount <= 0 || transfer.TransferAmount > int.MaxValue ||
@@ -43,6 +43,15 @@ public partial class BankTransferWebhookController(
             CultureInfo.InvariantCulture, DateTimeStyles.None, out var local) && local.Year >= 2000)
             paidUtc = new DateTimeOffset(local, TimeSpan.FromHours(7)).UtcDateTime;
 
+        if (transfer.TransferType == "out")
+        {
+            var matches = RefundMemo().Matches(transfer.Content ?? "");
+            if (matches.Count == 1)
+                orders.MatchRefund(matches[0].Value.ToUpperInvariant(), null, transfer.Id, transfer.AccountNumber.Trim(),
+                    transfer.Gateway, (int)transfer.TransferAmount, paidUtc, transfer.ReferenceCode?.Trim());
+            return Ok(new { success = true });
+        }
+
         var codes = OrderCode().Matches($"{transfer.Content} {transfer.Code}")
             .Select(m => m.Groups[1].Value.ToLowerInvariant()).Distinct().ToArray();
         var orderId = codes.Length == 1 ? codes[0] : null;
@@ -54,6 +63,9 @@ public partial class BankTransferWebhookController(
     [GeneratedRegex(@"(?<![a-z0-9])DH-?([a-f0-9]{32})(?![a-z0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OrderCode();
 
+    [GeneratedRegex(@"(?<![a-z0-9])HT[A-F0-9]{18}(?![a-z0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RefundMemo();
+
     public sealed record SePayTransfer(long Id, string? TransferType, decimal TransferAmount, string? AccountNumber, string? Content,
-        string? Gateway, string? TransactionDate, string? Code);
+        string? Gateway, string? TransactionDate, string? Code, string? ReferenceCode = null);
 }

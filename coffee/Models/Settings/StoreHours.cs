@@ -16,7 +16,7 @@ public sealed record StoreHours(bool Open, string Title, string Detail, int Refr
         var change = open ? shop.Closes : shop.Opens;
         var day = change > now ? "hôm nay" : "ngày mai";
         var delay = (int)Math.Min(interval, (change - now).TotalMilliseconds + 250);
-        return new(open, open ? "Đang nhận đơn" : "Ngoài giờ nhận đơn",
+        return new(open, open ? "Đang nhận đơn" : "Quán đã đóng cửa",
             $"{(open ? "Nhận đến" : "Mở lại lúc")} {change:HH:mm} {day} (giờ Việt Nam)", delay);
     }
 }

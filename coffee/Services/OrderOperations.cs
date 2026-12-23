@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CafeDuaHau.Services;
 
-public sealed record OrderEvent(string OrderId, DateTime OccurredUtc, string Actor, string Detail, bool IsRefund);
+public sealed record OrderEvent(long Id, string OrderId, DateTime OccurredUtc, string Actor, string Detail, bool IsRefund);
 public sealed record TransferReview(long TransactionId, string? OrderId, int Amount, int? Expected,
     string Reason, DateTime ReceivedUtc, string? Resolution, DateTime? ResolvedUtc, string? ResolvedBy);
 public partial class OrderRepository
@@ -45,8 +45,8 @@ public partial class OrderRepository
             $"INSERT INTO OrderEvents(OrderId,Actor,Detail) VALUES({id},{actor},{detail})");
 
     public List<OrderEvent> History(string id) => database.Database.SqlQuery<OrderEvent>($"""
-        SELECT OrderId, OccurredUtc, Actor, Detail, IsRefund FROM OrderEvents WHERE OrderId={id}
-        """).OrderByDescending(e => e.OccurredUtc).ToList();
+        SELECT Id, OrderId, OccurredUtc, Actor, Detail, IsRefund FROM OrderEvents WHERE OrderId={id}
+        """).OrderByDescending(e => e.OccurredUtc).ThenByDescending(e => e.Id).ToList();
 
     public void RecordBankTransfer(string? id, string account, int amount, long transactionId, string? gateway, DateTime? paidUtc)
     {

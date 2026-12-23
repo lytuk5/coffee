@@ -1,0 +1,53 @@
+body:has(.order-journal) {background:#f7f9fb}
+.order-journal {width:min(1060px,92%);margin:28px auto 58px;color:#172132;font:14px/1.55 Poppins,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+.order-journal a {color:#14634f;text-decoration:none}
+.order-journal a:hover {text-decoration:underline}
+.order-journal :is(h1,h2) {font-weight:700;line-height:1.4;font-family:inherit;color:inherit;margin:0;letter-spacing:-.3px}
+.order-journal h1 {font-size:22px;line-height:1.4}
+.journal-title,.order-journal h2,.journal-list li div {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.journal-title {margin:14px 0 4px;gap:15px}
+.order-journal p {margin:5px 0;color:#475569}
+.order-journal svg {width:1.1em;height:1.1em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;vertical-align:-.16em}
+.order-journal button {cursor:pointer;font:inherit}
+.journal-id button,.journal-step button {color:#506075;border:0;background:transparent;padding:3px 8px}
+.order-journal .journal-box,.order-journal #late-transfer {border:1px solid #dce3ea;border-radius:12px;box-shadow:0 1px 3px #14263808;background:white;padding:20px;margin-top:18px}
+.order-journal h2 {font-size:16px;font-weight:600;gap:7px}
+.journal-box h2 svg {color:#16745b}
+.journal-box:has(form) h2 svg {color:#b37618}
+.journal-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0}
+.journal-fields>*,.journal-step {min-width:0}
+.journal-box label {display:block;font-size:13px;font-weight:500;color:#152031}
+.journal-box :is(textarea,select),.journal-step {box-sizing:border-box;width:100%;border:1px solid #c9d2de;border-radius:7px;min-height:39px;margin:4px 0 0;color:#1d2a3d;background:white;line-height:1.4;font-family:inherit;font-weight:400;font-size:14px;padding:8px 10px;display:block}
+.journal-box textarea {min-height:42px;resize:vertical;field-sizing:content}
+.journal-box :is(textarea,select):focus,.journal-step:focus-within {outline:2px solid #21855e;outline-offset:1px}
+.journal-step {display:flex;align-items:stretch;padding:0}
+.journal-step input {width:100%;min-width:0;text-align:center;border:0;appearance:textfield;outline:none;font:inherit}
+.journal-step input::-webkit-inner-spin-button {appearance:none}
+.journal-step button {width:42px;font-size:20px}
+.journal-step button:disabled {cursor:default;color:#94a3b8}
+.order-journal .journal-save {display:block;margin:14px 0 0 auto;padding:8px 16px;border:0;border-radius:7px;background:#105d42;color:white;font-weight:500}
+.journal-save span {margin-right:5px}
+.journal-save:hover {background:#084830}
+.journal-list {list-style:none;margin:20px 0 0;padding:0}
+.journal-list li {position:relative;padding:0 0 21px 28px}
+.journal-list li:last-child {padding-bottom:0}
+.journal-list li:not(:last-child):before {content:"";position:absolute;top:13px;bottom:-8px;left:7px;border-left:2px solid #e1e7ee}
+.journal-list li:after {content:"";position:absolute;top:6px;left:3px;width:10px;height:10px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 4px white}
+.journal-list li:first-child:after {box-shadow:0 0 0 5px var(--tint)}
+.order-journal .green {--dot:#26a87c;--tint:#e5fbf2;--tone:#106246}
+.order-journal .red {--dot:#de5146;--tint:#fff0ef;--tone:#a62d25}
+.order-journal .blue {--dot:#325d9b;--tint:#eaf2ff;--tone:#224f8b}
+.order-journal .gray {--dot:#929eae;--tint:#f3f5f8;--tone:#425064}
+.order-journal .amber {--dot:#c58b29;--tint:#fff6df;--tone:#88560b}
+.journal-pill {display:inline-flex;align-items:center;gap:5px;border-radius:30px;background:var(--tint);color:var(--tone);font-size:11px;font-weight:500;padding:2px 9px;border:1px solid color-mix(in srgb,var(--dot) 23%,white)}
+.journal-pill:before {content:"";width:6px;height:6px;background:var(--dot);border-radius:50%}
+.journal-list strong {font-weight:600;min-width:0}
+.journal-list p {font-size:12px;margin:4px 0 0}
+.journal-list p svg {margin-right:4px}
+@media(max-width:680px){
+    .journal-fields {grid-template-columns:minmax(0,1fr)}
+    .order-journal .journal-box {padding:14px}
+    .order-journal .journal-save {width:100%}
+    .journal-box :is(select,textarea,input) {font-size:16px}
+    .journal-title,.journal-list li div {gap:6px}
+}
