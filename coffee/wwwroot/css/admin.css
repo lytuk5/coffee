@@ -9,6 +9,148 @@
     padding: clamp(18px, 2.2vw, 30px);
 }
 
+/* Ưu đãi khách hàng thân thiết */
+#loyalty-dialog {
+    width: min(436px, calc(100% - 16px));
+    max-height: calc(100dvh - 16px);
+    padding: 0;
+    border: 0;
+    border-radius: 17px;
+    color: #1b2734;
+    background: #fff;
+    box-shadow: 0 20px 65px #11291f35;
+    overscroll-behavior: contain;
+    --loyalty-inset: clamp(16px, 5.5vw, 26px);
+}
+#loyalty-dialog::backdrop { background: #251d185c; backdrop-filter: blur(2px); }
+body:has(#loyalty-dialog[open]) { overflow: hidden; }
+.loyalty-header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 36px var(--loyalty-inset) 20px;
+    border-bottom: 1px solid #e3e8e9;
+}
+.loyalty-header::before {
+    content: "";
+    position: absolute;
+    top: 12px;
+    left: calc(50% - 20px);
+    width: 40px;
+    height: 5px;
+    border-radius: 4px;
+    background: #e1e5ea;
+}
+.loyalty-medal { width: 32px; flex: none; }
+#loyalty-title { color: #123632; font-size: 18px; line-height: 1.35; font-weight: 700; }
+#loyalty-dismiss { margin-left: auto; }
+#loyalty-dismiss button { width: 32px; height: 32px; color: #526273; background: #f2f4f6; }
+.loyalty-form { display: grid; gap: 21px; padding: 20px var(--loyalty-inset) 14px; font-size: 14px; }
+.loyalty-form > * { min-width: 0; }
+.loyalty-form [role=status] { padding: 9px 12px; border-radius: 8px; background: #f1f6f5; }
+.loyalty-form h3, .loyalty-actions .btn-primary {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 14px;
+    font-weight: 650;
+}
+.loyalty-form h3 { margin: 0 0 11px; }
+.loyalty-form svg { width: 17px; flex: none; }
+.loyalty-form label { font-size: 13px; font-weight: 600; cursor: pointer; }
+.loyalty-form small { display: block; font-size: 12px; color: #536270; font-weight: 400; }
+.registration-bonus {
+    display: grid;
+    gap: 8px;
+    padding: 14px 15px;
+    border: 1px solid #b5dfd2;
+    border-radius: 11px;
+    background: linear-gradient(110deg, #f1fbf6, #e8f6f3);
+    box-shadow: 0 5px 12px #163f3120;
+}
+.registration-bonus label { color: #114d3d; font-size: 14px; }
+#loyalty-bonus-help { display: flex; align-items: baseline; gap: 6px; }
+.loyalty-info {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 1.2em;
+    height: 1.2em;
+    color: #536979;
+    border: 1.4px solid;
+    border-radius: 50%;
+    font: 600 10px/1 sans-serif;
+}
+.loyalty-value { position: relative; min-width: 0; }
+.loyalty-value input {
+    width: 100%;
+    min-width: 0;
+    height: 36px;
+    padding: 6px 54px 6px 12px;
+    appearance: textfield;
+    background: #fff;
+    border: 1px solid #cdd5dd;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px #1f383410;
+    color: #1e2935;
+    font-size: 15px;
+}
+.loyalty-value input::-webkit-inner-spin-button,
+.loyalty-value input::-webkit-outer-spin-button { appearance: none; }
+.loyalty-value span {
+    position: absolute;
+    right: 7px;
+    top: 50%;
+    transform: translateY(-50%);
+    border-radius: 6px;
+    padding: 3px 7px;
+    background: #eff3f5;
+    color: #455460;
+    font-size: 12px;
+    pointer-events: none;
+}
+#loyalty-percent { padding-right: 38px; }
+.loyalty-rules {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 11px 12px;
+    background: #fbf7ed;
+    border: 1px solid #e8dcc1;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.55;
+    color: #3b382f;
+}
+.loyalty-rules .loyalty-info { color: #8a642b; font-size: 13px; margin-top: 2px; }
+.loyalty-rules ul { list-style: disc; margin: 0; padding-left: 16px; }
+.loyalty-terms { padding: 0 14px; background: #f8fafa; border: 1px solid #e0e6eb; border-radius: 10px; }
+.loyalty-row { display: grid; align-items: center; grid-template-columns: 1fr 114px; gap: 10px; padding: 13px 0; }
+.loyalty-row + .loyalty-row { border-top: 1px solid #e2e7eb; }
+.loyalty-actions { display: grid; gap: 3px; }
+.loyalty-actions .btn-primary {
+    justify-content: center;
+    min-height: 40px;
+    background: #10694e;
+    color: white;
+    border-radius: 9px;
+    box-shadow: 0 4px 9px #0c684d35;
+}
+.loyalty-actions .btn-primary:hover { background: #08563e; }
+.loyalty-actions [form] { color: #495969; font-size: 13px; font-weight: 600; min-height: 40px; border-radius: 8px; }
+.loyalty-actions [form]:hover, #loyalty-dismiss button:hover { background: #e8f3ed; }
+@media (max-width: 480px) {
+    .loyalty-header { gap: 8px; padding-top: 30px; padding-bottom: 15px; }
+    #loyalty-title { font-size: 16px; }
+    .loyalty-form { gap: 16px; }
+    .loyalty-value input { font-size: 16px; height: 42px; }
+    .loyalty-actions button { min-height: 44px; }
+}
+@media (max-width: 370px) {
+    .loyalty-row { grid-template-columns: 1fr; gap: 6px; }
+}
+
 /* Quản lý thực đơn và tồn kho */
 .coffee-admin .admin-table { font-size: 14px; }
 .coffee-admin .admin-table th { background: #ebf5f0; color: #215343; font-size: 13px; }

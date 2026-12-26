@@ -573,6 +573,7 @@ a {
         to { translate: 0 0; opacity: 1; }
     }
 
+    #checkout-dialog .voucher-applied:not([hidden]) { animation: coffee-dialog 200ms ease-out; }
     #app-root { animation: coffee-page 150ms ease-out; }
     .coffee-menu .menu-grid, .dish-view .dish-price, .nav-btn[aria-current] {
         animation: coffee-rise 170ms ease-out;

@@ -5,6 +5,52 @@
 .store-config h2 {font-size:18px;display:flex;gap:9px;align-items:center;margin:0 0 16px}
 .store-config svg {width:23px;height:23px;fill:none;stroke:#0b8467;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .store-grid,.store-pair {display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:18px}
+.store-pair:has(.store-time) {grid-template-columns:repeat(2,minmax(0,1fr))}
+.store-time {
+    display:grid;
+    position:relative;
+    grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+    align-items:center;
+    margin-top:6px;
+    border:1px solid #cad7d0;
+    border-radius:10px;
+    color:#193d37;
+    font-weight:600;
+}
+.store-time select {
+    min-width:0;
+    height:45px;
+    appearance:none;
+    padding:0 3px;
+    font:inherit;
+    font-size:16px;
+    font-weight:500;
+    font-variant-numeric:tabular-nums;
+    text-align:left;
+    text-align-last:left;
+    background:transparent;
+    border:0;
+    border-radius:9px;
+    cursor:pointer;
+    color:inherit;
+}
+.store-time select:first-child {text-align:right;text-align-last:right}
+.store-time option {text-align:center;text-align-last:center}
+.store-time::after {
+    content:"";
+    position:absolute;
+    pointer-events:none;
+    right:10px;
+    width:13px;
+    height:13px;
+    border:1.5px solid currentColor;
+    border-radius:50%;
+    background:linear-gradient(currentColor,currentColor) 50% 2px / 1.5px 5px no-repeat,
+               linear-gradient(currentColor,currentColor) 6px 6px / 4px 1.5px no-repeat;
+}
+.store-time select:disabled {color:#46655b;opacity:1;cursor:default}
+.store-time select:enabled:hover {background:#f0faf5}
+.store-time:focus-within {border-color:#198265}
 .store-grid section {background:white;border:1px solid #e1e5dd;box-shadow:0 3px 10px #30432b06;border-radius:18px;padding:22px}
 .store-grid section+section {margin-top:16px}
 .store-grid section:has(> .coupon-list) {container-type:inline-size}

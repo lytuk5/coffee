@@ -206,25 +206,89 @@
 </dialog>
 
 <dialog id="loyalty-dialog" class="login-dialog" aria-labelledby="loyalty-title">
-    <div class="login-dialog-heading">
+    <header class="loyalty-header">
+        <svg class="loyalty-medal" viewBox="0 0 36 40" aria-hidden="true">
+            <path fill="#168961" d="m10 22-5 16 6-3 3 5 5-16z"/>
+            <path fill="#41b584" d="m26 22 5 16-6-3-3 5-5-16z"/>
+            <path fill="#f4b745" d="m18 1 4 3 5-.4 2 4.5 4 2.3-.5 4.8 2 4.6-3.4 3.6-1 4.6-5 1-3.5 3.4-4.6-1.8-4.6 1-3.5-3.5-4.7-1.5-.5-5L1 17l2.5-4.2V8l4.8-1.5L11 3l3.8.8z"/>
+            <circle cx="18" cy="16.8" r="12" fill="#ffcf65" stroke="#ffe4a1" stroke-width="1.5"/>
+            <path fill="#fff3c5" d="m10 13 4.5 2.8 3.5-6 3.5 6L26 13l-2 9H12z"/>
+        </svg>
         <h2 id="loyalty-title">Ưu đãi khách hàng thân thiết</h2>
-        <form method="dialog">
-            <button class="login-dialog-close" aria-label="Đóng">×</button>
+        <form method="dialog" id="loyalty-dismiss">
+            <button type="submit" class="login-dialog-close" aria-label="Đóng">×</button>
         </form>
-    </div>
-    @if (TempData["LoyaltyMessage"] is string loyaltyMessage)
-    {
-        <p role="status">@loyaltyMessage</p>
-    }
-    <form method="post" asp-action="SetLoyalty" class="admin-form">
-        <p>Giảm tiền món sau khuyến mãi, trước khi áp dụng một mã giảm giá. Phí giao tính riêng. Mỗi đơn chỉ đổi một mốc điểm nếu khách tiết kiệm thêm. Khách có thể giữ điểm. Đơn dùng điểm không tích thêm và được hoàn điểm khi hủy.</p>
-        <label for="loyalty-orders">Số điểm cần đạt (1 đơn đã giao = 1 điểm)</label>
-        <input id="loyalty-orders" name="requiredOrders" type="number" min="1" step="1"
-               value="@loyalty.RequiredOrders" required />
-        <label for="loyalty-percent">Mức giảm (%) · nhập 0 để tắt</label>
-        <input id="loyalty-percent" name="discountPercent" type="number" min="0" max="100" step="1"
-               value="@loyalty.DiscountPercent" required />
-        <button class="btn-primary" type="submit">Lưu ưu đãi</button>
+    </header>
+    <form method="post" asp-action="SetLoyalty" class="loyalty-form">
+        @if (TempData["LoyaltyMessage"] is string loyaltyMessage)
+        {
+            <p role="status">@loyaltyMessage</p>
+        }
+        <section aria-labelledby="loyalty-gift-title">
+            <h3 id="loyalty-gift-title">
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M12 9C3 9 4 2 8 3c2 0 4 6 4 6s2-6 4-6c4-1 5 6-4 6Z" fill="none" stroke="#e89b37" stroke-width="2"/>
+                    <rect x="3" y="10" width="18" height="12" rx="2" fill="#6e82c8"/>
+                    <rect x="1.5" y="8" width="21" height="5" rx="1.5" fill="#96a6e2"/>
+                    <path d="M10 8h4v14h-4z" fill="#ee7c66"/>
+                </svg>
+                Điểm thưởng khi đăng ký
+            </h3>
+            <div class="registration-bonus">
+                <label for="loyalty-bonus">Tặng điểm khi đăng ký tài khoản mới</label>
+                <div class="loyalty-value">
+                    <input id="loyalty-bonus" name="registrationBonusPoints" type="number" inputmode="numeric"
+                           min="0" max="@(int.MaxValue)" step="1" value="@loyalty.RegistrationBonusPoints"
+                           aria-describedby="loyalty-bonus-help" required />
+                    <span aria-hidden="true">điểm</span>
+                </div>
+                <small id="loyalty-bonus-help"><span class="loyalty-info" aria-hidden="true">i</span>Mỗi tài khoản chỉ nhận 1 lần. Nhập 0 để tạm dừng tặng.</small>
+            </div>
+        </section>
+        <aside class="loyalty-rules" aria-label="Cách áp dụng ưu đãi">
+            <span class="loyalty-info" aria-hidden="true">i</span>
+            <ul>
+                <li>Giảm tiền món sau khuyến mãi, trước khi áp mã.</li>
+                <li>Đủ mốc, khách có thể giữ điểm hoặc dùng hết.</li>
+                <li>Khi đổi ưu đãi, số dư về 0. Đơn này không tích điểm.</li>
+                <li>Hủy đơn sẽ hoàn đủ số điểm đã dùng.</li>
+            </ul>
+        </aside>
+        <section aria-labelledby="loyalty-terms-title">
+            <h3 id="loyalty-terms-title">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#187157" stroke-width="1.8" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/><path d="m12 5.5 2 4.1 4.5.6-3.3 3.2.8 4.5-4-2.1-4 2.1.8-4.5-3.3-3.2 4.5-.6z"/>
+                </svg>
+                Điều kiện &amp; Mức ưu đãi
+            </h3>
+            <div class="loyalty-terms">
+                <div class="loyalty-row">
+                    <label for="loyalty-orders">Số điểm cần đạt<small>1 đơn giao thành công = 1 điểm</small></label>
+                    <div class="loyalty-value">
+                        <input id="loyalty-orders" name="requiredOrders" type="number" inputmode="numeric"
+                               min="1" max="@(int.MaxValue)" step="1" value="@loyalty.RequiredOrders" required />
+                        <span aria-hidden="true">điểm</span>
+                    </div>
+                </div>
+                <div class="loyalty-row">
+                    <label for="loyalty-percent">Mức giảm giá (%)<small>Nhập 0 để tắt ưu đãi</small></label>
+                    <div class="loyalty-value">
+                        <input id="loyalty-percent" name="discountPercent" type="number" inputmode="numeric"
+                               min="0" max="100" step="1" value="@loyalty.DiscountPercent" required />
+                        <span aria-hidden="true">%</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <footer class="loyalty-actions">
+            <button class="btn-primary" type="submit">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                    <circle cx="12" cy="12" r="9.5"/><path d="m8 12 3 3 5-6"/>
+                </svg>
+                Lưu ưu đãi
+            </button>
+            <button type="submit" form="loyalty-dismiss">Đóng</button>
+        </footer>
     </form>
 </dialog>
 

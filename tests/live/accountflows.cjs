@@ -36,11 +36,12 @@ require('./qa.cjs')(async ({page,go,login,init,add,fill,count,stock,latest,order
         await Promise.all([p,q].map(t=>go(t,'/Account/Register')))
         const submit=(t,name)=>post(t,'/Account/Register',{
             UserName:name,Password:process.env.COFFEE_TEST_PASSWORD,
-            ConfirmPassword:process.env.COFFEE_TEST_PASSWORD,PhoneNumber:'0900000008'
+            ConfirmPassword:process.env.COFFEE_TEST_PASSWORD,PhoneNumber:'0900000008',RegistrationBonusPoints:999
         })
         const responses=await Promise.all([submit(p,'qa_pair'),submit(q,'QA_PAIR')])
         assert.deepEqual(responses.map(r=>r.status()).sort(),[200,302])
         assert.equal(val("SELECT COUNT(*) FROM CustomerAccounts WHERE NormalizedUserName='QA_PAIR'"),1)
+        assert.equal(val("SELECT RegistrationBonusPoints FROM CustomerAccounts WHERE NormalizedUserName='QA_PAIR'"),0)
         const loser=responses.findIndex(r=>r.status()===200)
         const message=await responses[loser].text()
         assert.match(await p.evaluate(html=>new DOMParser().parseFromString(html,'text/html')

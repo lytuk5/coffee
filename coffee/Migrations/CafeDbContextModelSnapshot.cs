@@ -151,6 +151,12 @@ namespace do_an_1.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
 
+                    b.Property<bool>("RegistrationBonusNotified")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("RegistrationBonusPoints")
+                        .HasColumnType("int");
+
                     b.Property<string>("UserName")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -253,6 +259,9 @@ namespace do_an_1.Migrations
                     b.Property<int>("DiscountPercent")
                         .HasColumnType("int");
 
+                    b.Property<int>("RegistrationBonusPoints")
+                        .HasColumnType("int");
+
                     b.Property<int>("RequiredOrders")
                         .HasColumnType("int");
 
@@ -265,6 +274,7 @@ namespace do_an_1.Migrations
                         {
                             Id = 1,
                             DiscountPercent = 0,
+                            RegistrationBonusPoints = 0,
                             RequiredOrders = 5
                         });
                 });

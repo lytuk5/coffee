@@ -22,9 +22,23 @@ public partial class AccountController(CafeDbContext database, CartService cart,
         if (User.IsInRole("Admin")) return PartialView("_Profile");
         if (!User.IsInRole("Customer")) return Forbid();
         var id = CustomerIdentity.GetId(User);
-        ViewData["Phone"] = Privacy.Phone(database.CustomerAccounts.Where(c => c.Id == id).Select(c => c.PhoneNumber).Single());
+        var account = database.CustomerAccounts.Where(c => c.Id == id)
+            .Select(c => new { c.PhoneNumber, c.RegistrationBonusPoints }).Single();
+        ViewData["Phone"] = Privacy.Phone(account.PhoneNumber);
+        ViewData["RegistrationBonusPoints"] = account.RegistrationBonusPoints;
         ViewData["Points"] = orders.GetPoints(id);
         return PartialView("_Profile", database.LoyaltySettings.AsNoTracking().Single());
+    }
+
+    [HttpPost, Authorize(Roles = "Customer")]
+    public async Task<IActionResult> ClaimBonusNotification(CancellationToken cancellationToken)
+    {
+        // Only one visible tab may announce the gift. Points were already granted at registration.
+        var id = CustomerIdentity.GetId(User);
+        var claimed = await database.CustomerAccounts
+            .Where(c => c.Id == id && c.RegistrationBonusPoints > 0 && !c.RegistrationBonusNotified)
+            .ExecuteUpdateAsync(update => update.SetProperty(c => c.RegistrationBonusNotified, true), cancellationToken);
+        return Json(claimed == 1);
     }
 
     [HttpGet]
@@ -111,7 +125,9 @@ public partial class AccountController(CafeDbContext database, CartService cart,
         {
             UserName = name,
             NormalizedUserName = normalized,
-            PhoneNumber = form.PhoneNumber
+            PhoneNumber = form.PhoneNumber,
+            RegistrationBonusPoints = await database.LoyaltySettings
+                .Select(rule => rule.RegistrationBonusPoints).SingleAsync(HttpContext.RequestAborted)
         };
         customer.PasswordHash = new PasswordHasher<CustomerAccount>().HashPassword(customer, form.Password);
         database.CustomerAccounts.Add(customer);

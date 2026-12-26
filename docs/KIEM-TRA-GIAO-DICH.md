@@ -23,8 +23,9 @@ So với phiên bản đầu nhánh `375df60`, dữ liệu tĩnh theo Git giảm
 | Tình huống | Cách xử lý và kết quả quan sát | Kiểm thử trong `tests/live` |
 |---|---|---|
 | Khách khác biết mã đơn | Chỉ chủ đơn hoặc người được phân quyền được xem hóa đơn. Phiên khách khác không có chi tiết món hay tổng tiền. | `billdetails.cjs`, `shopper.cjs` |
+| Khách nhận 3 điểm đăng ký, mốc đổi là 5 điểm | Sau 2 đơn giao thành công, khách có 5 điểm. Đổi ưu đãi đưa số dư về 0. Đăng nhập lại không nhận thêm quà. | `registrationbonus.cjs` |
 | Nhân viên đặt hộ khách có đủ điểm | Tài khoản được chỉ định có thể nhận điểm khi giao thành công. Chỉ chủ tài khoản được quyết định tiêu điểm. Tài khoản nhận điểm không mặc nhiên có quyền quản lý đơn đặt hộ. | `loyaltychoice.cjs`, `roles.cjs` |
-| Hai phiên cùng dùng một ưu đãi hoặc khách xác nhận hủy hai lần | Máy chủ tính lại ưu đãi trước khi lưu, kiểm tra cả ngưỡng điểm và tỷ lệ. Việc hủy chỉ hoàn lại số đã dùng một lần. | `roles.cjs`, `loyaltychoice.cjs` |
+| Hai phiên cùng dùng một ưu đãi hoặc khách xác nhận hủy hai lần | Máy chủ tính lại ưu đãi trước khi lưu, kiểm tra ngưỡng, số điểm sẽ dùng và tỷ lệ giảm. Việc hủy chỉ hoàn lại số đã dùng một lần. | `roles.cjs`, `loyaltychoice.cjs` |
 | Khách tải lại sau khi chuyển giỏ hoặc giá và tồn kho vừa thay đổi | Kiểm tra lại giỏ khách, giỏ tài khoản và từng dòng được chọn. Không chuyển lặp. Món chưa chọn vẫn ở giỏ khách. | `mergeflow.cjs` |
 | Cửa hàng thay đổi mã hoặc khách sửa địa chỉ lúc đang báo giá | Tính lại theo dữ liệu mới, yêu cầu xác nhận nếu hóa đơn thay đổi. Danh sách đề xuất chỉ chứa mã được phép công khai. | `roles.cjs`, `voucherrace.cjs`, `foodcheckout.cjs` |
 | Máy dùng chung lưu lại trang cá nhân | Trang động gửi `private, no-store`. Trình duyệt chỉ lưu dài hạn CSS và JavaScript có phiên bản khớp. Các phản hồi HTML dùng nonce riêng và chặn nhúng trang trong khung. | `protections.cjs`, `accountflows.cjs` |
@@ -32,7 +33,7 @@ So với phiên bản đầu nhánh `375df60`, dữ liệu tĩnh theo Git giảm
 
 ## Đối chiếu tiền trên đơn thử
 
-Một ly Bạc xỉu M giá 25.000đ được quán giảm 2.500đ. Điểm thành viên giảm 2.250đ. Mã SALE10 giảm 2.025đ trên số tiền còn lại. Phí giao 17.000đ đưa tổng thanh toán lên **35.225đ**. Tổng tiết kiệm là **6.775đ**. Nếu dùng mã FREE giảm toàn bộ tiền món thì khách giữ nguyên điểm và chỉ trả **17.000đ**. Với ngưỡng 5 điểm và số dư 7 điểm, đơn được giảm thêm sẽ dùng 5 điểm nếu khách đồng ý, giữ lại 2 điểm.
+Một ly Bạc xỉu M giá 25.000đ được quán giảm 2.500đ. Điểm thành viên giảm 2.250đ. Mã SALE10 giảm 2.025đ trên số tiền còn lại. Phí giao 17.000đ đưa tổng thanh toán lên **35.225đ**. Tổng tiết kiệm là **6.775đ**. Nếu dùng mã FREE giảm toàn bộ tiền món thì khách giữ nguyên điểm và chỉ trả **17.000đ**. Với ngưỡng 5 điểm và số dư 7 điểm, khách có thể giữ cả 7 điểm hoặc dùng hết 7 điểm để nhận một lần giảm giá. Khi dùng ưu đãi, số dư về 0. Hủy đơn sẽ hoàn lại 7 điểm.
 
 Đơn mới ghi giá gốc theo kích cỡ tại thời điểm mua. Đơn cũ thiếu giá gốc chỉ hiển thị những khoản còn xác minh được. Chi tiết hóa đơn không lấy giá mới của thực đơn để suy ra lịch sử.
 

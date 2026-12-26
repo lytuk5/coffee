@@ -180,6 +180,27 @@
             </button>
             <div data-profile-body aria-live="polite"></div>
         </dialog>
+        @if (Context.Items[CafeDuaHau.Services.CustomerIdentity.PendingBonusKey] is int bonus &&
+            ViewData["PaymentOrder"] == null && !(controller == "Cart" && ViewContext.RouteData.Values["action"]?.ToString() == "Checkout"))
+        {
+            <dialog id="registration-gift" class="login-dialog" aria-labelledby="registration-gift-title"
+                    aria-describedby="registration-gift-description" data-claim-url="@Url.Action("ClaimBonusNotification", "Account")">
+                <form method="dialog">
+                    <button class="login-dialog-close" aria-label="Đóng thông báo">×</button>
+                    <svg class="gift-icon" viewBox="0 0 112 88" fill="none" aria-hidden="true">
+                        <circle cx="56" cy="44" r="42" fill="#dcf4e7"/>
+                        <g fill="#e9ab43"><path d="m15 14 2 6 6 2-6 2-2 6-2-6-6-2 6-2zM96 51l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><circle cx="96" cy="24" r="3"/><circle cx="14" cy="56" r="2"/></g>
+                        <path d="M56 34C30 34 36 13 46 19c6 3 10 15 10 15s4-12 10-15c10-6 16 15-10 15Z" stroke="#cf8626" stroke-width="4" stroke-linejoin="round"/>
+                        <rect x="33" y="39" width="46" height="32" rx="4" fill="#0c6953"/>
+                        <rect x="29" y="33" width="54" height="12" rx="3" fill="#1b9171"/>
+                        <path d="M51 33h10v38H51z" fill="#ffd17c"/>
+                    </svg>
+                    <h2 id="registration-gift-title">Bạn đã được tặng <strong>@bonus điểm</strong></h2>
+                    <p id="registration-gift-description">Cảm ơn bạn đã đăng ký thành viên Dưa Hấu Coffee!</p>
+                    <button class="btn-primary" autofocus>Đã hiểu</button>
+                </form>
+            </dialog>
+        }
         <script src="~/js/profile.js" asp-append-version="true" defer></script>
     }
 

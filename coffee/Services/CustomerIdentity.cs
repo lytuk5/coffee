@@ -4,6 +4,7 @@ namespace CafeDuaHau.Services;
 
 public static class CustomerIdentity
 {
+    public const string PendingBonusKey = "PendingRegistrationBonus";
     public const string LoginVersionClaim = "customer_login_version";
 
     // A public change marker for open tabs. Never use it for authorization.

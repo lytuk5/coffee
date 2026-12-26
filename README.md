@@ -134,9 +134,9 @@ Nếu số tiền hoặc thông tin chuyển khoản không khớp, đơn vẫn 
 
 ### Điểm thân thiết và đặt hộ
 
-- Khách đăng nhập và bấm hình tròn cạnh **Đăng xuất** để xem điểm. Số điểm được tính từ lịch sử đơn, kể cả đơn đã giao trước khi cập nhật.
-- Trong **Quản lý thực đơn → Ưu đãi**, quản trị viên đặt ngưỡng điểm và phần trăm giảm. Đặt 0% để tạm tắt giảm giá, điểm vẫn được tích.
-- Đơn giao thành công không dùng điểm được cộng 1 điểm. Khi đủ điểm, trang thanh toán chọn sẵn đúng số điểm theo ngưỡng nếu tổng tiền giảm thêm. Khách có thể bỏ chọn để giữ điểm. Mã giảm 100% tiền món không làm mất điểm. Đơn đã dùng điểm không tích thêm và được hoàn đúng số điểm đã trừ nếu hủy.
+- Khách đăng nhập và bấm hình tròn cạnh **Đăng xuất** để xem điểm. Số dư gồm điểm tặng khi đăng ký và điểm tích từ đơn hàng, trừ điểm đã dùng trên các đơn chưa hủy.
+- Trong **Quản lý thực đơn → Ưu đãi thân thiết**, quản trị viên đặt điểm tặng đăng ký, ngưỡng điểm và phần trăm giảm. Mỗi tài khoản khách chỉ nhận quà một lần khi đăng ký. Đổi mức tặng chỉ áp dụng cho tài khoản mới. Đặt 0% để tạm tắt giảm giá, điểm vẫn được tích.
+- Đơn giao thành công không dùng điểm được cộng 1 điểm. Khi đủ điểm, trang thanh toán chọn sẵn ưu đãi nếu tổng tiền giảm thêm. Dùng ưu đãi sẽ đưa số dư về 0, kể cả điểm vượt ngưỡng. Khách có thể bỏ chọn để giữ điểm. Mã giảm 100% tiền món không làm mất điểm. Đơn đã dùng điểm không tích thêm và được hoàn đúng số điểm đã trừ nếu hủy.
 - Khi đặt hộ, quản trị viên nhập tên đăng nhập của khách ở bước thanh toán. Đơn thuộc người đặt, khách chỉ nhận điểm khi giao thành công. Để trống nếu không tích điểm. Xem lại trong **Đơn hàng**, có thể tìm bằng tên đăng nhập.
 - Ứng dụng tự áp dụng migration `20261214120000_AssistedPoints` khi khởi động. Trường `Orders.AssistedCustomerId` lưu tài khoản nhận điểm cho đơn đặt hộ.
 

@@ -1,6 +1,48 @@
 (() => {
     const form = document.querySelector(".store-config form");
     const fields = form.elements;
+    // Native time controls follow the device's 12/24-hour preference. Keep the
+    // original field for posting TimeOnly, and offer 24:00 as the end of a day.
+    function timePicker(input, closing) {
+        const label = input.closest("label");
+        const caption = label.textContent.trim().toLowerCase();
+        const field = document.createElement("div");
+        const picker = document.createElement("div");
+        picker.className = "store-time";
+        function part(title, count) {
+            const select = document.createElement("select");
+            select.setAttribute("aria-label", title + " " + caption);
+            for (let i = 0; i < count; i++) {
+                const value = String(i).padStart(2, "0");
+                select.add(new Option(value, value));
+            }
+            return select;
+        }
+        const hours = part("Giờ", closing ? 25 : 24);
+        const minutes = part("Phút", 60);
+        hours.id = input.id + "-hours";
+        minutes.id = input.id + "-minutes";
+        const [hour, minute] = input.value.split(":");
+        hours.value = closing && hour === "00" && minute === "00" ? "24" : hour;
+        minutes.value = minute;
+        function sync() {
+            const endOfDay = hours.value === "24";
+            if (endOfDay) minutes.value = "00";
+            minutes.disabled = endOfDay;
+            input.value = (endOfDay ? "00" : hours.value) + ":" + minutes.value;
+        }
+        input.type = "hidden";
+        label.htmlFor = hours.id;
+        label.replaceWith(field);
+        field.append(label, picker);
+        picker.append(hours, ":", minutes);
+        picker.addEventListener("change", sync);
+        window.addEventListener("pageshow", sync);
+        sync();
+    }
+    timePicker(fields.Opens, false);
+    timePicker(fields.Closes, true);
+
     const list = form.querySelector("[data-coupon-list]");
     const addCode = form.querySelector("[data-add-code]");
     function updateRows() {

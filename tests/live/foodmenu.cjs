@@ -1,4 +1,4 @@
-require('./qa.cjs')(async ({page,tab,go,sql,test,assert,add,base}) => {
+require('./qa.cjs')(async ({page,tab,go,sql,val,test,assert,add,base}) => {
     const coffee = "ca-phe-den"
     const coffeeCard = "#mon-"+coffee
     const cards = async p => p.locator('.menu-item-card').evaluateAll(nodes => nodes.map(n=>n.id))
@@ -112,5 +112,38 @@ require('./qa.cjs')(async ({page,tab,go,sql,test,assert,add,base}) => {
         await p.click('[data-qty="-1"]')
         assert.equal(await p.inputValue('#modal-qty-value'),'1')
         await Promise.all([p.close(),other.close()])
+    })
+
+    await test('Menu fills pages of 12 without a trailing empty page', async () => {
+        const p = await page(320)
+        const columns = val("SELECT group_concat(name) FROM pragma_table_info('MenuItems')").split(',')
+        const source = columns.map(name => name === 'Id' || name === 'Name' ? '?' : '[' + name + ']').join(',')
+        const ids = []
+        try {
+            for (let n = 1; n <= 25; n++) {
+                const id = 'pagecheck' + String(n).padStart(2, '0')
+                sql("INSERT INTO MenuItems SELECT " + source + " FROM MenuItems WHERE Id='ca-phe-den'", id, id)
+                ids.push('mon-' + id)
+                if (![12, 13, 24, 25].includes(n)) continue
+                await go(p, '/Menu?q=pagecheck&category=ca-phe&sort=name')
+                const seen = []
+                const pages = Math.ceil(n / 12)
+                for (let i = 1; i <= pages; i++) {
+                    await p.waitForSelector('#' + ids[12 * (i - 1)])
+                    const current = await cards(p)
+                    assert.equal(current.length, Math.min(12, n - seen.length))
+                    seen.push(...current)
+                    assert.equal(await p.locator('.catalog-footer nav').count(), pages > 1 ? 1 : 0)
+                    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+                    const next = p.locator('.catalog-footer nav a').last()
+                    if (i < pages) await navigate(p, () => next.click())
+                    else if (pages > 1) assert.equal(await next.getAttribute('href'), null)
+                }
+                assert.deepEqual(seen, ids)
+            }
+        } finally {
+            sql("DELETE FROM MenuItems WHERE Id LIKE 'pagecheck%'")
+            await p.close()
+        }
     })
 })

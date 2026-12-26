@@ -159,3 +159,30 @@ html:has(.catalog-cart:not([hidden])) {scroll-padding-bottom:90px}
     #item-modal .modal-qty-row .quantity-input { min-height:42px; font-size:16px; }
     #item-modal .modal-qty-row .qty-btn { min-width:44px; min-height:44px; }
 }
+.catalog-footer nav { flex-wrap: wrap; justify-content: center; }
+@media screen and (prefers-reduced-motion: no-preference) {
+    @keyframes coffee-intro {
+        from { opacity: .65; translate: 0 9px; }
+    }
+    @keyframes coffee-photo {
+        from { scale: 1.04; }
+    }
+    .coffee-hero-photo { animation: coffee-photo 560ms ease-out; }
+    .coffee-hero-copy > :is(.hero-tag, h1, p) {
+        animation: coffee-intro 320ms ease-out backwards;
+    }
+    .coffee-hero-copy > h1 { animation-delay: 55ms; }
+    .coffee-hero-copy > p { animation-delay: 110ms; }
+    .coffee-menu .menu-item-card { animation: coffee-intro 240ms ease-out backwards; }
+    .coffee-menu .menu-item-card:nth-child(n+5) { animation-delay: 50ms; }
+    .coffee-menu .menu-item-card:nth-child(n+9) { animation-delay: 100ms; }
+    .catalog-cart:not([hidden]) { animation: coffee-intro 220ms ease-out; }
+    .catalog-footer a[href] { transition: background-color 160ms, scale 120ms; }
+    .catalog-footer a[href]:active { scale: .95; }
+}
+@media screen and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .coffee-menu .menu-item-image img { transition: scale 320ms ease-out; }
+    .coffee-menu .menu-item-card:not(.is-sold-out):is(:hover, :focus-within) .menu-item-image img {
+        scale: 1.05;
+    }
+}

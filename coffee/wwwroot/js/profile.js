@@ -31,3 +31,40 @@
         }
     });
 })();
+
+(() => {
+    const gift = document.getElementById("registration-gift");
+    const logout = document.getElementById("account-logout");
+    if (!gift || !logout || !gift.showModal) return;
+
+    // A redirect followed by fetch during sign-in never runs this script.
+    let claimed = false;
+    async function announce() {
+        if (document.hidden) {
+            document.addEventListener("visibilitychange", announce, { once: true });
+            return;
+        }
+        const active = document.querySelector("dialog[open]");
+        if (active) {
+            active.addEventListener("close", announce, { once: true });
+            return;
+        }
+        if (claimed) {
+            gift.showModal();
+            return;
+        }
+        try {
+            const response = await fetch(gift.dataset.claimUrl, {
+                method: "POST",
+                body: new FormData(logout)
+            });
+            if (!response.ok || response.redirected || await response.json() !== true) return;
+        } catch {
+            return;
+        }
+        claimed = true;
+        if (gift.isConnected) announce();
+    }
+    window.addEventListener("pagehide", () => gift.close());
+    announce();
+})();

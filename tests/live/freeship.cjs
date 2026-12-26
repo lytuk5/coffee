@@ -62,7 +62,7 @@ require("./qa.cjs")(async ({page,go,login,init,post,place,checkout,form,count,la
     })
     sql("UPDATE MenuSizes SET Price=50000 WHERE MenuItemId=? AND Label='M'",item)
     await post(admin,"/Admin/SetPromotion",{id:item,hasDiscount:true,discountPercent:20})
-    await post(admin,"/Admin/SetLoyalty",{requiredOrders:1,discountPercent:10})
+    await post(admin,"/Admin/SetLoyalty",{requiredOrders:1,discountPercent:10,registrationBonusPoints:0})
     const deliver=async id=>{
         for(const stage of ["Preparing","Shipping","Delivered"])await status(admin,id,stage)
         assert.equal(order(id).Status,2)

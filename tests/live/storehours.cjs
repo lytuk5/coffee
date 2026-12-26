@@ -1,4 +1,4 @@
-require('./qa.cjs')(async ({page,go,init,add,test,assert,sql}) => {
+require('./qa.cjs')(async ({page,go,init,add,login,test,assert,sql,val}) => {
     await test('outside daily hours shows only the closed notice and protects against stale stock', async () => {
         const p = await page(390)
         const time = offset => new Date(Date.now() + (7 * 60 + offset) * 60000).toISOString().slice(11,19)
@@ -51,5 +51,43 @@ require('./qa.cjs')(async ({page,go,init,add,test,assert,sql}) => {
             sql('UPDATE OnlineSettings SET Paused=0')
             await p.close()
         }
+    })
+    await test('store hours display 00:00 to 24:00, preserve arbitrary minutes and support overnight sales', async () => {
+        const admin = await page(1366)
+        await login(admin)
+        await go(admin, '/Store')
+        const times = () => admin.locator('.store-time select').evaluateAll(parts => parts.map(part => part.value))
+        const save = async () => {
+            const result = admin.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/Store'))
+            await Promise.all([admin.waitForNavigation(), admin.click('.store-config footer button')])
+            assert.equal((await result).status(), 302)
+        }
+        await admin.waitForSelector('#Closes-hours')
+        assert.deepEqual(await times(), ['00', '00', '24', '00'])
+        assert(await admin.isDisabled('#Closes-minutes'))
+        assert.equal(await admin.locator('#Opens-hours option').count(), 24)
+        for (const width of [1366, 820, 390, 320]) {
+            await admin.setViewportSize({width, height:800})
+            const card = admin.locator('section:has(> .store-schedule)')
+            assert(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+            if (process.env.QA_CAPTURE === '1') await card.screenshot({path:'hours-' + width + '.png'})
+        }
+        await admin.selectOption('#Opens-hours', '22')
+        await admin.selectOption('#Opens-minutes', '17')
+        await admin.selectOption('#Closes-hours', '02')
+        await admin.selectOption('#Closes-minutes', '36')
+        await save()
+        assert.deepEqual(await times(), ['22', '17', '02', '36'])
+        await admin.selectOption('#Closes-hours', '24')
+        assert(await admin.isDisabled('#Closes-minutes'))
+        assert.equal(await admin.inputValue('#Closes-minutes'), '00')
+        await save()
+        assert.deepEqual(await times(), ['22', '17', '24', '00'])
+        await admin.selectOption('#Opens-hours', '00')
+        await admin.selectOption('#Opens-minutes', '00')
+        await save()
+        assert.deepEqual(await times(), ['00', '00', '24', '00'])
+        assert.equal(val("SELECT COUNT(*) FROM OnlineSettings WHERE Opens = Closes AND Paused = 0"), 1)
+        await admin.close()
     })
 })

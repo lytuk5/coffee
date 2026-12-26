@@ -146,7 +146,7 @@
                         <label>
                             <input type="checkbox" data-use-points checked="@(canRedeem && !Model.SkipLoyalty)"
                                    disabled="@(!canRedeem)" aria-describedby="points-benefit" />
-                            <strong>Dùng @Model.AvailableLoyaltyCost điểm giảm @(Model.AvailableLoyaltyPercent)%</strong>
+                            <strong>Dùng hết @Model.AvailableLoyaltyCost điểm để giảm @(Model.AvailableLoyaltyPercent)%</strong>
                         </label>
                         <small id="points-benefit" role="status">
                             @if (!canRedeem)
@@ -159,7 +159,7 @@
                             }
                             else
                             {
-                                <text>Tiết kiệm thêm @Money.Format(Model.AvailableLoyaltySavings). Đơn dùng điểm không tích điểm mới. Hủy đơn sẽ được hoàn điểm.</text>
+                                <text>Tiết kiệm thêm @Money.Format(Model.AvailableLoyaltySavings). Số dư sẽ về 0. Đơn này không tích thêm điểm. Hủy đơn sẽ được hoàn đủ điểm.</text>
                             }
                         </small>
                     </div>

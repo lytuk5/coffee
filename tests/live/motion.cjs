@@ -7,6 +7,12 @@ require('./qa.cjs')(async ({ page, go, test, assert }) => {
         assert.equal(await animation(p, '#app-root'), 'coffee-page')
         assert.equal(await animation(p, '.coffee-menu .menu-grid'), 'coffee-rise')
         assert.equal(await p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'rgb(247, 250, 248)')
+        assert.equal(await animation(p, '.coffee-hero-photo'), 'coffee-photo')
+        assert.equal(await animation(p, '#coffee-hero-title'), 'coffee-intro')
+        assert.equal(await animation(p, '.menu-item-card'), 'coffee-intro')
+        const photo = p.locator('.menu-item-card:not(.is-sold-out) .menu-item-image img').first()
+        await photo.hover()
+        await p.waitForFunction(() => getComputedStyle(document.querySelector('.menu-item-card:hover img')).scale === '1.05')
         // Inspect rendered compositor frames between two same-origin pages.
         const cdp = await p.context().newCDPSession(p)
         const frames = []
@@ -51,9 +57,9 @@ require('./qa.cjs')(async ({ page, go, test, assert }) => {
         const p = await page(390)
         await p.emulateMedia({ reducedMotion: 'reduce' })
         await go(p, '/Menu')
-        for (const selector of ['#app-root', '.coffee-menu .menu-grid']) {
+        for (const selector of ['#app-root', '.coffee-menu .menu-grid', '.coffee-hero-photo', '#coffee-hero-title', '.menu-item-card']) {
             assert.equal(await animation(p, selector), 'none')
-            assert(await p.locator(selector).isVisible())
+            assert(await p.locator(selector).first().isVisible())
         }
         await p.click('#mobile-menu-toggle')
         await p.waitForSelector('#main-navigation')

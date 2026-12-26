@@ -278,9 +278,13 @@ public class AdminController(CafeDbContext database) : Controller
     }
 
     [HttpPost]
-    public IActionResult SetLoyalty(int? requiredOrders, int? discountPercent)
+    public IActionResult SetLoyalty(int? requiredOrders, int? discountPercent, int? registrationBonusPoints)
     {
-        if (!ModelState.IsValid || requiredOrders is null or < 1 || discountPercent is null or < 0 or > 100)
+        if (registrationBonusPoints is null or < 0)
+        {
+            TempData["LoyaltyMessage"] = "Số điểm tặng phải là số nguyên từ 0 trở lên.";
+        }
+        else if (!ModelState.IsValid || requiredOrders is null or < 1 || discountPercent is null or < 0 or > 100)
         {
             TempData["LoyaltyMessage"] = "Nhập ít nhất 1 điểm và mức giảm từ 0 đến 100%.";
         }
@@ -288,6 +292,7 @@ public class AdminController(CafeDbContext database) : Controller
         {
             database.LoyaltySettings.Where(rule => rule.Id == LoyaltySettings.SettingsId)
                 .ExecuteUpdate(update => update
+                    .SetProperty(rule => rule.RegistrationBonusPoints, registrationBonusPoints.Value)
                     .SetProperty(rule => rule.RequiredOrders, requiredOrders.Value)
                     .SetProperty(rule => rule.DiscountPercent, discountPercent.Value));
             TempData["LoyaltyMessage"] = "Đã lưu ưu đãi khách hàng thân thiết.";

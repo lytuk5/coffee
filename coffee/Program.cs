@@ -77,14 +77,20 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             if (!principal.IsInRole("Customer"))
                 return;
 
-            var version = Guid.TryParseExact(principal.FindFirstValue(ClaimTypes.NameIdentifier), "N", out var id)
+            var account = Guid.TryParseExact(principal.FindFirstValue(ClaimTypes.NameIdentifier), "N", out var id)
                 ? await database.CustomerAccounts.Where(customer => customer.Id == id)
-                    .Select(customer => (long?)customer.LoginVersion)
+                    .Select(customer => new
+                    {
+                        customer.LoginVersion,
+                        PendingBonus = customer.RegistrationBonusNotified ? 0 : customer.RegistrationBonusPoints
+                    })
                     .SingleOrDefaultAsync(context.HttpContext.RequestAborted)
                 : null;
-            if (version?.ToString(CultureInfo.InvariantCulture) !=
+            if (account?.LoginVersion.ToString(CultureInfo.InvariantCulture) !=
                 (principal.FindFirstValue(CustomerIdentity.LoginVersionClaim) ?? "0"))
                 context.RejectPrincipal();
+            else if (account is { PendingBonus: > 0 })
+                context.HttpContext.Items[CustomerIdentity.PendingBonusKey] = account.PendingBonus;
         };
     });
 builder.Services.AddAuthorization();

@@ -28,6 +28,15 @@ using (var sqlModel = new CafeDbContext(new DbContextOptionsBuilder<CafeDbContex
         "20261222000004_OrderItemOriginalPrice", "20261223000002_RefundAudit");
     Check(refundScript.Contains("CREATE TABLE RefundInstructions") && refundScript.Contains("[IsOutgoing]") &&
         refundScript.Contains("[ChangeRequested]") && refundScript.Contains("[Kind]"), "SQL Server refund upgrade script");
+    var bonusScript = sqlModel.GetService<IMigrator>().GenerateScript(
+        "20261223000002_RefundAudit", "20261223000003_RegistrationBonusPoints");
+    Check(bonusScript.Contains("ALTER TABLE [CustomerAccounts] ADD [RegistrationBonusPoints] int NOT NULL DEFAULT 0") &&
+        bonusScript.Contains("ALTER TABLE [LoyaltySettings] ADD [RegistrationBonusPoints] int NOT NULL DEFAULT 0"),
+        "SQL Server defaults registration points to zero for existing accounts and settings");
+    var noticeScript = sqlModel.GetService<IMigrator>().GenerateScript(
+        "20261223000003_RegistrationBonusPoints", "20261223000004_RegistrationBonusNotification");
+    Check(noticeScript.Contains("ALTER TABLE [CustomerAccounts] ADD [RegistrationBonusNotified] bit NOT NULL"),
+        "SQL Server tracks the registration announcement separately from the gift");
     Check(!sqlModel.Database.HasPendingModelChanges(), "SQL Server migration snapshot matches model");
     Check(sqlModel.Database.GetMigrations().Contains("20261222000003_FreeShippingDiscount"), "free shipping migration registered");
 }

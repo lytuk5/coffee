@@ -68,6 +68,12 @@ async function place(p,id,qty=1,transfer=false){
  assert.equal(count(),n+1)
  return latest().Id
 }
+const balance = async p => {
+    const response = await p.request.get(base+'/Account/Profile')
+    assert.equal(response.status(), 200)
+    return p.evaluate(html => new DOMParser().parseFromString(html, "text/html")
+        .querySelector(".points-value").textContent, await response.text())
+}
 async function status(p,id,status,expectedStatus='Pending',extra={}){
  return post(p,'/AdminOrders/SetStatus',{id,status,expectedStatus,...extra})
 }
@@ -76,7 +82,7 @@ async function test(name,fn){
  catch(e){console.log('FAIL',name,e.message.slice(0,220),e.stack.split('\n').find(l=>l.includes('.cjs:')));process.exitCode=1}
 }
 module.exports=async fn=>{
- try{await fn({page,go,tab,login,token,post,init,add,checkout,fill,form,place,stock,status,count,order,latest,db,sql,one,val,base,test,assert})}
+ try{await fn({page,go,tab,login,token,post,init,add,checkout,fill,form,place,stock,balance,status,count,order,latest,db,sql,one,val,base,test,assert})}
  catch(e){console.log('STOP',e.message.slice(0,220),e.stack.split('\n').find(l=>l.includes('.cjs:')));process.exitCode=1}
  finally{await Promise.all(browsers.map(b=>b.close()));db.close();process.disconnect()}
 }

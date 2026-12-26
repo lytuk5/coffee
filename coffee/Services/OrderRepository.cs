@@ -146,16 +146,19 @@ public partial class OrderRepository(CafeDbContext database, Microsoft.AspNetCor
             return default;
 
         var balance = GetPoints(customerId.Value);
-        return balance >= rule.RequiredOrders ? (rule.RequiredOrders, rule.DiscountPercent) : default;
+        // The threshold unlocks one discount. Reserve the entire current balance so cancellation restores it exactly.
+        return balance >= rule.RequiredOrders ? (balance, rule.DiscountPercent) : default;
     }
 
     public long GetPoints(Guid customerId) =>
-        database.Orders
-            .Where(order => (order.CustomerAccountId == customerId || order.AssistedCustomerId == customerId)
-                && order.Status != OrderStatus.Cancelled)
-            .Sum(order => order.LoyaltyOrdersUsed > 0
-                ? -order.LoyaltyOrdersUsed
-                : order.Status == OrderStatus.Delivered ? 1L : 0L);
+        database.CustomerAccounts.Where(customer => customer.Id == customerId)
+            .Select(customer => (long)customer.RegistrationBonusPoints + database.Orders
+                .Where(order => (order.CustomerAccountId == customer.Id || order.AssistedCustomerId == customer.Id)
+                    && order.Status != OrderStatus.Cancelled)
+                .Sum(order => order.LoyaltyOrdersUsed > 0
+                    ? -order.LoyaltyOrdersUsed
+                    : order.Status == OrderStatus.Delivered ? 1L : 0L))
+            .SingleOrDefault();
 
     public (string? UnavailableItem, bool DiscountChanged, bool MenuChanged) Add(Order order, int quotedDiscountPercent,
         long quotedCost, bool skipLoyalty, Guid revision, Guid cartRevision)

@@ -36,6 +36,35 @@
 .account-orb.tone-5 { background:#ffd6bb; color:#753219 }
 button.account-orb:hover { box-shadow:0 0 0 3px #22876442 }
 :where(button,a,input,textarea,select,summary):focus-visible { outline:3px solid #198363; outline-offset:3px }
+#registration-gift {
+    width: min(23rem, calc(100% - 2rem));
+    padding: 28px 24px 24px;
+    border: none;
+    border-radius: 22px;
+    background: linear-gradient(#f2fbf6, white 55%);
+    text-align: center;
+}
+#registration-gift::backdrop { background: #092e2580; backdrop-filter: blur(4px); }
+body:has(#registration-gift[open]) { overflow: hidden; }
+#registration-gift .login-dialog-close { position: absolute; right: 12px; top: 12px; }
+#registration-gift .gift-icon { display: block; width: 112px; margin: 0 auto 12px; }
+#registration-gift h2 { font-size: 20px; line-height: 1.4; }
+#registration-gift strong {
+    display: block;
+    color: #097453;
+    font-size: clamp(26px, 8vw, 36px);
+    overflow-wrap: anywhere;
+}
+#registration-gift p { color: #47605a; margin: 10px auto 20px; max-width: 26ch; line-height: 1.55; }
+#registration-gift .btn-primary { width: 100%; min-height: 44px; }
+@media screen and (prefers-reduced-motion: no-preference) {
+    @keyframes gift-unfold {
+        from { scale: .85; rotate: -6deg; }
+        65% { scale: 1.06; rotate: 3deg; }
+    }
+    #registration-gift[open] .gift-icon { animation: gift-unfold 400ms ease-out; }
+}
+
 #profile-dialog {
     position:fixed; inset:0; margin:auto; padding:0; width:min(400px,94vw); max-width:94vw;
     max-height:92dvh; overflow:auto; overscroll-behavior:contain; border:0; border-radius:22px;
