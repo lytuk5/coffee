@@ -41,6 +41,14 @@
             <a asp-controller="Menu" asp-action="Index" asp-fragment="thuc-don" data-store-add>@(hours.Open ? "+ Thêm món" : "Xem thực đơn")</a>
         </div>
 
+        @if (TempData["Success"] is string confirmation)
+        {
+            TempData.Remove("Success");
+            <div class="cart-confirmation">
+                <div class="toast toast-success toast-show" role="status">@confirmation</div>
+            </div>
+        }
+
         <div class="cart-layout">
             <div class="cart-items-list">
                 @foreach (var (item, index) in Model.Select((item, index) => (item, index)))

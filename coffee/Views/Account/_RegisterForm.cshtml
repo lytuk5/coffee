@@ -5,6 +5,8 @@
         <input type="hidden" asp-for="ReturnUrl" />
         <label asp-for="UserName">Tên đăng nhập</label>
         <input asp-for="UserName" autofocus autocomplete="username" minlength="3" maxlength="64" required />
+        <label asp-for="FullName">Họ và tên (không bắt buộc)</label>
+        <input asp-for="FullName" autocomplete="name" maxlength="100" placeholder="Tên người nhận mặc định" />
         <label asp-for="PhoneNumber">Số điện thoại</label>
         <input asp-for="PhoneNumber" type="tel" autocomplete="tel" inputmode="numeric"
                maxlength="10" pattern="@PhoneValidation.PhonePattern" required />

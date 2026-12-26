@@ -1,4 +1,5 @@
 (() => {
+    if (document.body?.dataset.accountChanged) return;
     const form = document.querySelector(".checkout-dialog-form");
     // Only the signed-in address book can carry a checkout draft through a save.
     const draftKey = "coffee.checkoutDraft";
@@ -40,6 +41,9 @@
         voucherDirty = !!rejectedVoucher;
         if (route) {
             const fields = form.elements;
+            const checkout = new AbortController();
+            const { signal: ended } = checkout;
+            let shopTimer;
             const address = fields.Address;
             const addressBook = form.querySelector("[data-address-book]");
             let version = fields.CheckoutToken.value;
@@ -195,6 +199,7 @@
             });
             // Coalesce clicks while waiting. Only replay inputs explicitly applied by the shopper.
             async function refreshPreview(applyingVoucher = false) {
+                if (ended.aborted) return;
                 checkingPreview = true;
                 try {
                     do {
@@ -228,10 +233,11 @@
                 try {
                     const response = await fetch(form.action, {
                         method: "POST", body: data, cache: "no-store", headers: { "X-Checkout-Refresh": "1" },
-                        signal: AbortSignal.timeout(15000)
+                        signal: AbortSignal.any([ended, AbortSignal.timeout(15000)])
                     });
                     if (!response.ok) throw new Error();
                     const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+                    if (ended.aborted) return;
                     const next = doc.querySelector(".checkout-dialog-form");
                     const nextNotice = next?.querySelector("[data-availability]");
                     if (!nextNotice || document.body?.dataset.accountChanged) {
@@ -308,14 +314,15 @@
                 }
             }
             async function checkShop() {
-                if (!notice || checking || checkingPreview || document.hidden || form.hasAttribute("aria-busy")) return;
+                if (ended.aborted || !notice || checking || checkingPreview || document.hidden || form.hasAttribute("aria-busy")) return;
                 checking = true;
                 try {
                     const response = await fetch(notice.dataset.availability, {
-                        cache: "no-store", signal: AbortSignal.timeout(5000)
+                        cache: "no-store", signal: AbortSignal.any([ended, AbortSignal.timeout(5000)])
                     });
                     if (!response.ok) return;
                     const shop = await response.json();
+                    if (ended.aborted) return;
                     if (shop.scope !== document.body.dataset.viewScope && document.body.dataset.viewScope) {
                         invalidate();
                         closed = true;
@@ -337,10 +344,10 @@
                 finally { checking = false; }
             }
             if (notice?.dataset?.availability) {
-                setInterval(checkShop, 5000);
-                document.addEventListener("visibilitychange", checkShop);
-                window.addEventListener("online", checkShop);
-                window.addEventListener("pageshow", checkShop);
+                shopTimer = setInterval(checkShop, 5000);
+                document.addEventListener("visibilitychange", checkShop, { signal: ended });
+                window.addEventListener("online", checkShop, { signal: ended });
+                window.addEventListener("pageshow", checkShop, { signal: ended });
             }
             let feeLabel = form.querySelector("[data-fee-label]");
             let total = form.querySelector(".checkout-dialog-total strong");
@@ -359,7 +366,7 @@
                 total.textContent = money(amount);
                 const transfer = form.querySelector("[data-transfer-amount]");
                 if (transfer) transfer.textContent = money(amount);
-                fields.PaymentMethod.options[0].textContent = amount ? "Thanh toán khi nhận hàng (COD)" : "Không cần thanh toán";
+                fields.PaymentMethod.options[0].textContent = amount ? "Trả khi nhận hàng (COD)" : "Không cần thanh toán";
                 fields.PaymentMethod.options[1].disabled = !amount || !transfer;
                 if (restoreTransfer && transfer && amount) fields.PaymentMethod.value = "transfer";
                 restoreTransfer = false;
@@ -513,9 +520,17 @@
             }
             retryButton.addEventListener("click", () => calculate(true));
             let pending, timer, retryScheduled = false, reconnect = false;
+            window.addEventListener("account-ended", () => {
+                checkout.abort();
+                clearInterval(shopTimer);
+                clearTimeout(timer);
+                pending?.abort();
+                resetPin();
+                queuedPreview = null;
+            }, { once: true });
             window.addEventListener("online", () => {
                 if (reconnect) calculate(true);
-            });
+            }, { signal: ended });
             function invalidate() {
                 reconnect = retryScheduled = false;
                 pending?.abort();
@@ -549,7 +564,7 @@
                 timer = setTimeout(() => calculate(true), Math.min(delay || 1000, 600000));
             }
             async function calculate(renew = false, retry = true) {
-                if (composingAddress) return;
+                if (ended.aborted || composingAddress) return;
                 invalidate();
                 if (closed) {
                     setStatus("Đang chờ quán mở lại.");
@@ -610,7 +625,7 @@
                     if (renew) output.textContent += " Đã tính lại phí. Kiểm tra tổng tiền trước khi xác nhận.";
                     scheduleRefresh(result.remainingMs);
                 } catch (error) {
-                    if (pending !== controller || address.value.trim() !== destination ||
+                    if (ended.aborted || pending !== controller || address.value.trim() !== destination ||
                         (controller.signal.aborted && controller.signal.reason !== "timeout")) return;
                     reconnect = !received && error?.name === "TypeError";
                     retryButton.hidden = retryScheduled || choices.childElementCount > 0;
@@ -668,6 +683,18 @@
     if (alert) {
         let audio, last, latestTimer, latestRequest;
         const bell = document.querySelector("[data-order-audio]");
+        const stats = document.querySelector(".od-stats [data-order-count]")?.closest(".od-stats");
+        function updateCounts(counts) {
+            if (!stats || !counts) return;
+            // Keep in-progress edits, the selected filter and the current row in place.
+            for (const field of stats.querySelectorAll("[data-order-count]")) {
+                const key = field.dataset.orderCount;
+                const value = counts[key];
+                if (!Number.isInteger(value)) continue;
+                field.textContent = value + " đơn";
+                if (key === "waiting") field.closest("a").classList.toggle("od-alert", value > 0);
+            }
+        }
         function ring() {
             if (!audio) return;
             const wave = audio.createOscillator();
@@ -712,10 +739,11 @@
             try {
                 const response = await fetch(alert.dataset.latest, {cache: "no-store", signal: request.signal});
                 if (!response.ok || response.redirected || previous !== last) return;
-                const {latest, pending, cancellations} = await response.json();
+                const {latest, pending, cancellations, counts} = await response.json();
                 if (request.signal.aborted || previous !== last) return;
                 if (last !== undefined) arrived(latest);
                 last = latest;
+                updateCounts(counts);
                 alert.hidden = !pending && !cancellations;
                 alert.textContent = pending + " đơn chờ xử lý · " + cancellations + " yêu cầu hủy · Xem đơn";
             } catch { /* Retry after reconnecting. */ }
@@ -788,6 +816,7 @@
     }
 
     async function watchOrders() {
+        if (document.body?.dataset.accountChanged) return;
         const cards = [...list.querySelectorAll("[data-live]")].filter(c => c.dataset.live);
         if (!cards.length) return;
         try {
@@ -804,7 +833,7 @@
                  stages[c.dataset.live].review !== c.dataset.review ||
                  stages[c.dataset.live].reported !== (c.dataset.reported === "1") ||
                  stages[c.dataset.live].confirmed !== (c.dataset.confirmed === "1")));
-            if (!changed.length) return;
+            if (!changed.length || document.body?.dataset.accountChanged) return;
             const result = await fetch(location.href, {cache: "no-store"});
             if (!result.ok || result.redirected) return;
             const page = new DOMParser().parseFromString(await result.text(), "text/html");
@@ -815,7 +844,7 @@
                 if (next) { card.replaceWith(next); scheduleOrderTimers(next); }
             }
         } catch { /* Keep previous order details while offline. */ }
-        finally { setTimeout(watchOrders, 5000); }
+        finally { if (!document.body?.dataset.accountChanged) setTimeout(watchOrders, 5000); }
     }
     if (list) setTimeout(watchOrders, 5000);
 })();

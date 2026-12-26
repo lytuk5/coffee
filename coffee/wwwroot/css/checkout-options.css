@@ -97,13 +97,10 @@
 #checkout-dialog:has(#Address:placeholder-shown) .modal-actions #checkout-state[data-compact] {
     position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
 }
-@media(max-width:420px){
+@media(max-width:420px) {
     #checkout-dialog {padding:14px 14px 0;border-radius:10px}
-    #checkout-dialog .payment-picker select {font-size:13px}
-    #checkout-dialog .modal-actions > :is(a,button) {font-size:13px;padding-inline:7px}
+    #checkout-dialog .modal-actions > :is(a,button) {padding-inline:7px}
 }
-@media(max-width:374px){#checkout-dialog .payment-picker span {display:none}}
-@media(pointer:coarse){#checkout-dialog .checkout-form-group :is(input:not([type=hidden],[type=checkbox]),textarea) {font-size:16px;min-height:40px}}
 
 #checkout-dialog .checkout-form-group #RecipientName {padding-left:29px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23546272' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:8px center;background-size:15px}
 #checkout-dialog .checkout-form-group #RecipientPhone {padding-left:29px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23546272' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M5 3h4l2 5-3 2q2 4 6 6l2-3 5 2v4q0 3-4 2Q5 18 3 7q-1-4 2-4Z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:8px center;background-size:15px}
@@ -120,27 +117,30 @@
 #checkout-dialog .bill-line [data-fee-label] {white-space:normal;text-align:right}
 #checkout-dialog .payment-picker #PaymentMethod {color:#202529;background-color:#f8faf9}
 #checkout-dialog .modal-actions [data-checkout-submit]:disabled {opacity:1}
-@media(min-width:350px) and (max-width:374px) {
-    #checkout-dialog .payment-picker span {display:block;font-size:11px;right:20px}
-    #checkout-dialog .payment-picker #PaymentMethod {font-size:12px}
+@media (max-width:768px), (pointer:coarse) {
+    #checkout-dialog {scroll-padding-bottom:132px}
+    #checkout-dialog .login-dialog-close {width:44px;height:44px}
+    #checkout-dialog .checkout-items {min-height:44px}
+    #checkout-dialog .checkout-form-group {margin-bottom:16px}
+    #checkout-dialog label, #checkout-dialog .checkout-bill {font-size:14px}
+    #checkout-dialog .checkout-form-group :is(input:not([type=hidden],[type=checkbox]),textarea,select) {
+        min-height:44px; font-size:16px; line-height:1.35; padding-block:9px;
+    }
+    #checkout-dialog #Address {min-height:66px}
+    #checkout-dialog #Note {height:44px}
+    #checkout-dialog [data-manage-addresses] {display:inline-flex;align-items:center;min-height:44px}
+    #checkout-dialog .payment-picker span {display:none}
+    #checkout-dialog .address-heading [data-locate],
+    #checkout-dialog .shop-pair [data-preview],
+    #checkout-dialog .modal-actions > :is(a,button) {
+        min-height:44px; font-size:14px; line-height:1.35; white-space:normal;
+    }
+    #checkout-dialog .modal-actions [data-checkout-submit] {min-height:48px;font-size:15px}
+    #checkout-dialog .shipping-info summary {font-size:14px;padding-block:8px}
+    #checkout-dialog .checkout-dialog-total strong {font-size:17px}
+    #checkout-dialog .modal-actions::after {content:none}
 }
-/* Keep the order summary in view on short, narrow screens. */
-@media(max-width:480px) and (pointer:fine) {
-    #checkout-dialog {padding-top:10px}
-    #checkout-dialog #checkout-dialog-title {font-size:18px}
-    #checkout-dialog .checkout-items {padding:4px 8px;margin:0 0 9px;font-size:12px}
-    #checkout-dialog .checkout-dialog-form {padding-top:7px}
-    #checkout-dialog h3 {font-size:14px;margin:4px 0 6px}
-    #checkout-dialog .checkout-form-group h3 {margin-top:12px}
-    #checkout-dialog .checkout-form-group {margin-bottom:8px}
-    #checkout-dialog label {font-size:12px;margin-bottom:4px}
-    #checkout-dialog .checkout-form-group :is(input:not([type=hidden],[type=checkbox]),textarea,select) {min-height:29px;font-size:12px;line-height:16px;padding-block:5px}
-    #checkout-dialog #Address {min-height:44px}
-    #checkout-dialog #Note {height:29px}
-    #checkout-dialog .address-heading [data-locate] {min-height:22px;font-size:11px;padding:2px 7px}
-    #checkout-dialog .payment-picker #PaymentMethod {min-height:34px}
-    #checkout-dialog .shop-pair [data-preview] {min-height:29px;padding:5px 10px;font-size:12px}
-    #checkout-dialog .checkout-bill {font-size:12px;padding:7px 10px}
-    #checkout-dialog .checkout-bill :is(.bill-item,.bill-line,.checkout-dialog-total) {padding:2px 0}
-    #checkout-dialog .modal-actions > :is(a,button) {min-height:32px;padding:5px 10px;font-size:12px}
+@media (max-width:359px) {
+    #checkout-dialog .modal-actions {grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px}
+    #checkout-dialog .modal-actions > :is(a,button) {padding-inline:4px}
 }

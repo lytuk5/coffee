@@ -137,7 +137,7 @@ public class AdminController(CafeDbContext database) : Controller
 
         ViewData["ItemId"] = id;
         var item = id is null
-            ? new MenuItem { Id = Guid.NewGuid().ToString("N"), ImageUrl = MenuData.PlaceholderImage, StockQuantity = 0, IsSoldOut = true }
+            ? new MenuItem { Id = Guid.NewGuid().ToString("N"), ImageUrl = MenuItem.PlaceholderImage, StockQuantity = 0, IsSoldOut = true }
             : FindMenuItemForUpdate(id);
         if (item is null)
             return NotFound();
@@ -384,7 +384,7 @@ public class AdminController(CafeDbContext database) : Controller
         if (photo.Id is Guid uploadedId)
             database.MenuPhotos.Remove(new MenuPhoto { Id = uploadedId });
         if (photo.IsCover)
-            item.ImageUrl = photos.FirstOrDefault(entry => entry.Id != photoId)?.Url ?? MenuData.PlaceholderImage;
+            item.ImageUrl = photos.FirstOrDefault(entry => entry.Id != photoId)?.Url ?? MenuItem.PlaceholderImage;
 
         database.SaveChanges();
         transaction.Commit();
@@ -403,7 +403,7 @@ public class AdminController(CafeDbContext database) : Controller
             .OrderBy(photo => photo.Position).ThenBy(photo => photo.Id)
             .Select(photo => photo.Id).ToList();
 
-        if (ids.Count == 0 && !string.IsNullOrWhiteSpace(item.ImageUrl) && item.ImageUrl != MenuData.PlaceholderImage)
+        if (ids.Count == 0 && !string.IsNullOrWhiteSpace(item.ImageUrl) && item.ImageUrl != MenuItem.PlaceholderImage)
             return [new AdminMenuPhoto(null, item.ImageUrl, true)];
 
         return ids.Select((id, index) =>

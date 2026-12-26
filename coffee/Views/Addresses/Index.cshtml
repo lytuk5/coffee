@@ -1,6 +1,6 @@
 @model List<SavedAddress>
 @inject CafeDuaHau.Services.CartService Cart
-@{ ViewData["Title"] = "Sổ địa chỉ"; }
+@{ ViewData["Title"] = "Địa chỉ"; }
 <section class="shop-panel" data-checkout-addresses>
     @if (Cart.Count > 0)
     {
@@ -10,7 +10,7 @@
     {
         <a asp-controller="Menu" asp-action="Index">← Xem thực đơn</a>
     }
-    <h1>Sổ địa chỉ</h1>
+    <h1>Địa chỉ</h1>
     <partial name="_GeoapifyCredit" />
     <p>Nhập số nhà và tên đường hoặc tên địa điểm. Quán tự tìm điểm giao khi bạn lưu.</p>
     @foreach (var row in Model.Append(new SavedAddress()))
@@ -31,10 +31,9 @@
                 var pin = row.DeliveryPin!.Split(',');
                 <a href="https://www.openstreetmap.org/?mlat=@pin[1]&amp;mlon=@pin[0]#map=18/@pin[1]/@pin[0]" target="_blank" rel="noreferrer">Xem điểm giao trên bản đồ ↗</a>
             }
-            <label><input type="checkbox" name="primary" value="true" checked="@(row.IsDefault || (retry && ViewData["DraftPrimary"] is true))" disabled="@row.IsDefault" /> Dùng làm mặc định</label>
             <div class="shop-pair">
-                <button class="btn-primary">Lưu địa chỉ</button>
-                @if (added) { <button class="btn-secondary" asp-action="Delete" formnovalidate data-confirm="Xóa địa chỉ này khỏi sổ địa chỉ?">Xóa</button> }
+                <button class="btn-primary" type="submit">Lưu làm địa chỉ mặc định</button>
+                @if (added) { <button class="btn-secondary" asp-action="Delete" formnovalidate data-confirm="Xóa địa chỉ này?">Xóa</button> }
             </div>
         </form>
     }

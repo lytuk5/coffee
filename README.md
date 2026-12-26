@@ -6,7 +6,7 @@ Mục **Tra cứu đơn hàng** chỉ tìm đơn đặt trong 1 tháng gần nh�
 
 Tra cứu theo số điện thoại người nhận hiển thị các đơn vãng lai tự đặt, gồm cả đơn hủy. Người ngoài phiên chỉ thấy mã ngắn, thời gian và trạng thái. Mã trùng cần số điện thoại hoặc mã đầy đủ. Tài khoản khách chỉ tra đơn của mình. Riêng bản Demo chạy trên máy cục bộ với LocalDB CafeDuaHauTest_WebDemo còn cho xem danh sách món và tổng tiền đơn tự đặt ngoài phiên, đồng thời ẩn thông tin người nhận và thao tác quản lý đơn. Phân trang tra cứu dùng mốc thời gian và mã đơn được bảo vệ, gắn với phiên và có hạn 10 phút.
 
-Migration OrderOrigin đánh dấu đơn do quán tạo, kể cả không có tài khoản nhận điểm. Đơn cũ không đủ dữ liệu xác định nguồn chỉ hiện trong lịch sử của chủ đơn và với quản trị viên. Xem [quy tắc hủy và hoàn tiền](docs/ORDER-CANCELLATION.md).
+Cột `Orders.CreatedByStaff` đánh dấu đơn do quán tạo, kể cả không có tài khoản nhận điểm. Đơn cũ không đủ dữ liệu xác định nguồn chỉ hiện trong lịch sử của chủ đơn và với quản trị viên. Xem [quy tắc hủy và hoàn tiền](docs/ORDER-CANCELLATION.md).
 
 [Trạng thái dự án, kết quả kiểm thử và việc cần tiếp tục](docs/PROJECT-STATUS.md)
 
@@ -20,7 +20,7 @@ Xem [hướng dẫn cấu hình](docs/GEOAPIFY.md). Máy chủ cần Internet v�
 
 Vào **Đơn hàng → Cài đặt bán online** bằng tài khoản quản trị. Bấm **Thêm mã** để tạo thêm dòng. Nhập tên mã và mức giảm từ 1 đến 100% hoặc chọn **Freeship** để miễn toàn bộ phí giao trong phạm vi phục vụ. Bật Freeship sẽ xóa và khóa ô phần trăm của dòng đó. Bỏ chọn để nhập lại phần trăm. Bấm biểu tượng thùng rác để xóa một dòng, rồi **Lưu cài đặt**. Tên mã không phân biệt chữ hoa và chữ thường. Giờ bán dùng giờ Việt Nam, hỗ trợ ca qua đêm. Tạm ngừng nhận đơn vẫn cho phép xem món và giữ giỏ hàng.
 
-Món mới tính theo giá kích cỡ sau khuyến mãi, giữ lựa chọn đường và đá. Migration `20261222000004_OrderItemOriginalPrice` lưu đơn giá gốc theo kích cỡ khi tạo đơn mới. Đơn cũ thiếu giá gốc giữ nguyên số tiền đã lưu. Hóa đơn tách phần quán giảm, điểm thành viên, mã giảm và phí giao. Khi đặt lại đơn cũ, topping không được thêm vào giỏ hoặc tính tiền. Điểm thân thiết được trừ trước mã giảm giá. Mã áp dụng nhiều lần, mỗi đơn một mã, đến khi quản trị viên gỡ mã. Mã phần trăm chỉ giảm tiền món. Mã Freeship đưa phí giao về 0đ và giữ nguyên tiền món sau ưu đãi thành viên. Trong báo cáo, tổng thu bao gồm tiền giao hàng, doanh thu theo từng món loại trừ khoản này.
+Món mới tính theo giá kích cỡ sau khuyến mãi, giữ lựa chọn đường và đá. Cột `OrderItems.OriginalPrice` lưu đơn giá gốc theo kích cỡ khi tạo đơn mới. Đơn cũ thiếu giá gốc giữ nguyên số tiền đã lưu. Hóa đơn tách phần quán giảm, điểm thành viên, mã giảm và phí giao. Khi đặt lại đơn cũ, topping không được thêm vào giỏ hoặc tính tiền. Điểm thân thiết được trừ trước mã giảm giá. Mã áp dụng nhiều lần, mỗi đơn một mã, đến khi quản trị viên gỡ mã. Mã phần trăm chỉ giảm tiền món. Mã Freeship đưa phí giao về 0đ và giữ nguyên tiền món sau ưu đãi thành viên. Trong báo cáo, tổng thu bao gồm tiền giao hàng, doanh thu theo từng món loại trừ khoản này.
 
 Khách đăng nhập mở **Đơn của tôi → Sổ địa chỉ** để lưu tối đa 10 địa chỉ. Khi đổi mã, bấm **Cập nhật tiền** trước khi xác nhận. Trang lịch sử kiểm tra trạng thái đơn đang xử lý mỗi 5 giây khi tab hiển thị. Quản trị viên nhận thông báo trong trang qua SignalR. Nhấn **Bật chuông** trong trang Đơn hàng để nghe âm báo trong lần mở trang đó.
 
@@ -31,32 +31,44 @@ Chạy `./tests/checkout-regression.ps1 -Database CafeDuaHauTest_Online -Online`
 | Khách hàng | Chủ quán |
 | --- | --- |
 | Tìm món theo tên, lọc theo danh mục và xem ảnh, mô tả, giá theo kích cỡ. | Thêm, sửa, xóa món, tải nhiều ảnh, đổi giá, xóa ảnh, bật nhãn HOT hoặc đặt mức giảm giá theo phần trăm. |
+| Khi đăng nhập, khách có thể sửa tên và số điện thoại đã điền sẵn cho từng đơn. | Tìm tài khoản theo tên đăng nhập hoặc số điện thoại, xem điểm và đơn gần đây, khóa, mở khóa hoặc đăng xuất trên mọi thiết bị. |
 | Đăng ký bằng số điện thoại và đăng nhập bằng mật khẩu. | Tra cứu đơn theo mã đơn, tài khoản khách, tên người nhận hoặc số điện thoại. |
 | Thêm món vào giỏ, nhập thông tin giao hàng trong hộp thoại và theo dõi đơn của mình. | Xem món, số lượng, giá tiền và thông tin giao hàng. Hủy đơn đang chờ hoặc xác nhận đã giao. |
 | Đánh giá công khai từ 1 đến 5 sao và viết nhận xét cho món đã nhận. | Xem đánh giá của khách và có thể xóa tin nhắn do khách gửi. |
+
+### Quản lý tài khoản và thông tin người nhận
+
+Đăng nhập bằng tài khoản quản trị rồi chọn **Tài khoản** trên thanh điều hướng hoặc **Quản lý tài khoản** trong hồ sơ. Trang `/AdminAccounts` chỉ liệt kê khách hàng. Tìm theo tên đăng nhập, họ tên hoặc số điện thoại. Các thẻ thống kê tính trên kết quả tìm kiếm. Chọn **mới tháng này** để lọc theo giờ Việt Nam. Tài khoản cũ chưa có ngày đăng ký hiển thị **Chưa ghi nhận**.
+
+- **Thêm tài khoản** tạo tài khoản khách theo quy tắc đăng ký và mức thưởng hiện hành. Quản trị viên vẫn giữ phiên đăng nhập của mình.
+- Danh sách che số điện thoại. Nút sao chép lấy số đầy đủ. Nút xuất Excel tải toàn bộ kết quả theo bộ lọc đang áp dụng, gồm số đầy đủ. Chỉ chia sẻ tệp với người được phép xem dữ liệu khách.
+- **Chi tiết** hiển thị điểm, thời gian đăng ký, lần đăng nhập gần nhất và lịch sử đơn có lọc theo ngày hoặc trạng thái, gồm cả đơn quán đặt hộ có gắn tài khoản. Chi tiêu và ba món thường mua tính từ đơn đã giao, loại đơn đã hoàn tiền. Ghi chú nội bộ chỉ dành cho quản trị viên. Trạng thái trực tuyến dựa trên kết nối chat tại lúc tải trang.
+- **Khóa** yêu cầu lý do và kết thúc các phiên hiện có. Khách đang dùng trang sẽ thấy lý do và giờ mở khóa (nếu có) theo giờ Việt Nam. Bấm **Về thực đơn** hoặc nhấn Esc để tiếp tục với tư cách khách. Trang kiểm tra phiên khi kết nối chat bị ngắt, khi có mạng trở lại, khi quay lại tab và mỗi 15 giây khi tab đang hiển thị. Chọn 1 giờ, 24 giờ, 7 ngày, 30 ngày hoặc chờ mở khóa thủ công. Sau khi hết hạn hoặc **Mở khóa**, khách có thể đăng nhập lại. **Buộc đăng xuất** kết thúc tất cả phiên của khách mà vẫn cho phép đăng nhập lại ngay. Các thao tác có bước xác nhận và được ghi vào nhật ký bảo mật. Đơn hàng và điểm vẫn được giữ nguyên.
+
+Khi thanh toán, website điền họ tên trong hồ sơ và số điện thoại đăng ký. Nếu chưa có họ tên, website dùng tên đăng nhập. Khách có thể sửa người nhận cho từng đơn mà vẫn giữ nguyên thông tin hồ sơ. Lần đặt tiếp theo, kể cả khi đặt lại, dùng thông tin tài khoản. Địa chỉ tiếp tục lấy theo địa chỉ mặc định nếu có.
 
 Chat giữa khách và chủ quán dùng SignalR. Bong bóng chat ở góc dưới bên phải, khung chat có thể thu nhỏ, và lịch sử tin nhắn được lưu trong cơ sở dữ liệu.
 
 ## Công nghệ
 
 - ASP.NET Core MVC trên .NET 10, Razor, HTML, CSS và JavaScript.
-- Entity Framework Core và SQL Server Express LocalDB.
+- Entity Framework Core 10 theo hướng Database First và SQL Server Express LocalDB.
 - SignalR cho trò chuyện thời gian thực. Xác thực bằng cookie, phân quyền khách hàng và chủ quán.
 
 ## Tải và chạy trên Windows
 
 1. Trên GitHub, chọn **Code → Download ZIP**, giải nén, rồi mở thư mục chứa `Coffe.slnx`. Nếu dùng Git, chạy `git clone https://github.com/lytuk5/coffee.git`.
 2. Cài .NET 10 SDK, Visual Studio hỗ trợ .NET 10 với workload **ASP.NET and web development**, và SQL Server Express LocalDB.
-3. Mở [Coffe.slnx](Coffe.slnx) trong Visual Studio.
-4. Chọn profile **Dua Hau Coffee** và nhấn **F5**. Website mở ở `http://localhost:5500`. Ứng dụng tự áp dụng migration để tạo cơ sở dữ liệu `CafeDuaHau` và nạp thực đơn mẫu.
+3. [Chuẩn bị cơ sở dữ liệu](#cơ-sở-dữ-liệu) trước lần chạy đầu tiên. Bản Demo dùng `CafeDuaHauTest_WebDemo`. Nếu máy đã có database Demo đủ 24 bảng nghiệp vụ theo lược đồ hiện tại, có thể dùng lại dữ liệu.
+4. Mở [Coffe.slnx](Coffe.slnx) trong Visual Studio. Chọn **Dua Hau Coffee Demo** rồi nhấn **F5** để mở [trang Demo](http://localhost:5503).
 
-Bạn cũng có thể chạy từ thư mục chứa solution.
+Từ thư mục chứa solution, chạy lệnh sau để dùng profile mặc định và thanh toán mô phỏng.
 
 ```powershell
-dotnet run --project .\coffee\do_an_1.csproj --launch-profile "Dua Hau Coffee"
+dotnet run --project .\coffee\do_an_1.csproj --launch-profile "Dua Hau Coffee Demo"
 ```
 
-Để thử giao diện thanh toán trong Visual Studio với tài khoản thử do bạn cấu hình, chọn profile **Dua Hau Coffee Demo** rồi nhấn F5. Website mở tại http://localhost:5503 và dùng cơ sở dữ liệu riêng CafeDuaHauTest_WebDemo.
+Profile **Dua Hau Coffee** dùng database riêng `CafeDuaHau` trên cổng 5500. Chỉ chọn profile này khi database chính đã có đủ các bảng và cột theo lược đồ hiện tại.
 
 ### Tạo tài khoản chủ quán lần đầu
 
@@ -101,14 +113,52 @@ Khách có tài khoản đăng nhập bằng mật khẩu có thể vào **Quên
 
 ## Cơ sở dữ liệu
 
-LocalDB mặc định dùng instance `(localdb)\MSSQLLocalDB`. Cơ sở dữ liệu lưu món, giá theo kích cỡ, ảnh tải lên, tài khoản, đơn hàng, đánh giá và tin nhắn.
+Dự án dùng **Database First** với SQL Server. Ứng dụng đọc kết nối `ConnectionStrings:CafeDatabase` và không tự tạo hoặc cập nhật bảng khi khởi động. Mã nguồn đã có model và DbContext. Chỉ cần sinh lại khi cấu trúc SQL thay đổi.
 
-- [CafeDuaHau.sql](coffee/Database/CafeDuaHau.sql) tạo lược đồ và dữ liệu mẫu đến migration giảm giá món. Sau khi chạy tệp SQL, hãy khởi động ứng dụng để áp dụng các migration còn lại và hoàn tất cài đặt.
-- [Sơ đồ quan hệ](coffee/Database/SoDoDatabase.md) mô tả các bảng và khóa ngoại.
+### Tạo database mới
+
+Trong Visual Studio, mở **View → SQL Server Object Explorer**, kết nối `(localdb)\MSSQLLocalDB`, tạo database trống `CafeDuaHauTest_WebDemo` rồi chạy toàn bộ [CafeDuaHau.sql](coffee/Database/CafeDuaHau.sql) trên database đó. Tệp tạo 24 bảng, các ràng buộc, cấu hình ban đầu và 12 món mẫu. Tệp dừng nếu đã có bảng người dùng.
+
+Nếu dùng PowerShell có `sqlcmd`, chạy từ thư mục chứa `Coffe.slnx`.
+
+```powershell
+$server = '(localdb)\MSSQLLocalDB'
+sqlcmd -S $server -E -b -Q "CREATE DATABASE [CafeDuaHauTest_WebDemo]"
+if ($LASTEXITCODE) { throw 'Kiểm tra database đã có trước khi tiếp tục.' }
+sqlcmd -S $server -E -b -I -f 65001 -d CafeDuaHauTest_WebDemo -i .\coffee\Database\CafeDuaHau.sql
+```
+
+Để khởi tạo bản chính trên một database mới, thay `CafeDuaHauTest_WebDemo` bằng `CafeDuaHau` trong lệnh tạo database và tham số `-d`. Giữ nguyên tên tệp SQL.
+
+### Nâng cấp từ Code First
+
+Dừng phiên bản cũ và sao lưu database trước khi thay đổi. Nếu bảng `CustomerAccounts` đã có `RegistrationBonusNotified`, kể cả khi đã có `IsLocked`, chạy [UpgradeAccountLocks.sql](coffee/Database/UpgradeAccountLocks.sql) trên đúng database. Tệp bổ sung các cột còn thiếu cho họ tên, mốc thời gian, khóa tài khoản và ghi chú. Chạy lại vẫn giữ nguyên dữ liệu và trạng thái đã lưu.
+
+```powershell
+sqlcmd -S '(localdb)\MSSQLLocalDB' -E -b -I -f 65001 -d CafeDuaHauTest_WebDemo -i .\coffee\Database\UpgradeAccountLocks.sql
+```
+
+Với database có bảng `__EFMigrationsHistory` từ phiên bản `20261218052502_TransferReviewAndRouteOnly` trở đi, chạy [UpgradeFromCodeFirst.sql](coffee/Database/UpgradeFromCodeFirst.sql) trên bản sao trước khi áp dụng cho database đang dùng. Tệp bổ sung các bảng và cột còn thiếu, giữ dữ liệu cùng lịch sử EF cũ. Với bản cũ hơn, cần đối chiếu cấu trúc trước khi nâng cấp.
+
+```powershell
+sqlcmd -S '(localdb)\MSSQLLocalDB' -E -b -I -f 65001 -d CafeDuaHau -i .\coffee\Database\UpgradeFromCodeFirst.sql
+```
+
+### Sinh lại model sau khi sửa SQL
+
+Cập nhật tệp SQL khởi tạo và chuẩn bị lệnh nâng cấp cho database đã có dữ liệu. Áp dụng SQL trên database phát triển rồi chạy PowerShell 7 từ thư mục gốc.
+
+```powershell
+.\scripts\Scaffold-Database.ps1 -Server '(localdb)\MSSQLLocalDB' -Database CafeDuaHauTest_WebDemo
+dotnet build .\Coffe.slnx -c Release
+dotnet run --project .\tests\OrderChecks -c Release
+```
+
+[Script scaffold](scripts/Scaffold-Database.ps1) dùng `dotnet ef dbcontext scaffold` và [phiên bản công cụ của dự án](.config/dotnet-tools.json). EF đọc schema `dbo` và sinh [CafeDbContext](coffee/Data/CafeDbContext.cs) cùng [các lớp dữ liệu](coffee/Models/Generated). Đặt logic nghiệp vụ trong các lớp `partial` riêng. [CafeDbContext.Application.cs](coffee/Data/CafeDbContext.Application.cs) cấu hình kiểm tra phiên bản khi ghi và tự nạp kích cỡ, chi tiết đơn. Xem [sơ đồ và danh sách cột](coffee/Database/SoDoDatabase.md).
 
 Khi sao lưu hoặc chuyển máy chủ, sao lưu cả cơ sở dữ liệu và các tệp `menu-banner`, `menu-banner.json`, `menu-banner.txt` hiện có trong `coffee/App_Data`. Đơn mới được ghi thời điểm giao theo UTC và báo cáo dùng giờ Việt Nam. Đơn cũ dùng ngày giao đã lưu trước đây.
 
-Khi đưa dự án lên GitHub, giữ tệp SQL và migrations trong mã nguồn. Bỏ qua các thư mục `.vs/`, `bin/`, `obj/`, các tệp `App_Data/*.mdf`, `App_Data/*.ldf` và các khóa dịch vụ.
+Khi đưa dự án lên GitHub, giữ tệp SQL, script scaffold và model đã sinh trong mã nguồn. Bỏ qua các thư mục `.vs/`, `bin/`, `obj/`, các tệp `App_Data/*.mdf`, `App_Data/*.ldf` và các khóa dịch vụ.
 
 ### Bật thanh toán chuyển khoản
 
@@ -138,7 +188,7 @@ Nếu số tiền hoặc thông tin chuyển khoản không khớp, đơn vẫn 
 - Trong **Quản lý thực đơn → Ưu đãi thân thiết**, quản trị viên đặt điểm tặng đăng ký, ngưỡng điểm và phần trăm giảm. Mỗi tài khoản khách chỉ nhận quà một lần khi đăng ký. Đổi mức tặng chỉ áp dụng cho tài khoản mới. Đặt 0% để tạm tắt giảm giá, điểm vẫn được tích.
 - Đơn giao thành công không dùng điểm được cộng 1 điểm. Khi đủ điểm, trang thanh toán chọn sẵn ưu đãi nếu tổng tiền giảm thêm. Dùng ưu đãi sẽ đưa số dư về 0, kể cả điểm vượt ngưỡng. Khách có thể bỏ chọn để giữ điểm. Mã giảm 100% tiền món không làm mất điểm. Đơn đã dùng điểm không tích thêm và được hoàn đúng số điểm đã trừ nếu hủy.
 - Khi đặt hộ, quản trị viên nhập tên đăng nhập của khách ở bước thanh toán. Đơn thuộc người đặt, khách chỉ nhận điểm khi giao thành công. Để trống nếu không tích điểm. Xem lại trong **Đơn hàng**, có thể tìm bằng tên đăng nhập.
-- Ứng dụng tự áp dụng migration `20261214120000_AssistedPoints` khi khởi động. Trường `Orders.AssistedCustomerId` lưu tài khoản nhận điểm cho đơn đặt hộ.
+- Trường `Orders.AssistedCustomerId` lưu tài khoản nhận điểm cho đơn đặt hộ.
 
 ### Bảo vệ tài khoản và triển khai
 
@@ -154,7 +204,7 @@ Dùng PowerShell 7, SQL Server LocalDB, sqlcmd, Node.js, Chrome và playwright-c
 
 ### Giỏ hàng, đồng bộ và tra cứu đơn
 
-Khi khởi động, EF Core tự tạo bảng `CustomerCarts` qua migration cùng tên. Giỏ thành viên được lưu theo tài khoản trên SQL Server và dùng lại được khi đăng nhập trên thiết bị khác. Sau khi đăng nhập hoặc đăng ký, khách có thể chuyển từng dòng từ giỏ khách trong cùng phiên sang giỏ tài khoản hoặc giữ riêng. Hệ thống kiểm tra phiên bản, giá, tùy chọn, số lượng và tồn kho trước khi chuyển. Các dòng chưa chọn vẫn ở giỏ khách. Giỏ quản trị viên tách riêng theo phiên. Khi kết nối trở lại, website đọc lại giỏ từ máy chủ. Thao tác chưa gửi được khi mất mạng cần thực hiện lại sau khi kiểm tra giỏ và đơn đã đặt.
+Giỏ thành viên được lưu theo tài khoản trên SQL Server và dùng lại được khi đăng nhập trên thiết bị khác. Sau khi đăng nhập hoặc đăng ký, khách có thể chuyển từng dòng từ giỏ khách trong cùng phiên sang giỏ tài khoản hoặc giữ riêng. Hệ thống kiểm tra phiên bản, giá, tùy chọn, số lượng và tồn kho trước khi chuyển. Các dòng chưa chọn vẫn ở giỏ khách. Giỏ quản trị viên tách riêng theo phiên. Khi kết nối trở lại, website đọc lại giỏ từ máy chủ. Thao tác chưa gửi được khi mất mạng cần thực hiện lại sau khi kiểm tra giỏ và đơn đã đặt.
 
 Vào **Đơn của tôi → Tra cứu đơn hàng** và nhập số điện thoại người nhận để xem các đơn trong 1 tháng gần nhất, bao gồm đơn đã hủy. Có thể nhập riêng mã 6 ký tự hoặc mã đầy đủ để tìm một đơn. Khi trùng mã ngắn, hãy dùng mã đầy đủ. Quyền xem chi tiết phụ thuộc vào phiên đặt đơn và tài khoản đăng nhập. Giới hạn 6 lượt mỗi phút trên mỗi IP.
 
@@ -162,6 +212,6 @@ Vào **Đơn của tôi → Tra cứu đơn hàng** và nhập số điện tho�
 
 ### Kiểm tra giao dịch và đóng gói
 
-Xem [tình huống kiểm tra giao dịch, quyền riêng tư và hóa đơn mẫu](docs/KIEM-TRA-GIAO-DICH.md). Khi triển khai, hãy sao lưu dữ liệu trước khi chạy phiên bản có migration mới.
+Xem [tình huống kiểm tra giao dịch, quyền riêng tư và hóa đơn mẫu](docs/KIEM-TRA-GIAO-DICH.md). Khi triển khai, hãy sao lưu dữ liệu trước khi áp dụng thay đổi SQL.
 
 Bản dựng mặc định giữ thư viện xử lý ảnh và bỏ tệp ký hiệu gỡ lỗi gốc `libSkiaSharp.pdb` khỏi thư mục đầu ra. Có thể thêm `-p:IncludeSkiaNativeSymbols=true` vào lệnh build hoặc publish khi cần chẩn đoán thư viện này. CSS và JavaScript kèm phiên bản được lưu dài hạn. Trang chứa thông tin cá nhân được yêu cầu không lưu vào bộ nhớ đệm.

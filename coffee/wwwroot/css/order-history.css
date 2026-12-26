@@ -51,3 +51,7 @@ body:has(.order-journal) {background:#f7f9fb}
     .journal-box :is(select,textarea,input) {font-size:16px}
     .journal-title,.journal-list li div {gap:6px}
 }
+
+.order-journal .member-order-items { list-style:none; padding:0; margin:12px 0; }
+.order-journal .member-order-items li { display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:10px 0; border-block-end:1px solid #dce4e4; overflow-wrap:anywhere; }
+.order-journal .member-order-items strong { flex-shrink:0; }

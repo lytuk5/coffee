@@ -322,6 +322,7 @@ a {
    TOAST NOTIFICATIONS
    ========================================================== */
 .toast-container {
+    pointer-events: none;
     position: fixed;
     top: 90px;
     right: 24px;
@@ -354,6 +355,23 @@ a {
 
 .toast-success {
     border-left-color: var(--color-success);
+}
+
+/* Keep the confirmation in the gap below the heading, even as it fades. */
+.cart-heading:has(+ .cart-confirmation) { margin-bottom: 4px; }
+.cart-confirmation { margin-bottom: 8px; }
+.cart-confirmation .toast-success {
+    width: fit-content;
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px 9px;
+    font-size: 13px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    background: #eaf8f0;
+    color: #10543f;
+    box-shadow: none;
+    transform: none;
 }
 
 .toast-error {

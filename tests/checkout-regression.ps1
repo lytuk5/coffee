@@ -112,6 +112,7 @@ $html = (Get-Page '/Cart').Content
 $key = Read-Field $html 'key'
 function Assert-CartQuantity($action, $fields, $expected) {
     $fields.key = $key
+    $fields.revision = Read-Field (Get-Page '/Cart').Content 'revision'
     $fields.__RequestVerificationToken = Read-Field $html '__RequestVerificationToken'
     $response = Invoke-WebRequest "$base/Cart/$action" -Method POST -WebSession $client -Body $fields -Headers @{ 'X-Cart-Update' = '1' }
     if ($fields.quantity -eq 6) {
@@ -165,7 +166,12 @@ $orderHtml = [Net.WebUtility]::HtmlDecode($order.Content)
 if ($orderHtml -notmatch 'Thanh toán chuyển khoản' -or $orderHtml -notmatch 'Nội dung chuyển khoản' -or
     $orderHtml -notmatch 'Số tiền</dt><dd>211\.110' -or $orderHtml -match 'ConfirmDemoPayment|VietQR') { throw 'Missing order or transfer instructions with payable amount' }
 if ((Invoke-TestSql $checkStock) -ne '4') { throw 'Checkout failed to deduct stock' }
-$id = Read-Field $order.Content 'id'
+function Read-PaymentOrder($page) {
+    $match = [regex]::Match($page.Content, 'data-check="/Orders/PaymentStatus/([0-9a-f]{32})')
+    if (!$match.Success) { throw 'Expected payment status URL with order ID' }
+    $match.Groups[1].Value
+}
+$id = Read-PaymentOrder $order
 if ($id -notmatch '^[a-f0-9]{32}$') { throw 'Unexpected order identifier' }
 if ($Guest) {
     $ownerCheck = "SELECT CASE WHEN CustomerAccountId IS NULL AND LEN(CustomerKey)=64 AND LoyaltyDiscountPercent=0 AND LoyaltyDiscountAmount=0 AND LoyaltyOrdersUsed=0 AND TotalAmount=211110 THEN 1 ELSE 0 END FROM Orders WHERE Id='$id';"
@@ -192,7 +198,7 @@ foreach ($part in ($recipient -split ' · ')) {
     if (!$part -or !$orderHtml.Contains($part)) { throw 'Missing transfer recipient field' }
 }
 $summary = [Net.WebUtility]::HtmlDecode((Get-Page '/Orders').Content)
-if ($summary -notmatch 'Regression Receiver' -or !$summary.Contains("/Orders/Payment/$id") -or $summary -notmatch 'Thanh toán ngay') {
+if ($summary -match 'Regression Receiver' -or !$summary.Contains('R*** R***') -or !$summary.Contains("/Orders/Payment/$id") -or $summary -notmatch 'Xem thông tin chuyển khoản') {
     throw 'Missing payment link in order history'
 }
 $utcCheck = "SELECT CASE WHEN ABS(DATEDIFF(second, CreatedAtUtc, SYSUTCDATETIME())) < 120 THEN 1 ELSE 0 END FROM Orders WHERE Id='$id';"
@@ -251,7 +257,7 @@ if ($originalSize -notmatch '^\d+$') { throw 'Seed item must have the selected v
 try {
     $null = Invoke-TestSql "DELETE FROM MenuSizes WHERE $variant;"
     $rejected = Submit-Checkout $checkoutWithSize
-    if ([Net.WebUtility]::HtmlDecode($rejected.Content) -notmatch 'Kích cỡ của món') { throw 'Checkout accepted a removed size' }
+    if ([Net.WebUtility]::HtmlDecode($rejected.Content) -notmatch "Size $size đã ngừng bán") { throw 'Checkout accepted a removed size' }
     if ((Invoke-TestSql $checkStock) -ne '5') { throw 'Removed size checkout touched stock' }
 } finally {
     $null = Invoke-TestSql "IF NOT EXISTS (SELECT 1 FROM MenuSizes WHERE $variant) INSERT INTO MenuSizes (MenuItemId, Label, Price) VALUES (N'$item', N'$size', 345678);"
@@ -259,7 +265,7 @@ try {
 
 if (!$Webhook -and !$Guest -and !$env:BankTransfer__WebhookApiKey) {
     $placed = Submit-Checkout (Get-Page '/Cart/Checkout')
-    $manualId = Read-Field $placed.Content 'id'
+    $manualId = Read-PaymentOrder $placed
     if ($manualId -notmatch '^[0-9a-f]{32}$' -or $placed.Content -notmatch '/Orders/TransferQr') { throw 'Missing real QR' }
     if ($placed.Content -notmatch 'ReportTransfer') { throw 'Missing report button' }
     foreach ($n in 1..2) { $null = Submit '/Orders/ReportTransfer' $placed.Content @{id=$manualId} }
@@ -295,7 +301,7 @@ if ($Webhook) {
     }
 
     $placed = Submit-Checkout (Get-Page '/Cart/Checkout')
-    $pendingId = Read-Field $placed.Content 'id'
+    $pendingId = Read-PaymentOrder $placed
     if ($pendingId -notmatch '^[0-9a-f]{32}$') { throw 'Missing pending transfer order' }
     $total = [int](Invoke-TestSql "SELECT TotalAmount FROM Orders WHERE Id='$pendingId'")
     $payment = @{
@@ -345,7 +351,7 @@ if ($Webhook) {
     $detail = Get-Page "/Menu/Details/$item"
     $checkout = Submit '/Cart/Add' $detail.Content @{ itemId = $item; size = $size; quantity = 1; buyNow = 'true' }
     $placed = Submit-Checkout $checkout
-    $cancelledId = Read-Field $placed.Content 'id'
+    $cancelledId = Read-PaymentOrder $placed
     if ($cancelledId -notmatch '^[0-9a-f]{32}$' -or $cancelledId -eq $pendingId) { throw 'Missing second transfer order' }
     $null = Submit '/Orders/Cancel' $placed.Content @{ id = $cancelledId; page = 1 }
     $stockBeforeLatePayment = Invoke-TestSql $checkStock

@@ -353,6 +353,14 @@ body:has(#loyalty-dialog[open]) { overflow: hidden; }
     .header-container .nav-btn { padding: 6px 8px; font-size: 13px; }
 }
 
+@media (min-width: 769px) and (max-width: 1010px) {
+    #main-header .main-nav .nav-btn svg { display: none; }
+    #main-header .main-nav .nav-btn { padding-inline: 5px; }
+    #main-header .header-container { width: 100%; padding-inline: 8px; }
+    #main-header .nav-logout { gap: 4px; }
+    #main-header .nav-logout .nav-login { padding-inline: 6px; }
+}
+
 @media (max-width: 940px) {
     .admin-orders .order-info { grid-template-columns: minmax(0, 1fr); gap: 10px; }
     .admin-orders .order-payment { border-left: 0; border-top: 1px solid var(--color-border); padding: 10px 0 0; }

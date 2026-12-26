@@ -1,25 +1,15 @@
 namespace CafeDuaHau.Models;
 
-public class MenuItem
+public partial class MenuItem
 {
-    public string Id { get; set; } = "";
-    public string Name { get; set; } = "";
-    public string Description { get; set; } = "";
-    public string CategoryId { get; set; } = "";
+    public const string PlaceholderImage = "/images/menu/placeholder.svg";
+
+    public MenuItem()
+    {
+        Id = Name = Description = CategoryId = ImageUrl = "";
+    }
+
     public bool HasDrinkOptions => CategoryId != "banh";
-
-    /// <summary>Giá (VNĐ) khi món không có size.</summary>
-    public int Price { get; set; }
-
-    /// <summary>Danh sách size. Nếu có thì dùng giá theo size.</summary>
-    public List<MenuSize> Sizes { get; set; } = new();
-
-    public string ImageUrl { get; set; } = "";
-    public bool IsSoldOut { get; set; }
-    public bool IsPaused { get; set; }
-    public int? StockQuantity { get; set; }
-    public bool IsHot { get; set; }
-    public int? DiscountPercent { get; set; }
 
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public bool IsAvailable => !IsPaused && !IsSoldOut;

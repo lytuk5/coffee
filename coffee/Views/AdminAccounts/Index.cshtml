@@ -1,0 +1,190 @@
+@model AccountDirectory
+@using CafeDuaHau.Services
+@{
+    ViewData["Title"] = "Quản lý tài khoản";
+    var first = (Model.Page - 1) * AccountDirectory.PageSize;
+    var start = Math.Max(1, Math.Min(Model.Page - 2, Model.Pages - 4));
+    string? PageUrl(int page) => Url.Action("Index", new { q = Model.Query, state = Model.State, sort = Model.Sort, page });
+    string? DetailsUrl(Guid id) => Url.Action("Details", new { id, q = Model.Query, state = Model.State, sort = Model.Sort, page = Model.Page });
+}
+<section class="od accounts-board" aria-labelledby="accounts-heading">
+    <div class="od-heading">
+        <h1 id="accounts-heading">Quản lý tài khoản</h1>
+        <a class="od-button" asp-controller="Account" asp-action="Audit">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM9 8h6m-6 4h6m-6 4h4"/></svg>Nhật ký bảo mật
+        </a>
+    </div>
+    <nav class="od-stats" aria-label="Lọc tài khoản khách hàng">
+        @foreach (var (key, label, count, icon) in new[] {
+            ("", "Tất cả", Model.Total, "M16 21v-2a6 6 0 0 0-6-6H8a6 6 0 0 0-6 6v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 3a4 4 0 0 1 0 8m1 3q4 1 4 7"),
+            ("active", "Hoạt động", Model.Total - Model.Locked, "M2 12h5L10 3l5 18 3-9h4"),
+            ("locked", "Đã khóa", Model.Locked, "M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1m2 0V7a5 5 0 1 1 10 0v3") })
+        {
+            <a asp-action="Index" asp-route-q="@Model.Query" asp-route-state="@key" asp-route-sort="@Model.Sort"
+               aria-current="@((Model.State ?? "") == key ? "page" : null)">
+                @label<strong>@count</strong>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="@icon"/></svg>
+            </a>
+        }
+        <a class="new-this-month" asp-action="Index" asp-route-q="@Model.Query" asp-route-state="new" asp-route-sort="@Model.Sort"
+           aria-current="@(Model.State == "new" ? "page" : null)">@Model.New mới tháng này</a>
+    </nav>
+    <div class="directory-bar">
+        <form id="member-search" method="get" asp-action="Index">
+            <label class="member-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                <input type="search" name="q" value="@Model.Query" maxlength="100" placeholder="Tên đăng nhập, họ tên hoặc số điện thoại" aria-label="Tìm theo tên đăng nhập, họ tên hoặc số điện thoại" />
+            </label>
+            @if (Model.State != null) { <input type="hidden" name="state" value="@Model.State" /> }
+            <select name="sort" aria-label="Sắp xếp theo" data-auto-submit>
+                @foreach (var (value, text) in new[] { ("", "Tên đăng nhập A–Z"), ("orders", "Nhiều đơn nhất"), ("spending", "Chi tiêu cao nhất"), ("recent", "Đăng ký mới nhất"), ("oldest", "Đăng ký lâu nhất"), ("login", "Đăng nhập gần nhất") })
+                {
+                    <option value="@value" selected="@((Model.Sort ?? "") == value)">@text</option>
+                }
+            </select>
+            <button class="od-button od-primary">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Tìm kiếm
+            </button>
+        </form>
+        <form asp-action="Export" method="post" class="member-export">
+            <input type="hidden" name="q" value="@Model.Query" />
+            <input type="hidden" name="state" value="@Model.State" />
+            <input type="hidden" name="sort" value="@Model.Sort" />
+            <button class="od-button" aria-label="Xuất Excel theo bộ lọc" title="Xuất Excel theo bộ lọc (@Model.Matching tài khoản)" disabled="@(Model.Matching == 0)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5"/></svg>
+            </button>
+        </form>
+    </div>
+    @if (Model.State != null || Model.Query != null || Model.Sort != null)
+    {
+        <div class="directory-active">
+            <span>@Model.Matching tài khoản @(Model.State == "new" ? "mới trong tháng" : "phù hợp")</span>
+            <a class="od-clear" asp-action="Index">Xóa lọc</a>
+        </div>
+    }
+    @if (Model.Accounts.Count == 0)
+    {
+        <p class="od-empty od-frame" role="status">@(Model.Query != null ? "Không tìm thấy tài khoản phù hợp." :
+            Model.State == "locked" ? "Không có tài khoản bị khóa." : "Chưa có tài khoản khách hàng trong danh sách này.")</p>
+    }
+    else
+    {
+        <div class="od-frame">
+            <table class="od-table" aria-label="Tài khoản khách hàng">
+                <thead><tr><th>Tên đăng nhập</th><th>Số điện thoại</th><th>Đơn hàng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                <tbody>
+                @foreach (var account in Model.Accounts)
+                {
+                    <tr>
+                        <td class="member-name">
+                            <a href="@DetailsUrl(account.Id)">
+                                <span class="member-initial" aria-hidden="true">@char.ToUpperInvariant(account.UserName.FirstOrDefault())</span>
+                                <span><b>@account.UserName</b>
+                                    @if (account.FullName != null) { <small>@account.FullName</small> }
+                                    @if (Model.Sort is "recent" or "oldest" or "login")
+                                    {
+                                        var date = Model.Sort == "login" ? account.LastLoginUtc : account.RegisteredAtUtc;
+                                        <small>@(Model.Sort == "login" ? "Đăng nhập" : "Đăng ký") · @(date?.AddHours(7).ToString("dd/MM/yyyy") ?? "Chưa ghi nhận")</small>
+                                    }
+                                </span>
+                            </a>
+                        </td>
+                        <td class="member-phone">
+                            @if (string.IsNullOrWhiteSpace(account.PhoneNumber)) { <text>Chưa có</text> }
+                            else
+                            {
+                                <span>@Privacy.Phone(account.PhoneNumber)</span>
+                                <button type="button" data-copy-phone="@account.Id" data-url="@Url.Action("Phone")"
+                                        title="Sao chép số điện thoại đầy đủ" aria-label="Sao chép số điện thoại của @account.UserName">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1"/></svg>
+                                </button>
+                            }
+                        </td>
+                        <td class="member-orders">@account.OrderCount đơn<small title="Tổng chi tiêu của đơn đã giao, trừ đơn hoàn tiền">@Money.Format(account.Spending)</small></td>
+                        <td class="od-state">
+                            <span class="od-pill @(account.IsLocked ? "od-Cancelled" : "od-Delivered")">@(account.IsLocked ? "Đã khóa" : "Hoạt động")</span>
+                            @if (account.Online) { <small class="member-online" title="Đang kết nối chat khi tải trang">Đang trực tuyến</small> }
+                            @if (account.IsLocked && account.LockedUntilUtc is DateTime until)
+                            {
+                                <small>Đến @until.AddHours(7).ToString("dd/MM HH:mm")</small>
+                            }
+                        </td>
+                        <td class="od-actions">
+                            <div>
+                                <a class="od-button" href="@DetailsUrl(account.Id)" aria-label="Chi tiết tài khoản @account.UserName">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.3"/></svg>Chi tiết
+                                </a>
+                                @foreach (var action in account.IsLocked ? new[] { "Unlock" } : new[] { "LogoutAll", "Lock" })
+                                {
+                                    var label = action switch { "Lock" => "Khóa", "Unlock" => "Mở khóa", _ => "Buộc đăng xuất" };
+                                    var dialogId = $"{action}-{account.Id:N}";
+                                    <button class="od-button" type="button" data-operation="@action" data-show-dialog="@dialogId"
+                                            aria-haspopup="dialog" aria-label="@label tài khoản @account.UserName">
+                                        @if (action != "LogoutAll")
+                                        {
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="@(action == "Lock" ? "M7 10V7a5 5 0 1 1 10 0v3" : "M7 10V7a5 5 0 1 1 10 0")"/></svg>
+                                        }
+                                        else
+                                        {
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></svg>
+                                        }@label
+                                    </button>
+                                    <dialog class="od-detail access-confirm" id="@dialogId" aria-labelledby="title-@dialogId">
+                                        <h2 id="title-@dialogId">@label tài khoản @account.UserName?</h2>
+                                        <p>@(action switch {
+                                            "Lock" => "Khách sẽ bị đăng xuất trên mọi thiết bị. Đơn hàng và điểm tích lũy vẫn được giữ nguyên.",
+                                            "Unlock" => "Khách có thể đăng nhập lại bằng mật khẩu hiện tại. Các phiên cũ vẫn hết hiệu lực.",
+                                            _ => "Kết thúc phiên của khách trên tất cả thiết bị. Khách vẫn có thể đăng nhập lại."
+                                        })</p>
+                                        @if (action == "Unlock" && account.LockReason != null) { <p>Lý do khóa · @account.LockReason</p> }
+                                        <form asp-action="@action" method="post">
+                                            <input type="hidden" name="id" value="@account.Id" />
+                                            <input type="hidden" name="version" value="@account.LoginVersion" />
+                                            <input type="hidden" name="q" value="@Model.Query" />
+                                            <input type="hidden" name="state" value="@Model.State" />
+                                            <input type="hidden" name="sort" value="@Model.Sort" />
+                                            <input type="hidden" name="page" value="@Model.Page" />
+                                            @if (action == "Lock")
+                                            {
+                                                <label>Lý do khóa (khách sẽ thấy khi đăng nhập)<textarea name="reason" rows="3" maxlength="300" required placeholder="Nhập lý do để thông báo cho khách"></textarea></label>
+                                                <label>Thời hạn khóa
+                                                    <select name="hours" required>
+                                                        <option value="0">Đến khi mở khóa thủ công</option>
+                                                        <option value="1">1 giờ</option>
+                                                        <option value="24">24 giờ</option>
+                                                        <option value="168">7 ngày</option>
+                                                        <option value="720">30 ngày</option>
+                                                    </select>
+                                                </label>
+                                            }
+                                            <div class="od-detail-actions">
+                                                <button class="od-button" formmethod="dialog" formnovalidate data-dismiss-access autofocus>Hủy</button>
+                                                <button type="submit" class="od-button @(action == "Lock" ? "lock-confirm" : "od-primary")">@label</button>
+                                            </div>
+                                        </form>
+                                    </dialog>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+            <footer class="od-footer">
+                <span>Hiển thị @(first + 1)–@(first + Model.Accounts.Count) trong @Model.Matching tài khoản</span>
+                <nav aria-label="Trang tài khoản">
+                    <a href="@(Model.Page > 1 ? PageUrl(Model.Page - 1) : null)" aria-disabled="@(Model.Page == 1 ? "true" : "false")" aria-label="Trang trước"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></a>
+                    @for (var n = start; n <= Math.Min(Model.Pages, start + 4); n++)
+                    {
+                        <a href="@PageUrl(n)" aria-current="@(n == Model.Page ? "page" : null)">@n</a>
+                    }
+                    <a href="@(Model.Page < Model.Pages ? PageUrl(Model.Page + 1) : null)" aria-disabled="@(Model.Page == Model.Pages ? "true" : "false")" aria-label="Trang sau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></a>
+                </nav>
+            </footer>
+        </div>
+    }
+    <p class="copy-feedback" role="status" hidden></p>
+</section>
+@section Scripts {
+    <script src="~/js/admin-accounts.js" asp-append-version="true" defer></script>
+}

@@ -2,9 +2,7 @@
     var chatAdmin = User.IsInRole("Admin");
 }
 <div class="cafe-chat" data-cafe-chat data-role="@(chatAdmin ? "admin" : "customer")" data-hub="@Url.Content("~/cafe-chat")">
-    <div class="chat-notice-area" aria-live="polite">
-        <button class="chat-notice" type="button" data-chat-notice hidden></button>
-    </div>
+    <span class="chat-announcement" role="status" aria-atomic="true"></span>
     <section class="chat-panel" id="cafe-chat-panel" aria-labelledby="cafe-chat-title" hidden>
         <header class="chat-header">
             <h2 id="cafe-chat-title">@(chatAdmin ? "Trò chuyện với khách" : "Trò chuyện với quán") <span class="chat-count" data-chat-count hidden></span></h2>
@@ -29,6 +27,6 @@
     <button class="chat-launcher" type="button" data-chat-open aria-label="Mở trò chuyện"
             aria-controls="cafe-chat-panel" aria-expanded="false">
         <span aria-hidden="true">💬</span>
-        <span class="chat-unread" data-chat-unread hidden></span>
+        <span class="chat-unread" data-chat-unread data-chat-notice hidden></span>
     </button>
 </div>

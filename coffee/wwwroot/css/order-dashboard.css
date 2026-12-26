@@ -66,7 +66,7 @@ body { background:linear-gradient(180deg,#fff3e9 0,#fcfaf6 245px,#f7f9f7 580px) 
 .od-controls fieldset { min-width:0; flex:1 0 100%; padding:5px; border:1px solid var(--line); border-radius:6px; }
 .od-controls fieldset label { display:block; font-size:12px; overflow-wrap:anywhere; }
 .od-controls fieldset input { width:5em; min-height:32px; }
-.od-controls fieldset small { display:block; max-width:24em; color:var(--muted); }
+.od-controls fieldset small { display:block; max-width:24em; white-space:normal; overflow-wrap:anywhere; color:var(--muted); }
 .od-actions .od-button,.od-controls .od-button { padding:4px 7px; min-height:27px; font-size:12px; font-weight:500; border-radius:6px; }
 .od .od-next { background:#f0faf5; color:#09573e; border-color:#94bba9; }
 .od .od-cancel { color:#a32c32; }
@@ -144,6 +144,8 @@ body { background:linear-gradient(180deg,#fff3e9 0,#fcfaf6 245px,#f7f9f7 580px) 
     .od-filter { gap:8px; }
     .od-filter select,.od-filter select[name=payment] { flex:1 1 42%; font-size:12px; padding:0 5px; }
     .od-filter button { flex:1 1 68%; }
+    .od-filter:has(select[name=payment]) select[name=payment] { flex:1 1 200px; }
+    .od-filter:has(select[name=payment]) select[name=stage] { flex:1 1 134px; }
     .od-table tbody,.od-detail .order-info { grid-template-columns:1fr; }
     .od-detail { padding:15px; }
     .od-detail .order-item-table :is(td,th) { padding:5px; font-size:12px; }

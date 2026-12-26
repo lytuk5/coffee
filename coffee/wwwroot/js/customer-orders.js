@@ -39,6 +39,10 @@
         }
     }
     const interval = setInterval(tick, 1000);
+    window.addEventListener("account-ended", () => {
+        leaving = true;
+        clearInterval(interval);
+    }, { once: true });
     tick();
     let pending = false;
     async function check() {

@@ -8,7 +8,6 @@ using OtpNet;
 
 namespace CafeDuaHau.Services;
 
-public sealed record SecurityEvent(DateTime OccurredUtc, string Actor, string Activity, string Outcome);
 public sealed record FactorSetup(string? Image, string? Token, string? Recovery, bool Enabled);
 
 public sealed class AccountSecurity(CafeDbContext db, IDataProtectionProvider provider)

@@ -42,8 +42,10 @@ public partial class AccountController
         var previousId = GetResetId();
         var id = Guid.NewGuid();
         var normalized = form.UserName.Trim().ToUpperInvariant();
+        var now = DateTime.UtcNow;
         var customer = await database.CustomerAccounts.AsNoTracking().SingleOrDefaultAsync(account =>
             account.NormalizedUserName == normalized && account.PhoneNumber == form.PhoneNumber &&
+            (!account.IsLocked || account.LockedUntilUtc <= now) &&
             account.ExternalProvider == null && account.PasswordHash != "");
 
         if (customer is not null && requests.TryReserveSend(customer.PhoneNumber!))
@@ -80,9 +82,11 @@ public partial class AccountController
         }
 
         var passwordHash = new PasswordHasher<CustomerAccount>().HashPassword(new CustomerAccount { Id = request.CustomerId }, form.Password);
+        var now = DateTime.UtcNow;
         var updated = await database.CustomerAccounts
             .Where(account => account.Id == request.CustomerId && account.PasswordHash == request.PasswordHash &&
-                account.PhoneNumber == request.PhoneNumber && account.ExternalProvider == null)
+                account.PhoneNumber == request.PhoneNumber && (!account.IsLocked || account.LockedUntilUtc <= now) &&
+                account.ExternalProvider == null)
             .ExecuteUpdateAsync(change => change
                 .SetProperty(account => account.PasswordHash, passwordHash)
                 .SetProperty(account => account.LoginVersion, account => account.LoginVersion + 1));

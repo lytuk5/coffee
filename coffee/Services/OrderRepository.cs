@@ -75,17 +75,24 @@ public partial class OrderRepository(CafeDbContext database, Microsoft.AspNetCor
     public Order? Find(string id, OrderOwner owner) =>
         ForOwner(owner).AsNoTracking().SingleOrDefault(order => order.Id == id);
 
+    // Both the dashboard and the live notification use the same status definitions.
+    internal static OrderCounts CountOrders(IQueryable<Order> orders) =>
+        orders.GroupBy(o => 1).Select(g => new OrderCounts(
+            g.Count(), g.Count(o => o.Status == OrderStatus.Pending),
+            g.Count(o => o.Status == OrderStatus.Pending && o.PaymentMethod == "transfer" && o.TransferConfirmedAtUtc == null),
+            g.Count(o => o.Status == OrderStatus.Delivered),
+            g.Count(o => o.Status == OrderStatus.Pending && o.CancellationRequestId != null && o.CancellationDeniedUtc == null),
+            g.Count(o => (o.Status == OrderStatus.Pending || o.Status == OrderStatus.Preparing || o.Status == OrderStatus.Shipping)
+                && o.CancellationRequestId != null && o.CancellationDeniedUtc == null)))
+            .SingleOrDefault() ?? new OrderCounts(0, 0, 0, 0, 0, 0);
+
     public OrderDashboard Dashboard(string? keyword, int page, OrderStatus? stage, string? payment)
     {
         var orders = database.Orders.AsNoTracking();
         var deadline = DateTime.UtcNow.AddMinutes(-Order.PaymentMinutes);
         var review = AwaitingTransfer(orders).Where(o => o.ManualTransfer &&
             (o.TransferReportedAtUtc != null || (o.CreatedAtUtc ?? o.CreatedAt.AddHours(-7)) <= deadline));
-        var cancelCount = PendingCancellations(orders).Count();
-        var counts = orders.GroupBy(o => 1).Select(g => new OrderCounts(
-            g.Count(), g.Count(o => o.Status == OrderStatus.Pending),
-            g.Count(o => o.Status == OrderStatus.Pending && o.PaymentMethod == "transfer" && o.TransferConfirmedAtUtc == null),
-            g.Count(o => o.Status == OrderStatus.Delivered))).SingleOrDefault() ?? new OrderCounts(0,0,0,0);
+        var counts = CountOrders(orders);
         if (stage.HasValue) orders = orders.Where(o => o.Status == stage.Value);
         orders = payment switch
         {
@@ -113,7 +120,7 @@ public partial class OrderRepository(CafeDbContext database, Microsoft.AspNetCor
 
         var total = orders.Count();
         var result = GetPage(orders, page, OrderDashboard.PageSize, total);
-        return new(result.Orders, result.Page, result.PageCount, total, counts, keyword?.Trim(), stage, payment) { CancellationCount = cancelCount, NeedsReview = review.Count() };
+        return new(result.Orders, result.Page, result.PageCount, total, counts, keyword?.Trim(), stage, payment) { CancellationCount = counts.Cancellations, NeedsReview = review.Count() };
     }
 
     private (List<Order> Orders, int Page, int PageCount) GetPage(IQueryable<Order> orders, int page, int pageSize = 20, int? total = null)

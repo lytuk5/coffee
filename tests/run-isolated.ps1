@@ -34,8 +34,13 @@ try {
             $env:ASPNETCORE_URLS+=";https://localhost:$httpsPort"
             $probe="https://localhost:$httpsPort/Menu"
         }
-        $app=Start-Process dotnet -ArgumentList 'bin/Release/net10.0/do_an_1.dll' -WorkingDirectory $dir -WindowStyle Hidden -PassThru
+        sqlcmd -S '(localdb)\MSSQLLocalDB' -E -b -Q "CREATE DATABASE [$db]"
+        if ($LASTEXITCODE) { throw 'Cannot create the isolated database.' }
+        $app = $null
         try{
+            sqlcmd -S '(localdb)\MSSQLLocalDB' -E -b -I -f 65001 -d $db -i "$dir/Database/CafeDuaHau.sql"
+            if ($LASTEXITCODE) { throw 'Database First SQL setup failed.' }
+            $app=Start-Process dotnet -ArgumentList 'bin/Release/net10.0/do_an_1.dll' -WorkingDirectory $dir -WindowStyle Hidden -PassThru
             for($i=0;$i -lt 60;$i++){
                 if($app.HasExited -or $mock.HasExited){throw 'Server failed'}
                 try{$null=Invoke-WebRequest $probe -SkipCertificateCheck -TimeoutSec 5;break}catch{Start-Sleep -Milliseconds 350}
@@ -71,7 +76,7 @@ try {
             }
         }catch{$failed+=$case;Write-Warning "$case $_ $($_.ScriptStackTrace)"}
         finally{
-            if(!$app.HasExited){$app.Kill();$app.WaitForExit()}
+            if($app -and !$app.HasExited){$app.Kill();$app.WaitForExit()}
             sqlcmd -S '(localdb)\MSSQLLocalDB' -E -b -Q "IF DB_ID('$db') IS NOT NULL DROP DATABASE [$db]"
         }
     }

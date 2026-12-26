@@ -31,9 +31,12 @@ adapt("do_an_1.csproj",[
 adapt("Program.cs",[
     ['options.UseSqlServer(builder.Configuration.GetConnectionString("CafeDatabase"))','options.UseSqlite("Data Source="+Environment.GetEnvironmentVariable("QA_DB")+";Pooling=False")'],
     ["builder.Services.AddHostedService<TransferExpiry>();",'if (Environment.GetEnvironmentVariable("QA_PERSIST_KEYS") is string keys) builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keys)).SetApplicationName("Coffee-QA-Continuity"); else builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();'],
-    ["    database.Database.Migrate();",fs.readFileSync(path.join(__dirname,"seed.cs.txt"),"utf8")]
+    ["if (setupAdmin)", "using (var scope = app.Services.CreateScope()) {\n    var database = scope.ServiceProvider.GetRequiredService<CafeDbContext>();\n" +
+        fs.readFileSync(path.join(__dirname,"seed.cs.txt"),"utf8") + "\n}\nif (setupAdmin)"]
 ])
-adapt("Data/CafeDbContext.cs",[[/Latin1_General_100_CI_AS/g,"NOCASE"]])
+for (const file of ["SqliteMenu.cs","SqliteFixture.cs"])
+    fs.copyFileSync(path.join(root,"tests",file),path.join("app","Data",file))
+adapt("Data/CafeDbContext.cs",[["OnModelCreatingPartial(modelBuilder);", "OnModelCreatingPartial(modelBuilder); SqliteFixture.Configure(modelBuilder);"]])
 // SQLite has neither SQL Server collations nor accent-insensitive instr.
 // Compare only the small fixture catalog in memory, then retain SQL paging.
 adapt("Controllers/MenuController.cs",[
@@ -69,9 +72,7 @@ if(process.argv.includes("--synthetic-reviewer")) adapt("Controllers/AccountCont
     ['SignIn(admin.UserName, "admin",', 'SignIn(admin.UserName, secondReviewer ? "reviewer_qa" : "admin",']
 ])
 // Only the isolated copy gets a test clock and deterministic distances.
-const settingsFile=fs.readdirSync("app/Models",{recursive:true}).find(f=>path.basename(f)==="OnlineSettings.cs")
-assert(settingsFile)
-adapt(path.join("Models",settingsFile),[
+adapt("Models/Settings/OnlineSettings.cs",[
     ["IsOpen(TimeOnly.FromDateTime(DateTime.UtcNow.AddHours(7)))",
      'IsOpen(Environment.GetEnvironmentVariable("QA_CLOCK") is string clock ? TimeOnly.ParseExact(File.ReadAllText(clock), "HH:mm", System.Globalization.CultureInfo.InvariantCulture) : TimeOnly.FromDateTime(DateTime.UtcNow.AddHours(7)))']
 ])

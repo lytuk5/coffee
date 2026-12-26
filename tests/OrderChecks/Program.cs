@@ -6,8 +6,6 @@ using CafeDuaHau.Services;
 using CafeDuaHau.Controllers;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using System.Security.Claims;
@@ -19,27 +17,34 @@ void Check(bool ok, string name)
     if (!ok) throw new InvalidOperationException(name);
     Console.WriteLine("PASS " + name);
 }
-// Verify SQL Server migration metadata without opening a database connection.
+// Verify the scaffolded SQL Server model without opening a connection.
 using (var sqlModel = new CafeDbContext(new DbContextOptionsBuilder<CafeDbContext>()
     .UseSqlServer("Server=(localdb)\\MSSQLLocalDB;Database=CafeDuaHauTest_ModelOnly;Integrated Security=true").Options))
 {
-    Check(sqlModel.Database.GetMigrations().Contains("20261223000002_RefundAudit"), "refund audit migration registered");
-    var refundScript = sqlModel.GetService<IMigrator>().GenerateScript(
-        "20261222000004_OrderItemOriginalPrice", "20261223000002_RefundAudit");
-    Check(refundScript.Contains("CREATE TABLE RefundInstructions") && refundScript.Contains("[IsOutgoing]") &&
-        refundScript.Contains("[ChangeRequested]") && refundScript.Contains("[Kind]"), "SQL Server refund upgrade script");
-    var bonusScript = sqlModel.GetService<IMigrator>().GenerateScript(
-        "20261223000002_RefundAudit", "20261223000003_RegistrationBonusPoints");
-    Check(bonusScript.Contains("ALTER TABLE [CustomerAccounts] ADD [RegistrationBonusPoints] int NOT NULL DEFAULT 0") &&
-        bonusScript.Contains("ALTER TABLE [LoyaltySettings] ADD [RegistrationBonusPoints] int NOT NULL DEFAULT 0"),
-        "SQL Server defaults registration points to zero for existing accounts and settings");
-    var noticeScript = sqlModel.GetService<IMigrator>().GenerateScript(
-        "20261223000003_RegistrationBonusPoints", "20261223000004_RegistrationBonusNotification");
-    Check(noticeScript.Contains("ALTER TABLE [CustomerAccounts] ADD [RegistrationBonusNotified] bit NOT NULL"),
-        "SQL Server tracks the registration announcement separately from the gift");
-    Check(!sqlModel.Database.HasPendingModelChanges(), "SQL Server migration snapshot matches model");
-    Check(sqlModel.Database.GetMigrations().Contains("20261222000003_FreeShippingDiscount"), "free shipping migration registered");
+    var entities = sqlModel.Model.GetEntityTypes().ToList();
+    Check(!sqlModel.Database.GetMigrations().Any(), "Database First has no runtime migrations");
+    Check(entities.Count == 24 && entities.Sum(t => t.GetProperties().Count()) == 187 &&
+        entities.Sum(t => t.GetForeignKeys().Count()) == 14, "SQL Server schema coverage");
+    Check(sqlModel.Model.FindEntityType(typeof(CustomerAccount))?.FindProperty(nameof(CustomerAccount.IsLocked))
+        is { IsNullable: false, ClrType: var flagType } && flagType == typeof(bool), "non-nullable customer lock flag");
+    var member = new CustomerAccount { IsLocked = true };
+    var instant = DateTime.UtcNow;
+    Check(member.IsAccessLocked(instant), "lock without expiration");
+    member.LockedUntilUtc = instant;
+    Check(member.IsAccessLocked(instant.AddTicks(-1)) && !member.IsAccessLocked(instant), "lock ends exactly at its UTC deadline");
+    Check(entities.Single(t => t.ClrType == typeof(SavedAddress)).GetForeignKeys().Single().IsUnique == false,
+        "one customer may have multiple addresses");
+    Check(new[] { typeof(OnlineSettings), typeof(CustomerCart), typeof(DeliveryChange) }
+        .All(t => sqlModel.Model.FindEntityType(t)!.FindProperty("Revision")!.IsConcurrencyToken), "revision checks");
+    Check(sqlModel.RefundInstructions.Select(r => r.ChangeRequested).ToQueryString().Contains("[RefundInstructions]") &&
+          sqlModel.TransferReviews.Select(r => r.IsOutgoing).ToQueryString().Contains("[TransferReviews]") &&
+          sqlModel.OrderEvents.Select(r => r.Kind).ToQueryString().Contains("[OrderEvents]"), "refund audit mappings");
+    Check(sqlModel.CustomerAccounts.Select(c => new { c.RegistrationBonusPoints, c.RegistrationBonusNotified })
+          .ToQueryString().Contains("[RegistrationBonusNotified]"), "registration bonus mappings");
+    Check(sqlModel.Orders.Select(o => o.FreeShippingDiscount).ToQueryString().Contains("[FreeShippingDiscount]"),
+        "free shipping mapping");
 }
+Check(new SavedAddress().Id == Guid.Empty, "address form keeps drafts until saved");
 var shop = new OnlineSettings { Opens = new(22,0), Closes = new(2,0), PricePerKm = 5000, FreeKm = 2, Coupons = "SALE=10" };
 Check(shop.ReadVouchers()["sale"] == 10, "19 voucher case");
 Check(!shop.IsOpen(new(21,0)), "25 before open");
@@ -114,9 +119,23 @@ using var connection = new SqliteConnection("Data Source=:memory:");
 connection.Open();
 connection.CreateCollation("Latin1_General_100_CI_AS", StringComparer.OrdinalIgnoreCase.Compare);
 var options = new DbContextOptionsBuilder<CafeDbContext>().UseSqlite(connection).Options;
-using var db = new CafeDbContext(options);
+using var db = new FixtureContext(options);
 db.Database.EnsureCreated();
-db.Database.ExecuteSqlRaw("CREATE TABLE RefundInstructions(OrderId TEXT PRIMARY KEY,Recipient TEXT,Memo TEXT,IssuedUtc TEXT,IssuedBy TEXT,SentBy TEXT,OutgoingId INTEGER,OutgoingRef TEXT,ChangeRequested INTEGER DEFAULT 0); CREATE TABLE OrderEvents(Id INTEGER PRIMARY KEY,Kind TEXT,OrderId TEXT, Actor TEXT, Detail TEXT, IsRefund INTEGER DEFAULT 0, OccurredUtc TEXT DEFAULT CURRENT_TIMESTAMP); CREATE TABLE TransferReviews(TransactionId INTEGER,OrderId TEXT,Amount INTEGER,Expected INTEGER,Reason TEXT,IsOutgoing INTEGER DEFAULT 0,ReceivedUtc TEXT,Resolution TEXT,ResolvedUtc TEXT,ResolvedBy TEXT)");
+SqliteFixture.Seed(db);
+using (var tx = db.Database.BeginTransaction())
+{
+    var addressOwner = new CustomerAccount { UserName = "address-test", NormalizedUserName = "ADDRESS-TEST" };
+    var first = new SavedAddress { Customer = addressOwner, Address = "First", IsDefault = true };
+    var next = new SavedAddress { Customer = addressOwner, Address = "Second" };
+    db.AddRange(first, next);
+    db.SaveChanges();
+    db.ChangeTracker.Clear();
+    var saved = db.SavedAddresses.Where(a => a.CustomerId == addressOwner.Id).ToList();
+    Check(saved.Count == 2 && saved.All(a => a.Id != Guid.Empty) && saved.Count(a => a.IsDefault) == 1,
+        "multiple saved addresses have distinct generated keys and one default");
+    tx.Rollback();
+    db.ChangeTracker.Clear();
+}
 var repo = new OrderRepository(db);
 var account = Guid.NewGuid();
 db.CustomerAccounts.Add(new() { Id=account, UserName="demo" });
@@ -162,7 +181,7 @@ obsolete.Size="not-on-menu";
 limited.Items.Add(obsolete);
 var old=Seed(Cancelled);
 old.Items.AddRange([Line("a"), Line("b"), Line("c")]);
-// SQLite cannot generate identity values inside the composite owned key.
+// SQLite cannot generate identity values inside the composite key.
 int lineId=0;
 foreach (var entry in db.ChangeTracker.Entries<OrderItem>())
     entry.Property<int>("Id").CurrentValue=++lineId;
@@ -203,7 +222,7 @@ Check(repo.ReviewCancellation(manual.Id,request,true,false,false,true,"demo")==U
     repo.ReviewCancellation(manual.Id,request,true,false,true,true,"demo")==Updated,"33 stale statement review");
 // Compare the actual MVC action and its workbook on a fixed Vietnam day.
 {
-    using var revenueDb = new CafeDbContext(options);
+    using var revenueDb = new FixtureContext(options);
     using var isolatedSales = revenueDb.Database.BeginTransaction();
     var reportDay = new DateOnly(2024, 1, 1);
     var dayStart = new DateTime(2023, 12, 31, 17, 0, 0);
@@ -301,7 +320,7 @@ cart.Save([]);
 db.MenuItems.Where(i=>i.Id==item.Id).ExecuteUpdate(u=>u.SetProperty(i=>i.StockQuantity,2));
 controller.Reorder(old.Id);
 Check(cart.GetItems().Sum(i=>i.Quantity)==2,"04 shared stock across variants");
-using var second=new CafeDbContext(options);
+using var second=new FixtureContext(options);
 var stale=new CartService(accessor,second);
 var snapshot=stale.GetItems();
 cart.Save(Rows(7));
@@ -507,4 +526,14 @@ sealed class LookupClock(DateTimeOffset now) : TimeProvider
 {
     public DateTimeOffset Now { get; set; } = now;
     public override DateTimeOffset GetUtcNow() => Now;
+}
+
+
+sealed class FixtureContext(DbContextOptions<CafeDbContext> options) : CafeDbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        SqliteFixture.Configure(modelBuilder);
+    }
 }

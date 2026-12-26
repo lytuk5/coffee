@@ -39,12 +39,10 @@ public class StoreController(CafeDbContext db) : Controller
     {
         var latest = db.Orders.OrderByDescending(o => o.CreatedAt)
             .ThenByDescending(o => o.Id).Select(o => o.Id).FirstOrDefault() ?? "";
-        var active = db.Orders.Where(o => o.Status == OrderStatus.Pending ||
-            o.Status == OrderStatus.Preparing || o.Status == OrderStatus.Shipping);
-        var cancellations = active.Count(o => o.CancellationRequestId != null && o.CancellationDeniedUtc == null);
-        var pending = active.Count(o => o.Status == OrderStatus.Pending &&
-            (o.CancellationRequestId == null || o.CancellationDeniedUtc != null));
-        return Json(new { latest, pending, cancellations });
+        var counts = OrderRepository.CountOrders(db.Orders);
+        // The alert lists cancellations separately. The Pending filter includes them.
+        var pending = counts.Pending - counts.PendingWithCancellation;
+        return Json(new { latest, pending, cancellations = counts.Cancellations, counts });
     }
 }
 
@@ -57,7 +55,7 @@ public class AddressesController(CafeDbContext db, AddressLookup lookup) : Contr
     public IActionResult Index() => View(Mine.OrderByDescending(a => a.IsDefault).ToList());
 
     [HttpPost]
-    public async Task<IActionResult> Save(string? address, bool primary, Guid? id)
+    public async Task<IActionResult> Save(string? address, Guid? id)
     {
         address = address?.Trim() ?? "";
         var match = await lookup.Find(address, HttpContext.RequestAborted);
@@ -65,7 +63,6 @@ public class AddressesController(CafeDbContext db, AddressLookup lookup) : Contr
         {
             ViewData["DraftId"] = id ?? Guid.Empty;
             ViewData["DraftText"] = address.Length > 400 ? address[..400] : address;
-            ViewData["DraftPrimary"] = primary;
             ViewData["AddressError"] = match.Error ?? "Không tìm thấy điểm giao.";
             return View("Index", Mine.OrderByDescending(a => a.IsDefault).ToList());
         }
@@ -78,7 +75,7 @@ public class AddressesController(CafeDbContext db, AddressLookup lookup) : Contr
             TempData["Error"] = "Kiểm tra địa chỉ và giới hạn 10 địa chỉ.";
             return RedirectToAction(nameof(Index));
         }
-        if (primary && row?.IsDefault != true)
+        if (row?.IsDefault != true)
             Mine.Where(a => a.IsDefault).ExecuteUpdate(s => s.SetProperty(a => a.IsDefault, false));
         if (row == null)
         {
@@ -87,10 +84,10 @@ public class AddressesController(CafeDbContext db, AddressLookup lookup) : Contr
         }
         row.DeliveryPin = match.Pin;
         row.Address = address;
-        row.IsDefault = primary || current.Count == 0 || row.IsDefault;
+        row.IsDefault = true;
         db.SaveChanges();
         tx.Commit();
-        TempData["Success"] = "Đã lưu địa chỉ.";
+        TempData["Success"] = "Đã lưu làm địa chỉ mặc định.";
         return RedirectToAction(nameof(Index));
     }
 

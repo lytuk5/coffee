@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace CafeDuaHau.Controllers;
@@ -23,11 +22,32 @@ public partial class AccountController(CafeDbContext database, CartService cart,
         if (!User.IsInRole("Customer")) return Forbid();
         var id = CustomerIdentity.GetId(User);
         var account = database.CustomerAccounts.Where(c => c.Id == id)
-            .Select(c => new { c.PhoneNumber, c.RegistrationBonusPoints }).Single();
+            .Select(c => new { c.FullName, c.PhoneNumber, c.RegistrationBonusPoints }).Single();
+        ViewData["FullName"] = account.FullName;
         ViewData["Phone"] = Privacy.Phone(account.PhoneNumber);
         ViewData["RegistrationBonusPoints"] = account.RegistrationBonusPoints;
         ViewData["Points"] = orders.GetPoints(id);
         return PartialView("_Profile", database.LoyaltySettings.AsNoTracking().Single());
+    }
+
+    [HttpPost, Authorize(Roles = "Customer")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> UpdateFullName([FromForm] string? fullName, CancellationToken cancellationToken)
+    {
+        if (!Request.HasFormContentType || !Request.Form.ContainsKey(nameof(fullName)) || !ModelState.IsValid)
+            return BadRequest();
+        fullName = string.IsNullOrWhiteSpace(fullName) ? null : fullName.Trim();
+        if (fullName != null && (fullName.Length > 100 || Regex.IsMatch(fullName, @"[\p{Cc}\p{Zl}\p{Zp}]")))
+            return BadRequest(new { message = "Vui lòng nhập họ và tên trên một dòng, tối đa 100 ký tự." });
+
+        var id = CustomerIdentity.GetId(User);
+        var now = DateTime.UtcNow;
+        if (!long.TryParse(User.FindFirstValue(CustomerIdentity.LoginVersionClaim) ?? "0", out var version))
+            return Unauthorized();
+        var updated = await database.CustomerAccounts
+            .Where(c => c.Id == id && c.LoginVersion == version && (!c.IsLocked || c.LockedUntilUtc <= now))
+            .ExecuteUpdateAsync(change => change.SetProperty(c => c.FullName, fullName), cancellationToken);
+        return updated == 1 ? Ok(new { fullName }) : Unauthorized();
     }
 
     [HttpPost, Authorize(Roles = "Customer")]
@@ -51,6 +71,7 @@ public partial class AccountController(CafeDbContext database, CartService cart,
     }
 
     [HttpPost]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [EnableRateLimiting("account-login")]
     public async Task<IActionResult> Login(LoginForm form)
     {
@@ -85,8 +106,16 @@ public partial class AccountController(CafeDbContext database, CartService cart,
                 .SingleOrDefaultAsync(account => account.NormalizedUserName == normalized);
             if (customer is not null && customer.PasswordHash.Length > 0 && PasswordMatches(customer, customer.PasswordHash, form.Password))
             {
-                await SignIn(customer.UserName, customer.Id.ToString("N"), "Customer", customer.LoginVersion);
-                return SignedInDestination(form.ReturnUrl, isAdmin: false);
+                var now = DateTime.UtcNow;
+                if (customer.IsAccessLocked(now))
+                {
+                    // Only show the customer's own lock reason after the password has been verified.
+                    var notice = LoginLockNotice.Create(customer.LockReason, customer.LockedUntilUtc);
+                    ViewData["LoginLock"] = notice;
+                    ModelState.AddModelError("", notice.Title + ".");
+                    return AccountView(nameof(Login), form);
+                }
+                return await SignInCustomer(customer, form.ReturnUrl);
             }
         }
 
@@ -107,49 +136,27 @@ public partial class AccountController(CafeDbContext database, CartService cart,
         if (User.Identity?.IsAuthenticated == true)
             return SignedInDestination(form.ReturnUrl, User.IsInRole("Admin"));
 
-        if (!ModelState.IsValid)
-            return AccountView(nameof(Register), form);
+        var customer = await CustomerRegistration.TryCreateAsync(database, form, ModelState, HttpContext.RequestAborted);
+        if (customer == null) return AccountView(nameof(Register), form);
+        return await SignInCustomer(customer, form.ReturnUrl);
+    }
 
-        var name = form.UserName.Trim();
-        var normalized = name.ToUpperInvariant();
-        if (!Regex.IsMatch(name, @"\A[A-Za-z0-9_.-]{3,64}\z"))
-            ModelState.AddModelError(nameof(form.UserName), "Tên đăng nhập phải có 3–64 ký tự gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang.");
-        if (form.Password.Length < 8 || string.IsNullOrWhiteSpace(form.Password))
-            ModelState.AddModelError(nameof(form.Password), "Mật khẩu phải có ít nhất 8 ký tự.");
-        if (normalized == AdminSetup.UserName.ToUpperInvariant())
-            ModelState.AddModelError(nameof(form.UserName), "Tên đăng nhập đã được sử dụng.");
-        if (!ModelState.IsValid)
-            return AccountView(nameof(Register), form);
-
-        var customer = new CustomerAccount
+    private async Task<IActionResult> SignInCustomer(CustomerAccount customer, string? returnUrl)
+    {
+        var now = DateTime.UtcNow;
+        // A lock or password change since credential validation revokes this sign-in.
+        var changed = await database.CustomerAccounts
+            .Where(c => c.Id == customer.Id && c.LoginVersion == customer.LoginVersion &&
+                (!c.IsLocked || c.LockedUntilUtc <= now))
+            .ExecuteUpdateAsync(update => update.SetProperty(c => c.LastLoginUtc,
+                c => c.LastLoginUtc > now ? c.LastLoginUtc : now), HttpContext.RequestAborted);
+        if (changed != 1)
         {
-            UserName = name,
-            NormalizedUserName = normalized,
-            PhoneNumber = form.PhoneNumber,
-            RegistrationBonusPoints = await database.LoyaltySettings
-                .Select(rule => rule.RegistrationBonusPoints).SingleAsync(HttpContext.RequestAborted)
-        };
-        customer.PasswordHash = new PasswordHasher<CustomerAccount>().HashPassword(customer, form.Password);
-        database.CustomerAccounts.Add(customer);
-        try
-        {
-            await database.SaveChangesAsync();
+            ModelState.AddModelError("", "Tài khoản vừa thay đổi. Vui lòng đăng nhập lại.");
+            return AccountView(nameof(Login), new LoginForm { UserName = customer.UserName, ReturnUrl = returnUrl });
         }
-        catch (DbUpdateException error) when (
-            error.InnerException is SqlException { Number: 2601 or 2627 } ||
-            database.Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
-        {
-            // Let the unique index arbitrate simultaneous submissions. Do not
-            // misreport an unrelated database failure as a duplicate user.
-            if (!await database.CustomerAccounts.AsNoTracking().AnyAsync(
-                account => account.NormalizedUserName == normalized, HttpContext.RequestAborted))
-                throw;
-            ModelState.AddModelError(nameof(form.UserName), "Tên đăng nhập đã được sử dụng.");
-            return AccountView(nameof(Register), form);
-        }
-
         await SignIn(customer.UserName, customer.Id.ToString("N"), "Customer", customer.LoginVersion);
-        return SignedInDestination(form.ReturnUrl, isAdmin: false);
+        return SignedInDestination(returnUrl, isAdmin: false);
     }
 
     [Authorize]

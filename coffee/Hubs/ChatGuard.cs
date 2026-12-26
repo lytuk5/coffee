@@ -30,6 +30,8 @@ public sealed class ChatGuard : IHubFilter, IDisposable
         return next(connection, error);
     }
 
+    public bool IsOnline(string account) => live.Values.Any(connection => connection.Account == account);
+
     public void Disconnect(string account, string? session = null)
     {
         foreach (var connection in live.Values)
@@ -65,7 +67,7 @@ public sealed class ChatGuard : IHubFilter, IDisposable
         var customerId = admin ? Guid.Empty : Guid.Parse(id);
         long? version = admin
             ? await db.AdminAccounts.Where(a => a.UserName == CafeDuaHau.Services.AdminSetup.UserName).Select(a => (long?)a.LoginVersion).SingleOrDefaultAsync()
-            : await db.CustomerAccounts.Where(c => c.Id == customerId).Select(c => (long?)c.LoginVersion).SingleOrDefaultAsync();
+            : await db.CustomerAccounts.Where(c => c.Id == customerId && (!c.IsLocked || c.LockedUntilUtc <= DateTime.UtcNow)).Select(c => (long?)c.LoginVersion).SingleOrDefaultAsync();
         if (version == null || user.FindFirstValue(admin ? AdminAccount.LoginVersionClaim :
                 CafeDuaHau.Services.CustomerIdentity.LoginVersionClaim) != version.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))
         {

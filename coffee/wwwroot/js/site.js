@@ -6,17 +6,84 @@
     "use strict";
 
     const {viewScope, scopeUrl, home} = document.body.dataset;
+    const lockTemplate = document.getElementById("session-lock-template");
+    const lockedOnLoad = lockTemplate?.dataset.lockScope;
+    const customerScope = lockedOnLoad || (lockTemplate && viewScope);
+    const lockChannel = customerScope && "BroadcastChannel" in window
+        ? new BroadcastChannel("coffee-lock-" + customerScope) : null;
     let leavingAccount = false;
+    let checkTimer;
+
+    function leaveAccount() {
+        leavingAccount = true;
+        clearInterval(checkTimer);
+        document.body.dataset.accountChanged = "true";
+        window.dispatchEvent(new Event("account-ended"));
+        document.body.replaceChildren();
+        try { sessionStorage.removeItem("coffee.checkoutDraft"); } catch {}
+    }
+
+    function showSessionLock(locked, broadcast = true) {
+        if (leavingAccount || !customerScope || locked?.scope !== customerScope) return;
+        const dialog = lockTemplate.content.querySelector("dialog").cloneNode(true);
+        const {reason, untilUtc} = locked.notice;
+        dialog.querySelector(".login-lock-reason").textContent = reason;
+        const time = dialog.querySelector("time");
+        if (untilUtc) {
+            const date = new Date(untilUtc);
+            const local = new Intl.DateTimeFormat("vi-VN", {
+                timeZone: "Asia/Ho_Chi_Minh", hourCycle: "h23",
+                hour: "2-digit", minute: "2-digit", second: "2-digit",
+                day: "2-digit", month: "2-digit", year: "numeric"
+            });
+            const parts = Object.fromEntries(local.formatToParts(date).map(p => [p.type, p.value]));
+            time.dateTime = date.toISOString();
+            time.textContent = parts.hour + ":" + parts.minute + ":" + parts.second +
+                " ngày " + parts.day + "/" + parts.month + "/" + parts.year;
+            time.closest(".login-lock-duration").hidden = false;
+        }
+        const back = event => {
+            event.preventDefault();
+            location.replace(home);
+        };
+        dialog.addEventListener("cancel", back);
+        dialog.querySelector("a").addEventListener("click", back);
+        leaveAccount();
+        document.title = dialog.querySelector("h2").textContent + " - Dưa Hấu Coffee";
+        document.body.append(dialog);
+        dialog.showModal();
+        // Other tabs share the cookie that was just removed. Notify only this session.
+        if (broadcast) lockChannel?.postMessage(locked);
+        lockChannel?.close();
+    }
+    if (lockChannel) lockChannel.onmessage = event => showSessionLock(event.data, false);
+    if (lockedOnLoad) {
+        const { reason, untilUtc } = lockTemplate.dataset;
+        window.addEventListener("DOMContentLoaded", () => {
+            showSessionLock({ scope: lockedOnLoad, notice: { reason, untilUtc } });
+        }, { once: true });
+        return;
+    }
+
     async function verifyScope() {
         if (leavingAccount || !scopeUrl) return;
         try {
-            const response = await fetch(scopeUrl, {cache:"no-store"});
+            const response = await fetch(scopeUrl, {
+                cache: "no-store", signal: AbortSignal.timeout(10000),
+                headers: customerScope ? {"X-View-Scope": customerScope} : {}
+            });
             if (!response.ok || response.redirected) return;
-            if ((await response.json()).scope === viewScope || leavingAccount) return;
-            leavingAccount = true;
-            document.body.dataset.accountChanged = "true";
-            document.body.replaceChildren();
-            try { sessionStorage.removeItem("coffee.checkoutDraft"); } catch {}
+            const result = await response.json();
+            if (result.scope === viewScope || leavingAccount) return;
+            if (customerScope && result.locked?.scope === customerScope) {
+                showSessionLock(result.locked);
+                return;
+            }
+            // Allow the tab that cleared the shared cookie to deliver its notice.
+            if (lockChannel && result.scope === "guest")
+                await new Promise(resolve => setTimeout(resolve, 250));
+            if (leavingAccount) return;
+            leaveAccount();
             location.replace(home);
         } catch { /* Check again when connectivity returns. */ }
     }
@@ -24,6 +91,14 @@
         const sessions = new BroadcastChannel("coffee-session");
         sessions.onmessage = event => { if (event.data !== viewScope) verifyScope(); };
         sessions.postMessage(viewScope);
+    }
+    if (customerScope) {
+        // A late tab can miss both the chat disconnect and the other tab's broadcast.
+        window.addEventListener("DOMContentLoaded", verifyScope, { once: true });
+        window.addEventListener("account-check", verifyScope);
+        checkTimer = setInterval(() => {
+            if (!document.hidden && navigator.onLine) verifyScope();
+        }, 15000);
     }
     window.addEventListener("pageshow", e => { if (e.persisted) verifyScope(); });
     document.addEventListener("visibilitychange", () => { if (!document.hidden) verifyScope(); });
@@ -41,10 +116,13 @@
     const formatCurrency = (n) => Number(n).toLocaleString("vi-VN") + "đ";
 
     // ---------- Toast: tự ẩn sau 3 giây ----------
-    document.querySelectorAll("#toast-container .toast").forEach((toast) => {
+    document.querySelectorAll("#toast-container .toast, .cart-confirmation .toast").forEach((toast) => {
         setTimeout(() => {
             toast.classList.remove("toast-show");
-            setTimeout(() => toast.remove(), 300);
+            setTimeout(() => {
+                if (toast.closest(".cart-confirmation")) toast.style.visibility = "hidden";
+                else toast.remove();
+            }, 300);
         }, 3000);
     });
 
@@ -132,7 +210,25 @@
         const error = loginDialog.querySelector(".login-dialog-error");
         let changing = false;
 
+        function showLockNotice() {
+            const back = loginDialog.querySelector("[data-back-to-login]");
+            if (!back) return false;
+            loginDialog.setAttribute("aria-describedby", "login-lock-info");
+            back.focus({ preventScroll: true });
+            loginDialog.scrollTop = 0;
+            return true;
+        }
+
+        function clearLockNotice() {
+            const notice = loginDialog.querySelector(".login-lock");
+            if (!notice) return;
+            notice.remove();
+            loginDialog.removeAttribute("aria-describedby");
+            title.textContent = "Đăng nhập";
+        }
+
         function clearAccountSecrets() {
+            clearLockNotice();
             for (const field of loginDialog.querySelectorAll('input[type="password"], input[autocomplete$="-password"], input[autocomplete="one-time-code"]'))
                 field.value = "";
             for (const button of loginDialog.querySelectorAll("[data-password-toggle]")) {
@@ -147,6 +243,7 @@
         if (standalone) {
             loginDialog.removeAttribute("open");
             loginDialog.showModal();
+            showLockNotice();
             loginDialog.addEventListener("close", () => {
                 window.location.assign(loginDialog.dataset.loginBack);
             });
@@ -190,6 +287,7 @@
                 if (!response.ok || !content) throw new Error("Account request failed");
                 loginDialog.querySelector("[data-account-content]").replaceWith(content);
                 title.textContent = content.dataset.title;
+                if (showLockNotice()) return;
                 const focus = focusPassword ? content.querySelector('input[type="password"]') : null;
                 (focus ?? content.querySelector("[autofocus]"))?.focus();
             } catch {
@@ -202,6 +300,12 @@
         }
 
         loginDialog.addEventListener("click", (event) => {
+            if (event.target.closest("[data-back-to-login]")) {
+                event.preventDefault();
+                clearLockNotice();
+                loginDialog.querySelector("#login-user-name")?.focus();
+                return;
+            }
             const link = event.target.closest("[data-account-view]");
             if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
@@ -294,7 +398,9 @@
                 invalid.focus();
             }
         }, { once: true });
-        checkoutDialog.addEventListener("close", () => window.location.assign(checkoutDialog.dataset.back));
+        checkoutDialog.addEventListener("close", () => {
+            if (!leavingAccount) window.location.assign(checkoutDialog.dataset.back);
+        });
     }
 
     if (checkoutDialog) {
@@ -330,11 +436,13 @@
         const started = performance.now();
         for (const panel of paymentStatuses) url.searchParams.append('ids', panel.dataset.paymentStatus);
         const checkPayments = async () => {
+            if (leavingAccount) return;
             if (!document.hidden) {
                 try {
                     const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8000) });
                     if (!response.ok) throw new Error('Payment status unavailable');
                     const waiting = new Set(await response.json());
+                    if (leavingAccount) return;
                     const elapsed = (performance.now() - started) / 1000;
                     if (paymentStatuses.some(panel => !waiting.has(panel.dataset.paymentStatus) ||
                         (panel.matches(".transfer-payment") && elapsed >= Number(panel.dataset.seconds)))) {
@@ -400,6 +508,7 @@
     }
 
     function notify(message, error = false) {
+        if (leavingAccount) return;
         const toast = document.createElement("div");
         toast.className = "toast toast-show " + (error ? "toast-error" : "toast-success");
         toast.setAttribute("role", error ? "alert" : "status");
@@ -414,7 +523,7 @@
             headers: { "X-Cart-Update": "1" }, redirect: "error",
             signal: AbortSignal.timeout(15000)
         });
-        if (response.status === 409) location.reload();
+        if (response.status === 409 && !leavingAccount) location.reload();
         if (!response.ok) throw new Error("Cart update failed");
         return response;
     }
@@ -432,6 +541,7 @@
         networkMessage("Mất kết nối mạng. Giỏ hàng sẽ được đồng bộ khi có mạng trở lại.");
     }
     async function syncCart() {
+        if (leavingAccount) return;
         if (!navigator.onLine) return offline();
         if (cart?.inert) return setTimeout(syncCart, 400);
         try {
@@ -446,7 +556,7 @@
                 if (data.revision !== token) networkMessage("Giỏ hàng đã thay đổi. Hãy quay lại giỏ để kiểm tra trước khi đặt.");
                 return;
             }
-            if (cart) return location.reload();
+            if (cart && !leavingAccount) return location.reload();
             const summary = document.querySelector("[data-cart-summary]");
             if (summary) {
                 summary.hidden = !data.count;

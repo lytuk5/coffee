@@ -33,8 +33,51 @@ public partial class AccountController
     }
 
     [Authorize(Roles = "Admin"), HttpGet]
-    public IActionResult Audit() => View(database.Database.SqlQueryRaw<SecurityEvent>(
-        "SELECT TOP (100) OccurredUtc, Actor, Activity, Outcome FROM SecurityEvents ORDER BY Id DESC").ToList());
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Audit(CancellationToken ct) =>
+        View(await database.SecurityEvents.AsNoTracking().OrderByDescending(e => e.Id)
+            .Take(100).ToListAsync(ct));
+
+    [Authorize(Roles = "Admin"), HttpPost]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ExportAudit([FromForm] long[] ids, CancellationToken ct)
+    {
+        // Use the exact rows selected on screen, even if another request has just been logged.
+        if (!ModelState.IsValid || ids.Length is < 1 or > 100) return BadRequest();
+        var rows = await database.SecurityEvents.AsNoTracking().Where(e => ids.Contains(e.Id))
+            .OrderByDescending(e => e.Id).ToListAsync(ct);
+        if (rows.Count != ids.Length) return BadRequest();
+
+        using var book = new ClosedXML.Excel.XLWorkbook();
+        var sheet = book.Worksheets.Add("Nhật ký bảo mật");
+        string[] headings = ["Mã bản ghi", "Thời gian (GMT+7)", "Tài khoản", "Hành động / Đường dẫn", "Kết quả"];
+        for (int col = 0; col < headings.Length; col++)
+            sheet.Cell(1, col + 1).Value = headings[col];
+        int line = 1;
+        foreach (var row in rows)
+        {
+            line++;
+            sheet.Cell(line, 1).Value = row.Id.ToString();
+            sheet.Cell(line, 2).Value = row.OccurredUtc.AddHours(7);
+            sheet.Cell(line, 3).Value = row.Actor;
+            sheet.Cell(line, 4).Value = row.Activity;
+            sheet.Cell(line, 5).Value = row.Outcome;
+        }
+        sheet.Range(1, 1, 1, 5).Style.Font.SetBold().Font.SetFontColor(ClosedXML.Excel.XLColor.White);
+        sheet.Range(1, 1, 1, 5).Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromHtml("#10543F");
+        sheet.Column(1).Width = 17;
+        sheet.Column(2).Width = 26;
+        sheet.Column(2).Style.DateFormat.Format = "dd/mm/yyyy hh:mm:ss";
+        sheet.Column(3).Width = 32;
+        sheet.Column(4).Width = 68;
+        sheet.Column(5).Width = 26;
+        sheet.SheetView.FreezeRows(1);
+        sheet.Range(1, 1, line, 5).SetAutoFilter();
+        using var output = new MemoryStream();
+        book.SaveAs(output);
+        return File(output.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            $"nhat-ky-bao-mat-{DateTime.UtcNow.AddHours(7):yyyyMMdd-HHmmss}.xlsx");
+    }
 
     [Authorize(Roles = "Admin"), HttpPost, EnableRateLimiting("account-login")]
     public async Task<IActionResult> Security(string password, string? token, string? code)

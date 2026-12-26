@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../SqliteMenu.cs" />
+    <Compile Include="../SqliteFixture.cs" />
     <ProjectReference Include="../../coffee/do_an_1.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
   </ItemGroup>

@@ -6,7 +6,7 @@ function Add-Line($note) {
 }
 function Assert-Cart($expected) {
     $html = (Get-Page '/Cart').Content
-    $notes = ([regex]::Matches($html,'CART-[A-Z]+').Value | Sort-Object -Unique) -join ','
+    $notes = ([regex]::Matches($html,'<p class="cart-item-note">[^<]*(CART-[A-Z]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique) -join ','
     if ([regex]::Matches($html, 'class="cart-item-name"').Count -ne [int][bool]$expected) { throw "Unexpected cart size for $expected" }
     if ($notes -ne $expected) { throw "Expected '$expected', got '$notes'" }
 }

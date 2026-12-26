@@ -1,448 +1,414 @@
-﻿-- SQL Server: tạo CafeDuaHau nếu chưa có, cập nhật schema và tạo dữ liệu thực đơn mẫu.
--- Tài khoản admin được tạo bằng: dotnet run --no-launch-profile -- --setup-admin
-USE [master];
-GO
-IF DB_ID(N'CafeDuaHau') IS NULL
-    CREATE DATABASE [CafeDuaHau];
-GO
-USE [CafeDuaHau];
-GO
-
-SET ANSI_NULLS ON;
+-- Dưa Hấu Coffee | SQL Server | Database First
+-- Chọn một database trống trước khi chạy. Toàn bộ lược đồ và dữ liệu mẫu
+-- được tạo trong một giao dịch. Tệp này không thay đổi database đã có bảng.
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
 SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
 SET ANSI_PADDING ON;
 SET ANSI_WARNINGS ON;
 SET ARITHABORT ON;
 SET CONCAT_NULL_YIELDS_NULL ON;
 SET NUMERIC_ROUNDABORT OFF;
-GO
-IF OBJECT_ID(N'[__EFMigrationsHistory]') IS NULL
-BEGIN
-    CREATE TABLE [__EFMigrationsHistory] (
-        [MigrationId] nvarchar(150) NOT NULL,
-        [ProductVersion] nvarchar(32) NOT NULL,
-        CONSTRAINT [PK___EFMigrationsHistory] PRIMARY KEY ([MigrationId])
-    );
-END;
-GO
+
+IF DB_ID() <= 4 OR EXISTS (SELECT 1 FROM sys.tables WHERE is_ms_shipped = 0)
+    THROW 51000, N'Hãy chọn một database người dùng trống để khởi tạo.', 1;
 
 BEGIN TRANSACTION;
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115062717_InitialOrders'
-)
-BEGIN
-    CREATE TABLE [Orders] (
-        [Id] nvarchar(32) NOT NULL,
-        [CustomerKey] nvarchar(64) NOT NULL,
-        [CustomerName] nvarchar(max) NOT NULL,
-        [CustomerPhone] nvarchar(max) NOT NULL,
-        [DeliveryAddress] nvarchar(max) NOT NULL,
-        [TotalAmount] int NOT NULL,
-        [Note] nvarchar(max) NOT NULL,
-        [PaymentMethod] nvarchar(max) NOT NULL,
-        [Status] int NOT NULL,
-        [CreatedAt] datetime2 NOT NULL,
-        [UpdatedAt] datetime2 NOT NULL,
-        CONSTRAINT [PK_Orders] PRIMARY KEY ([Id])
-    );
-END;
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115062717_InitialOrders'
-)
-BEGIN
-    CREATE TABLE [OrderItems] (
-        [OrderId] nvarchar(32) NOT NULL,
-        [Id] int NOT NULL IDENTITY,
-        [ItemId] nvarchar(max) NOT NULL,
-        [Name] nvarchar(max) NOT NULL,
-        [Price] int NOT NULL,
-        [Quantity] int NOT NULL,
-        [Note] nvarchar(max) NOT NULL,
-        [Size] nvarchar(max) NULL,
-        CONSTRAINT [PK_OrderItems] PRIMARY KEY ([OrderId], [Id]),
-        CONSTRAINT [FK_OrderItems_Orders_OrderId] FOREIGN KEY ([OrderId]) REFERENCES [Orders] ([Id]) ON DELETE CASCADE
-    );
-END;
+CREATE TABLE [dbo].[AdminAccounts] (
+    [Id] int IDENTITY(1,1) NOT NULL,
+    [UserName] nvarchar(64) NOT NULL,
+    [PasswordHash] nvarchar(max) NOT NULL,
+    [LoginVersion] bigint NOT NULL CONSTRAINT [DF_AdminAccounts_LoginVersion] DEFAULT (0),
+    CONSTRAINT [PK_AdminAccounts] PRIMARY KEY ([Id])
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115062717_InitialOrders'
-)
-BEGIN
-    CREATE INDEX [IX_Orders_CustomerKey_CreatedAt] ON [Orders] ([CustomerKey], [CreatedAt]);
-END;
+CREATE TABLE [dbo].[AdminFactors] (
+    [AdminId] int NOT NULL,
+    [ProtectedSecret] nvarchar(2048) NOT NULL,
+    [LastStep] bigint NOT NULL,
+    [RecoveryHash] varbinary(32) NULL,
+    CONSTRAINT [PK_AdminFactors] PRIMARY KEY ([AdminId])
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115062717_InitialOrders'
-)
-BEGIN
-    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261115062717_InitialOrders', N'10.0.15');
-END;
+CREATE TABLE [dbo].[Categories] (
+    [Id] nvarchar(32) NOT NULL,
+    [Name] nvarchar(80) COLLATE Latin1_General_100_CI_AS NOT NULL,
+    CONSTRAINT [PK_Categories] PRIMARY KEY ([Id])
+);
 
-COMMIT;
-GO
+CREATE TABLE [dbo].[ChatMessages] (
+    [Id] bigint IDENTITY(1,1) NOT NULL,
+    [CustomerAccountId] uniqueidentifier NULL,
+    [FromAdmin] bit NOT NULL,
+    [Text] nvarchar(1000) NOT NULL,
+    [SentAt] datetimeoffset NOT NULL,
+    [GuestId] uniqueidentifier NULL,
+    CONSTRAINT [PK_ChatMessages] PRIMARY KEY ([Id]),
+    CONSTRAINT [CK_ChatMessages_Owner] CHECK ([CustomerAccountId] IS NULL AND [GuestId] IS NOT NULL OR [CustomerAccountId] IS NOT NULL AND [GuestId] IS NULL)
+);
 
-BEGIN TRANSACTION;
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115062753_MenuAndAdmin'
-)
-BEGIN
-    CREATE TABLE [AdminAccounts] (
-        [Id] int NOT NULL IDENTITY,
-        [UserName] nvarchar(64) NOT NULL,
-        [PasswordHash] nvarchar(max) NOT NULL,
-        CONSTRAINT [PK_AdminAccounts] PRIMARY KEY ([Id])
-    );
-END;
+CREATE TABLE [dbo].[CustomerAccounts] (
+    [Id] uniqueidentifier NOT NULL,
+    [UserName] nvarchar(64) NOT NULL,
+    [NormalizedUserName] nvarchar(64) NOT NULL,
+    [PasswordHash] nvarchar(max) NOT NULL,
+    [ExternalProvider] nvarchar(16) NULL,
+    [ExternalSubject] nvarchar(255) NULL,
+    [PhoneNumber] nvarchar(10) NULL,
+    [LoginVersion] bigint NOT NULL CONSTRAINT [DF_CustomerAccounts_LoginVersion] DEFAULT (0),
+    [RegistrationBonusPoints] int NOT NULL CONSTRAINT [DF_CustomerAccounts_RegistrationBonusPoints] DEFAULT (0),
+    [RegistrationBonusNotified] bit NOT NULL CONSTRAINT [DF_CustomerAccounts_RegistrationBonusNotified] DEFAULT (0),
+    [IsLocked] bit NOT NULL CONSTRAINT [DF_CustomerAccounts_IsLocked] DEFAULT (0),
+    [FullName] nvarchar(100) NULL,
+    [RegisteredAtUtc] datetime2 NULL,
+    [LastLoginUtc] datetime2 NULL,
+    [LockedUntilUtc] datetime2 NULL,
+    [LockReason] nvarchar(300) NULL,
+    [StaffNote] nvarchar(1000) NULL,
+    CONSTRAINT [PK_CustomerAccounts] PRIMARY KEY ([Id])
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115062753_MenuAndAdmin'
-)
-BEGIN
-    CREATE TABLE [MenuItems] (
-        [Id] nvarchar(32) NOT NULL,
-        [Name] nvarchar(max) NOT NULL,
-        [Description] nvarchar(max) NOT NULL,
-        [CategoryId] nvarchar(max) NOT NULL,
-        [Price] int NOT NULL,
-        [ImageUrl] nvarchar(max) NOT NULL,
-        [IsSoldOut] bit NOT NULL,
-        CONSTRAINT [PK_MenuItems] PRIMARY KEY ([Id])
-    );
-END;
+CREATE TABLE [dbo].[CustomerCarts] (
+    [CustomerId] uniqueidentifier NOT NULL,
+    [ItemsJson] nvarchar(max) NOT NULL,
+    [Revision] uniqueidentifier NOT NULL,
+    CONSTRAINT [PK_CustomerCarts] PRIMARY KEY ([CustomerId])
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115062753_MenuAndAdmin'
-)
-BEGIN
-    CREATE TABLE [MenuSizes] (
-        [MenuItemId] nvarchar(32) NOT NULL,
-        [Id] int NOT NULL IDENTITY,
-        [Label] nvarchar(max) NOT NULL,
-        [Price] int NOT NULL,
-        CONSTRAINT [PK_MenuSizes] PRIMARY KEY ([MenuItemId], [Id]),
-        CONSTRAINT [FK_MenuSizes_MenuItems_MenuItemId] FOREIGN KEY ([MenuItemId]) REFERENCES [MenuItems] ([Id]) ON DELETE CASCADE
-    );
-END;
+CREATE TABLE [dbo].[DeliveryChanges] (
+    [OrderId] nvarchar(32) NOT NULL,
+    [Revision] uniqueidentifier NOT NULL,
+    [Address] nvarchar(400) NOT NULL,
+    [Fee] int NOT NULL,
+    [ScheduledUtc] datetime2 NOT NULL,
+    [AcceptedUtc] datetime2 NULL,
+    CONSTRAINT [PK_DeliveryChanges] PRIMARY KEY ([OrderId])
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115062753_MenuAndAdmin'
-)
-BEGIN
-    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'CategoryId', N'Description', N'ImageUrl', N'IsSoldOut', N'Name', N'Price') AND [object_id] = OBJECT_ID(N'[MenuItems]'))
-        SET IDENTITY_INSERT [MenuItems] ON;
-    EXEC(N'INSERT INTO [MenuItems] ([Id], [CategoryId], [Description], [ImageUrl], [IsSoldOut], [Name], [Price])
-    VALUES (N''bac-xiu'', N''ca-phe'', N''Nhiều sữa, ít cà phê, vị nhẹ dễ uống.'', N''/images/menu/bac-xiu.jpg'', CAST(0 AS bit), N''Bạc xỉu'', 0),
-    (N''banh-croissant'', N''banh'', N''Bánh sừng bò bơ giòn xốp.'', N''/images/menu/banh-croissant.jpg'', CAST(1 AS bit), N''Bánh croissant'', 35000),
-    (N''ca-phe-den'', N''ca-phe'', N''Cà phê phin truyền thống, đậm đà.'', N''/images/menu/ca-phe-den.jpg'', CAST(0 AS bit), N''Cà phê đen'', 0),
-    (N''ca-phe-sua'', N''ca-phe'', N''Cà phê phin pha sữa đặc béo ngọt.'', N''/images/menu/ca-phe-sua.jpg'', CAST(0 AS bit), N''Cà phê sữa'', 0),
-    (N''cappuccino'', N''ca-phe'', N''Espresso với lớp bọt sữa mịn.'', N''/images/menu/cappuccino.jpg'', CAST(0 AS bit), N''Cappuccino'', 45000),
-    (N''nuoc-ep-cam'', N''sinh-to'', N''Cam tươi vắt nguyên chất.'', N''/images/menu/nuoc-ep-cam.jpg'', CAST(0 AS bit), N''Nước ép cam'', 40000),
-    (N''sinh-to-bo'', N''sinh-to'', N''Bơ sáp xay cùng sữa, béo mịn.'', N''/images/menu/sinh-to-bo.webp'', CAST(0 AS bit), N''Sinh tố bơ'', 45000),
-    (N''sinh-to-dua-hau'', N''sinh-to'', N''Dưa hấu xay mịn, mát lạnh giải nhiệt.'', N''/images/menu/sinh-to-dua-hau.jpg'', CAST(0 AS bit), N''Sinh tố dưa hấu'', 0),
-    (N''tiramisu'', N''banh'', N''Bánh tiramisu vị cà phê và cacao.'', N''/images/menu/tiramisu.jpg'', CAST(0 AS bit), N''Tiramisu'', 45000),
-    (N''tra-dao-cam-sa'', N''tra'', N''Trà đào thanh mát, thêm cam và sả thơm.'', N''/images/menu/tra-dao-cam-sa.jpg'', CAST(0 AS bit), N''Trà đào cam sả'', 0),
-    (N''tra-sua-tran-chau'', N''tra'', N''Trà sữa truyền thống với trân châu dai giòn.'', N''/images/menu/tra-sua-tran-chau.jpg'', CAST(0 AS bit), N''Trà sữa trân châu'', 0),
-    (N''tra-vai'', N''tra'', N''Trà xanh kết hợp vải thiều ngọt thanh.'', N''/images/menu/tra-vai.jpeg'', CAST(0 AS bit), N''Trà vải'', 38000)');
-    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'CategoryId', N'Description', N'ImageUrl', N'IsSoldOut', N'Name', N'Price') AND [object_id] = OBJECT_ID(N'[MenuItems]'))
-        SET IDENTITY_INSERT [MenuItems] OFF;
-END;
+CREATE TABLE [dbo].[DeliveryClaims] (
+    [OrderId] nvarchar(32) NOT NULL,
+    [Description] nvarchar(400) NOT NULL,
+    [SubmittedUtc] datetime2 NOT NULL,
+    [Evidence] varbinary(max) NOT NULL,
+    [Reply] nvarchar(400) NULL,
+    [RepliedUtc] datetime2 NULL,
+    CONSTRAINT [PK_DeliveryClaims] PRIMARY KEY ([OrderId])
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115062753_MenuAndAdmin'
-)
-BEGIN
-    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'MenuItemId', N'Label', N'Price') AND [object_id] = OBJECT_ID(N'[MenuSizes]'))
-        SET IDENTITY_INSERT [MenuSizes] ON;
-    EXEC(N'INSERT INTO [MenuSizes] ([Id], [MenuItemId], [Label], [Price])
-    VALUES (1, N''bac-xiu'', N''M'', 29000),
-    (2, N''bac-xiu'', N''L'', 35000),
-    (1, N''ca-phe-den'', N''M'', 25000),
-    (2, N''ca-phe-den'', N''L'', 30000),
-    (1, N''ca-phe-sua'', N''M'', 29000),
-    (2, N''ca-phe-sua'', N''L'', 35000),
-    (1, N''sinh-to-dua-hau'', N''M'', 35000),
-    (2, N''sinh-to-dua-hau'', N''L'', 42000),
-    (1, N''tra-dao-cam-sa'', N''M'', 39000),
-    (2, N''tra-dao-cam-sa'', N''L'', 45000),
-    (1, N''tra-sua-tran-chau'', N''M'', 35000),
-    (2, N''tra-sua-tran-chau'', N''L'', 42000)');
-    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'MenuItemId', N'Label', N'Price') AND [object_id] = OBJECT_ID(N'[MenuSizes]'))
-        SET IDENTITY_INSERT [MenuSizes] OFF;
-END;
+CREATE TABLE [dbo].[LegacyAddressZones] (
+    [Id] uniqueidentifier NOT NULL,
+    [Zone] nvarchar(max) NULL
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115062753_MenuAndAdmin'
-)
-BEGIN
-    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261115062753_MenuAndAdmin', N'10.0.15');
-END;
+CREATE TABLE [dbo].[LegacyDeliverySettings] (
+    [Id] int NOT NULL,
+    [Extras] nvarchar(4000) NULL,
+    [Zones] nvarchar(4000) NULL,
+    [UseMaps] bit NOT NULL
+);
 
-COMMIT;
-GO
+CREATE TABLE [dbo].[LoyaltySettings] (
+    [Id] int NOT NULL,
+    [RequiredOrders] int NOT NULL,
+    [DiscountPercent] int NOT NULL,
+    [RegistrationBonusPoints] int NOT NULL CONSTRAINT [DF_LoyaltySettings_RegistrationBonusPoints] DEFAULT (0),
+    CONSTRAINT [PK_LoyaltySettings] PRIMARY KEY ([Id])
+);
 
-BEGIN TRANSACTION;
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115064730_CustomerAccountsAndOrderOwnership'
-)
-BEGIN
-    DROP INDEX [IX_Orders_CustomerKey_CreatedAt] ON [Orders];
-END;
+CREATE TABLE [dbo].[MenuItems] (
+    [Id] nvarchar(32) NOT NULL,
+    [Name] nvarchar(max) NOT NULL,
+    [Description] nvarchar(max) NOT NULL,
+    [CategoryId] nvarchar(max) NOT NULL,
+    [Price] int NOT NULL,
+    [ImageUrl] nvarchar(max) NOT NULL,
+    [IsSoldOut] bit NOT NULL,
+    [IsHot] bit NOT NULL CONSTRAINT [DF_MenuItems_IsHot] DEFAULT (0),
+    [DiscountPercent] int NULL,
+    [StockQuantity] int NULL,
+    [IsPaused] bit NOT NULL CONSTRAINT [DF_MenuItems_IsPaused] DEFAULT (0),
+    CONSTRAINT [PK_MenuItems] PRIMARY KEY ([Id])
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115064730_CustomerAccountsAndOrderOwnership'
-)
-BEGIN
-    ALTER TABLE [Orders] ADD [CustomerAccountId] uniqueidentifier NULL;
-END;
+CREATE TABLE [dbo].[MenuPhotos] (
+    [Id] uniqueidentifier NOT NULL,
+    [MenuItemId] nvarchar(32) NOT NULL,
+    [Position] int NOT NULL,
+    [ContentType] nvarchar(20) NOT NULL,
+    [Content] varbinary(max) NOT NULL,
+    [Thumbnail] varbinary(max) NULL,
+    CONSTRAINT [PK_MenuPhotos] PRIMARY KEY ([Id])
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115064730_CustomerAccountsAndOrderOwnership'
-)
-BEGIN
-    CREATE TABLE [CustomerAccounts] (
-        [Id] uniqueidentifier NOT NULL,
-        [UserName] nvarchar(64) NOT NULL,
-        [NormalizedUserName] nvarchar(64) NOT NULL,
-        [PasswordHash] nvarchar(max) NOT NULL,
-        CONSTRAINT [PK_CustomerAccounts] PRIMARY KEY ([Id])
-    );
-END;
+CREATE TABLE [dbo].[MenuReviews] (
+    [MenuItemId] nvarchar(32) NOT NULL,
+    [CustomerAccountId] uniqueidentifier NOT NULL,
+    [Rating] int NOT NULL,
+    [Comment] nvarchar(1000) NOT NULL,
+    [CreatedAt] datetime2 NOT NULL,
+    CONSTRAINT [PK_MenuReviews] PRIMARY KEY ([MenuItemId], [CustomerAccountId]),
+    CONSTRAINT [CK_MenuReviews_Rating] CHECK ([Rating]>=(1) AND [Rating]<=(5))
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115064730_CustomerAccountsAndOrderOwnership'
-)
-BEGIN
-    CREATE INDEX [IX_Orders_CustomerAccountId_CreatedAt] ON [Orders] ([CustomerAccountId], [CreatedAt]);
-END;
+CREATE TABLE [dbo].[MenuSizes] (
+    [MenuItemId] nvarchar(32) NOT NULL,
+    [Id] int IDENTITY(1,1) NOT NULL,
+    [Label] nvarchar(max) NOT NULL,
+    [Price] int NOT NULL,
+    CONSTRAINT [PK_MenuSizes] PRIMARY KEY ([MenuItemId], [Id])
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115064730_CustomerAccountsAndOrderOwnership'
-)
-BEGIN
-    CREATE UNIQUE INDEX [IX_CustomerAccounts_NormalizedUserName] ON [CustomerAccounts] ([NormalizedUserName]);
-END;
+CREATE TABLE [dbo].[OnlineSettings] (
+    [Id] int NOT NULL,
+    [Paused] bit NOT NULL,
+    [Opens] time NOT NULL,
+    [Closes] time NOT NULL,
+    [Coupons] nvarchar(4000) NULL,
+    [Revision] uniqueidentifier NOT NULL,
+    [FreeKm] float NOT NULL CONSTRAINT [DF_OnlineSettings_FreeKm] DEFAULT (0),
+    [PricePerKm] int NOT NULL CONSTRAINT [DF_OnlineSettings_PricePerKm] DEFAULT (0),
+    [ShopAddress] nvarchar(400) NULL,
+    [MaxKm] float NOT NULL CONSTRAINT [DF_OnlineSettings_MaxKm] DEFAULT (0),
+    [ShopPin] nvarchar(48) NULL,
+    CONSTRAINT [PK_OnlineSettings] PRIMARY KEY ([Id])
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115064730_CustomerAccountsAndOrderOwnership'
-)
-BEGIN
-    ALTER TABLE [Orders] ADD CONSTRAINT [FK_Orders_CustomerAccounts_CustomerAccountId] FOREIGN KEY ([CustomerAccountId]) REFERENCES [CustomerAccounts] ([Id]) ON DELETE NO ACTION;
-END;
+CREATE TABLE [dbo].[OrderEvents] (
+    [Id] bigint IDENTITY(1,1) NOT NULL,
+    [OrderId] nvarchar(32) NOT NULL,
+    [OccurredUtc] datetime2 NOT NULL CONSTRAINT [DF_OrderEvents_OccurredUtc] DEFAULT (sysutcdatetime()),
+    [Actor] nvarchar(128) NOT NULL,
+    [Detail] nvarchar(512) NOT NULL,
+    [IsRefund] bit NOT NULL CONSTRAINT [DF_OrderEvents_IsRefund] DEFAULT (0),
+    [Kind] varchar(32) NULL,
+    CONSTRAINT [PK_OrderEvents] PRIMARY KEY ([Id])
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115064730_CustomerAccountsAndOrderOwnership'
-)
-BEGIN
-    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261115064730_CustomerAccountsAndOrderOwnership', N'10.0.15');
-END;
+CREATE TABLE [dbo].[OrderItems] (
+    [OrderId] nvarchar(32) NOT NULL,
+    [Id] int IDENTITY(1,1) NOT NULL,
+    [ItemId] nvarchar(max) NOT NULL,
+    [Name] nvarchar(max) NOT NULL,
+    [Price] int NOT NULL,
+    [Quantity] int NOT NULL,
+    [Note] nvarchar(max) NOT NULL,
+    [Size] nvarchar(max) NULL,
+    [StockDeducted] bit NOT NULL CONSTRAINT [DF_OrderItems_StockDeducted] DEFAULT (0),
+    [Ice] int NULL,
+    [Sugar] int NULL,
+    [Topping] nvarchar(max) NULL,
+    [OriginalPrice] int NULL,
+    CONSTRAINT [PK_OrderItems] PRIMARY KEY ([OrderId], [Id])
+);
 
-COMMIT;
-GO
+CREATE TABLE [dbo].[Orders] (
+    [Id] nvarchar(32) NOT NULL,
+    [CustomerKey] nvarchar(64) NOT NULL,
+    [CustomerName] nvarchar(max) NOT NULL,
+    [CustomerPhone] nvarchar(max) NOT NULL,
+    [DeliveryAddress] nvarchar(max) NOT NULL,
+    [TotalAmount] int NOT NULL,
+    [Note] nvarchar(max) NOT NULL,
+    [PaymentMethod] nvarchar(max) NOT NULL,
+    [Status] int NOT NULL,
+    [CreatedAt] datetime2 NOT NULL,
+    [UpdatedAt] datetime2 NOT NULL,
+    [CustomerAccountId] uniqueidentifier NULL,
+    [LoyaltyDiscountPercent] int NOT NULL CONSTRAINT [DF_Orders_LoyaltyDiscountPercent] DEFAULT (0),
+    [LoyaltyDiscountAmount] int NOT NULL CONSTRAINT [DF_Orders_LoyaltyDiscountAmount] DEFAULT (0),
+    [LoyaltyOrdersUsed] bigint NOT NULL CONSTRAINT [DF_Orders_LoyaltyOrdersUsed] DEFAULT (0),
+    [DeliveredAtUtc] datetime2 NULL,
+    [CreatedAtUtc] datetime2 NULL,
+    [BankTransferRecipient] nvarchar(max) NULL,
+    [TransferConfirmedAtUtc] datetime2 NULL,
+    [BankTransferAccountNumber] nvarchar(max) NULL,
+    [BankTransferTransactionId] bigint NULL,
+    [BankTransferBankCode] nvarchar(20) NULL,
+    [BankTransferDemo] bit NOT NULL CONSTRAINT [DF_Orders_BankTransferDemo] DEFAULT (0),
+    [AssistedCustomerId] uniqueidentifier NULL,
+    [ManualTransfer] bit NOT NULL CONSTRAINT [DF_Orders_ManualTransfer] DEFAULT (0),
+    [DeliveryFee] int NOT NULL CONSTRAINT [DF_Orders_DeliveryFee] DEFAULT (0),
+    [Voucher] nvarchar(max) NULL,
+    [VoucherDiscount] int NOT NULL CONSTRAINT [DF_Orders_VoucherDiscount] DEFAULT (0),
+    [Zone] nvarchar(max) NULL,
+    [DeliveryPin] nvarchar(max) NULL,
+    [RouteMeters] int NULL,
+    [TransferReportedAtUtc] datetime2 NULL,
+    [CancellationDeniedUtc] datetime2 NULL,
+    [CancellationRequestId] uniqueidentifier NULL,
+    [CancellationRequestedUtc] datetime2 NULL,
+    [CreatedByStaff] bit NULL,
+    [FreeShippingDiscount] int NULL,
+    CONSTRAINT [PK_Orders] PRIMARY KEY ([Id])
+);
 
-BEGIN TRANSACTION;
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115071101_MenuPhotosAndReviews'
-)
-BEGIN
-    CREATE TABLE [MenuPhotos] (
-        [Id] uniqueidentifier NOT NULL,
-        [MenuItemId] nvarchar(32) NOT NULL,
-        [Position] int NOT NULL,
-        [ContentType] nvarchar(20) NOT NULL,
-        [Content] varbinary(max) NOT NULL,
-        CONSTRAINT [PK_MenuPhotos] PRIMARY KEY ([Id]),
-        CONSTRAINT [FK_MenuPhotos_MenuItems_MenuItemId] FOREIGN KEY ([MenuItemId]) REFERENCES [MenuItems] ([Id]) ON DELETE CASCADE
-    );
-END;
+CREATE TABLE [dbo].[PaymentSettings] (
+    [Id] int NOT NULL,
+    [BankName] nvarchar(80) NOT NULL,
+    [BankCode] nvarchar(20) NOT NULL,
+    [AccountNumber] nvarchar(19) NOT NULL,
+    [AccountName] nvarchar(80) NOT NULL,
+    [ReferenceImage] varbinary(max) NULL,
+    CONSTRAINT [PK_PaymentSettings] PRIMARY KEY ([Id])
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115071101_MenuPhotosAndReviews'
-)
-BEGIN
-    CREATE TABLE [MenuReviews] (
-        [MenuItemId] nvarchar(32) NOT NULL,
-        [CustomerAccountId] uniqueidentifier NOT NULL,
-        [Rating] int NOT NULL,
-        [Comment] nvarchar(1000) NOT NULL,
-        [CreatedAt] datetime2 NOT NULL,
-        CONSTRAINT [PK_MenuReviews] PRIMARY KEY ([MenuItemId], [CustomerAccountId]),
-        CONSTRAINT [CK_MenuReviews_Rating] CHECK ([Rating] BETWEEN 1 AND 5),
-        CONSTRAINT [FK_MenuReviews_CustomerAccounts_CustomerAccountId] FOREIGN KEY ([CustomerAccountId]) REFERENCES [CustomerAccounts] ([Id]) ON DELETE CASCADE,
-        CONSTRAINT [FK_MenuReviews_MenuItems_MenuItemId] FOREIGN KEY ([MenuItemId]) REFERENCES [MenuItems] ([Id]) ON DELETE CASCADE
-    );
-END;
+CREATE TABLE [dbo].[RefundInstructions] (
+    [OrderId] nvarchar(32) NOT NULL,
+    [Recipient] nvarchar(2048) NOT NULL,
+    [Memo] varchar(24) NOT NULL,
+    [IssuedUtc] datetime2 NULL,
+    [IssuedBy] nvarchar(256) NULL,
+    [SentBy] nvarchar(256) NULL,
+    [OutgoingId] bigint NULL,
+    [OutgoingRef] nvarchar(128) NULL,
+    [ChangeRequested] bit NOT NULL CONSTRAINT [DF_RefundInstructions_ChangeRequested] DEFAULT (0),
+    CONSTRAINT [PK_RefundInstructions] PRIMARY KEY ([OrderId]),
+    CONSTRAINT [UQ_RefundInstructions_Memo] UNIQUE ([Memo])
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115071101_MenuPhotosAndReviews'
-)
-BEGIN
-    CREATE INDEX [IX_MenuPhotos_MenuItemId_Position] ON [MenuPhotos] ([MenuItemId], [Position]);
-END;
+CREATE TABLE [dbo].[SavedAddresses] (
+    [Id] uniqueidentifier NOT NULL,
+    [CustomerId] uniqueidentifier NOT NULL,
+    [Address] nvarchar(max) NOT NULL,
+    [IsDefault] bit NOT NULL,
+    [DeliveryPin] nvarchar(max) NULL,
+    CONSTRAINT [PK_SavedAddresses] PRIMARY KEY ([Id])
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115071101_MenuPhotosAndReviews'
-)
-BEGIN
-    CREATE INDEX [IX_MenuReviews_CustomerAccountId] ON [MenuReviews] ([CustomerAccountId]);
-END;
+CREATE TABLE [dbo].[SecurityEvents] (
+    [Id] bigint IDENTITY(1,1) NOT NULL,
+    [OccurredUtc] datetime2 NOT NULL CONSTRAINT [DF_SecurityEvents_OccurredUtc] DEFAULT (sysutcdatetime()),
+    [Actor] nvarchar(128) NOT NULL,
+    [Activity] nvarchar(128) NOT NULL,
+    [Outcome] nvarchar(48) NOT NULL,
+    CONSTRAINT [PK_SecurityEvents] PRIMARY KEY ([Id])
+);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115071101_MenuPhotosAndReviews'
-)
-BEGIN
-    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261115071101_MenuPhotosAndReviews', N'10.0.15');
-END;
+CREATE TABLE [dbo].[TransferReviews] (
+    [TransactionId] bigint NOT NULL,
+    [OrderId] nvarchar(32) NULL,
+    [Amount] int NOT NULL,
+    [Expected] int NULL,
+    [Reason] nvarchar(128) NOT NULL,
+    [ReceivedUtc] datetime2 NOT NULL CONSTRAINT [DF_TransferReviews_ReceivedUtc] DEFAULT (sysutcdatetime()),
+    [Resolution] nvarchar(256) NULL,
+    [ResolvedUtc] datetime2 NULL,
+    [ResolvedBy] nvarchar(128) NULL,
+    [IsOutgoing] bit NOT NULL CONSTRAINT [DF_TransferReviews_IsOutgoing] DEFAULT (0),
+    CONSTRAINT [PK_TransferReviews] PRIMARY KEY ([TransactionId])
+);
 
-COMMIT;
-GO
+ALTER TABLE [dbo].[AdminFactors] ADD CONSTRAINT [FK_AdminFactors_AdminAccounts_AdminId]
+    FOREIGN KEY ([AdminId]) REFERENCES [dbo].[AdminAccounts] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [dbo].[ChatMessages] ADD CONSTRAINT [FK_ChatMessages_CustomerAccounts_CustomerAccountId]
+    FOREIGN KEY ([CustomerAccountId]) REFERENCES [dbo].[CustomerAccounts] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [dbo].[CustomerCarts] ADD CONSTRAINT [FK_CustomerCarts_CustomerAccounts_CustomerId]
+    FOREIGN KEY ([CustomerId]) REFERENCES [dbo].[CustomerAccounts] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [dbo].[DeliveryChanges] ADD CONSTRAINT [FK_DeliveryChanges_Orders_OrderId]
+    FOREIGN KEY ([OrderId]) REFERENCES [dbo].[Orders] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [dbo].[DeliveryClaims] ADD CONSTRAINT [FK_DeliveryClaims_Orders_OrderId]
+    FOREIGN KEY ([OrderId]) REFERENCES [dbo].[Orders] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [dbo].[MenuPhotos] ADD CONSTRAINT [FK_MenuPhotos_MenuItems_MenuItemId]
+    FOREIGN KEY ([MenuItemId]) REFERENCES [dbo].[MenuItems] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [dbo].[MenuReviews] ADD CONSTRAINT [FK_MenuReviews_CustomerAccounts_CustomerAccountId]
+    FOREIGN KEY ([CustomerAccountId]) REFERENCES [dbo].[CustomerAccounts] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [dbo].[MenuReviews] ADD CONSTRAINT [FK_MenuReviews_MenuItems_MenuItemId]
+    FOREIGN KEY ([MenuItemId]) REFERENCES [dbo].[MenuItems] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [dbo].[MenuSizes] ADD CONSTRAINT [FK_MenuSizes_MenuItems_MenuItemId]
+    FOREIGN KEY ([MenuItemId]) REFERENCES [dbo].[MenuItems] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [dbo].[OrderItems] ADD CONSTRAINT [FK_OrderItems_Orders_OrderId]
+    FOREIGN KEY ([OrderId]) REFERENCES [dbo].[Orders] ([Id]) ON DELETE CASCADE;
+ALTER TABLE [dbo].[Orders] ADD CONSTRAINT [FK_Orders_CustomerAccounts_AssistedCustomerId]
+    FOREIGN KEY ([AssistedCustomerId]) REFERENCES [dbo].[CustomerAccounts] ([Id]);
+ALTER TABLE [dbo].[Orders] ADD CONSTRAINT [FK_Orders_CustomerAccounts_CustomerAccountId]
+    FOREIGN KEY ([CustomerAccountId]) REFERENCES [dbo].[CustomerAccounts] ([Id]);
+ALTER TABLE [dbo].[RefundInstructions] ADD CONSTRAINT [FK_RefundInstructions_Orders_OrderId]
+    FOREIGN KEY ([OrderId]) REFERENCES [dbo].[Orders] ([Id]);
+ALTER TABLE [dbo].[SavedAddresses] ADD CONSTRAINT [FK_SavedAddresses_CustomerAccounts_CustomerId]
+    FOREIGN KEY ([CustomerId]) REFERENCES [dbo].[CustomerAccounts] ([Id]) ON DELETE CASCADE;
 
-BEGIN TRANSACTION;
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115072413_RealtimeChat'
-)
-BEGIN
-    CREATE TABLE [ChatMessages] (
-        [Id] bigint NOT NULL IDENTITY,
-        [CustomerAccountId] uniqueidentifier NOT NULL,
-        [FromAdmin] bit NOT NULL,
-        [Text] nvarchar(1000) NOT NULL,
-        [SentAt] datetimeoffset NOT NULL,
-        CONSTRAINT [PK_ChatMessages] PRIMARY KEY ([Id]),
-        CONSTRAINT [FK_ChatMessages_CustomerAccounts_CustomerAccountId] FOREIGN KEY ([CustomerAccountId]) REFERENCES [CustomerAccounts] ([Id]) ON DELETE CASCADE
-    );
-END;
+CREATE UNIQUE INDEX [IX_Categories_Name] ON [dbo].[Categories] ([Name])
+    WHERE ([Name] IS NOT NULL);
+CREATE INDEX [IX_ChatMessages_CustomerAccountId_Id] ON [dbo].[ChatMessages] ([CustomerAccountId], [Id]);
+CREATE INDEX [IX_ChatMessages_GuestId_Id] ON [dbo].[ChatMessages] ([GuestId], [Id]);
+CREATE UNIQUE INDEX [IX_CustomerAccounts_ExternalProvider_ExternalSubject] ON [dbo].[CustomerAccounts] ([ExternalProvider], [ExternalSubject])
+    WHERE ([ExternalProvider] IS NOT NULL AND [ExternalSubject] IS NOT NULL);
+CREATE UNIQUE INDEX [IX_CustomerAccounts_NormalizedUserName] ON [dbo].[CustomerAccounts] ([NormalizedUserName]);
+CREATE INDEX [IX_MenuPhotos_MenuItemId_Position] ON [dbo].[MenuPhotos] ([MenuItemId], [Position]);
+CREATE INDEX [IX_MenuReviews_CustomerAccountId] ON [dbo].[MenuReviews] ([CustomerAccountId]);
+CREATE INDEX [IX_OrderEvents_Order] ON [dbo].[OrderEvents] ([OrderId], [Id]);
+CREATE UNIQUE INDEX [UX_OrderEvents_Refund] ON [dbo].[OrderEvents] ([OrderId])
+    WHERE ([IsRefund]=(1));
+CREATE INDEX [IX_Orders_AssistedCustomerId] ON [dbo].[Orders] ([AssistedCustomerId]);
+CREATE UNIQUE INDEX [IX_Orders_BankTransferTransactionId] ON [dbo].[Orders] ([BankTransferTransactionId])
+    WHERE ([BankTransferTransactionId] IS NOT NULL);
+CREATE INDEX [IX_Orders_CustomerAccountId_CreatedAt] ON [dbo].[Orders] ([CustomerAccountId], [CreatedAt]);
+CREATE INDEX [IX_Orders_Expiry] ON [dbo].[Orders] ([CreatedAtUtc])
+    WHERE ([Status]=(0) AND [PaymentMethod]=N'transfer' AND [TransferConfirmedAtUtc] IS NULL);
+CREATE INDEX [IX_Orders_Revenue] ON [dbo].[Orders] ([DeliveredAtUtc], [UpdatedAt]) INCLUDE ([TotalAmount])
+    WHERE ([Status]=(2));
+CREATE UNIQUE INDEX [UX_RefundOutgoing] ON [dbo].[RefundInstructions] ([OutgoingId])
+    WHERE ([OutgoingId] IS NOT NULL);
+CREATE UNIQUE INDEX [IX_SavedAddresses_CustomerId] ON [dbo].[SavedAddresses] ([CustomerId])
+    WHERE ([IsDefault]=(1));
+CREATE INDEX [IX_SecurityEvents_Occurred] ON [dbo].[SecurityEvents] ([OccurredUtc]);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115072413_RealtimeChat'
-)
-BEGIN
-    CREATE INDEX [IX_ChatMessages_CustomerAccountId_Id] ON [ChatMessages] ([CustomerAccountId], [Id]);
-END;
+-- Cấu hình mặc định và thực đơn mẫu. Không kèm tài khoản hoặc giao dịch.
+INSERT INTO [dbo].[OnlineSettings] ([Id], [Paused], [Opens], [Closes], [Coupons], [Revision], [FreeKm], [PricePerKm], [ShopAddress], [MaxKm], [ShopPin])
+VALUES
+    (1, 0, N'00:00:00', N'00:00:00', NULL, N'00000000-0000-0000-0000-000000000000', 0.0, 0, NULL, 0.0, NULL);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115072413_RealtimeChat'
-)
-BEGIN
-    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261115072413_RealtimeChat', N'10.0.15');
-END;
+INSERT INTO [dbo].[PaymentSettings] ([Id], [BankName], [BankCode], [AccountNumber], [AccountName], [ReferenceImage])
+VALUES
+    (1, N'', N'', N'', N'', NULL);
 
-COMMIT;
-GO
+INSERT INTO [dbo].[LoyaltySettings] ([Id], [RequiredOrders], [DiscountPercent], [RegistrationBonusPoints])
+VALUES
+    (1, 5, 0, 0);
 
-BEGIN TRANSACTION;
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115081437_CustomerPhoneAndSocialLogin'
-)
-BEGIN
-    ALTER TABLE [CustomerAccounts] ADD [ExternalProvider] nvarchar(16) NULL;
-END;
+INSERT INTO [dbo].[Categories] ([Id], [Name])
+VALUES
+    (N'banh', N'Bánh ngọt'),
+    (N'ca-phe', N'Cà phê'),
+    (N'sinh-to', N'Sinh tố & Nước ép'),
+    (N'tra', N'Trà & Trà sữa');
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115081437_CustomerPhoneAndSocialLogin'
-)
-BEGIN
-    ALTER TABLE [CustomerAccounts] ADD [ExternalSubject] nvarchar(255) NULL;
-END;
+INSERT INTO [dbo].[MenuItems] ([Id], [Name], [Description], [CategoryId], [Price], [ImageUrl], [IsSoldOut], [IsHot], [DiscountPercent], [StockQuantity], [IsPaused])
+VALUES
+    (N'bac-xiu', N'Bạc xỉu', N'Nhiều sữa, ít cà phê, vị nhẹ dễ uống.', N'ca-phe', 0, N'/images/menu/bac-xiu.jpg', 0, 0, NULL, NULL, 0),
+    (N'banh-croissant', N'Bánh croissant', N'Bánh sừng bò bơ giòn xốp.', N'banh', 35000, N'/images/menu/banh-croissant.jpg', 1, 0, NULL, 0, 0),
+    (N'ca-phe-den', N'Cà phê đen', N'Cà phê phin truyền thống, đậm đà.', N'ca-phe', 0, N'/images/menu/ca-phe-den.jpg', 0, 0, NULL, NULL, 0),
+    (N'ca-phe-sua', N'Cà phê sữa', N'Cà phê phin pha sữa đặc béo ngọt.', N'ca-phe', 0, N'/images/menu/ca-phe-sua.jpg', 0, 0, NULL, NULL, 0),
+    (N'cappuccino', N'Cappuccino', N'Espresso với lớp bọt sữa mịn.', N'ca-phe', 45000, N'/images/menu/cappuccino.jpg', 0, 0, NULL, NULL, 0),
+    (N'nuoc-ep-cam', N'Nước ép cam', N'Cam tươi vắt nguyên chất.', N'sinh-to', 40000, N'/images/menu/nuoc-ep-cam.jpg', 0, 0, NULL, NULL, 0),
+    (N'sinh-to-bo', N'Sinh tố bơ', N'Bơ sáp xay cùng sữa, béo mịn.', N'sinh-to', 45000, N'/images/menu/sinh-to-bo.webp', 0, 0, NULL, NULL, 0),
+    (N'sinh-to-dua-hau', N'Sinh tố dưa hấu', N'Dưa hấu xay mịn, mát lạnh giải nhiệt.', N'sinh-to', 0, N'/images/menu/sinh-to-dua-hau.jpg', 0, 0, NULL, NULL, 0),
+    (N'tiramisu', N'Tiramisu', N'Bánh tiramisu vị cà phê và cacao.', N'banh', 45000, N'/images/menu/tiramisu.jpg', 0, 0, NULL, NULL, 0),
+    (N'tra-dao-cam-sa', N'Trà đào cam sả', N'Trà đào thanh mát, thêm cam và sả thơm.', N'tra', 0, N'/images/menu/tra-dao-cam-sa.jpg', 0, 0, NULL, NULL, 0),
+    (N'tra-sua-tran-chau', N'Trà sữa trân châu', N'Trà sữa truyền thống với trân châu dai giòn.', N'tra', 0, N'/images/menu/tra-sua-tran-chau.jpg', 0, 0, NULL, NULL, 0),
+    (N'tra-vai', N'Trà vải', N'Trà xanh kết hợp vải thiều ngọt thanh.', N'tra', 38000, N'/images/menu/tra-vai.jpeg', 0, 0, NULL, NULL, 0);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115081437_CustomerPhoneAndSocialLogin'
-)
-BEGIN
-    ALTER TABLE [CustomerAccounts] ADD [PhoneNumber] nvarchar(10) NULL;
-END;
+SET IDENTITY_INSERT [dbo].[MenuSizes] ON;
+INSERT INTO [dbo].[MenuSizes] ([MenuItemId], [Id], [Label], [Price])
+VALUES
+    (N'bac-xiu', 1, N'M', 29000),
+    (N'ca-phe-den', 1, N'M', 25000),
+    (N'ca-phe-sua', 1, N'M', 29000),
+    (N'sinh-to-dua-hau', 1, N'M', 35000),
+    (N'tra-dao-cam-sa', 1, N'M', 39000),
+    (N'tra-sua-tran-chau', 1, N'M', 35000),
+    (N'tra-sua-tran-chau', 2, N'L', 42000),
+    (N'tra-dao-cam-sa', 2, N'L', 45000),
+    (N'sinh-to-dua-hau', 2, N'L', 42000),
+    (N'ca-phe-sua', 2, N'L', 35000),
+    (N'ca-phe-den', 2, N'L', 30000),
+    (N'bac-xiu', 2, N'L', 35000);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115081437_CustomerPhoneAndSocialLogin'
-)
-BEGIN
-    EXEC(N'CREATE UNIQUE INDEX [IX_CustomerAccounts_ExternalProvider_ExternalSubject] ON [CustomerAccounts] ([ExternalProvider], [ExternalSubject]) WHERE [ExternalProvider] IS NOT NULL AND [ExternalSubject] IS NOT NULL');
-END;
+SET IDENTITY_INSERT [dbo].[MenuSizes] OFF;
+INSERT INTO [dbo].[LegacyDeliverySettings] ([Id], [Extras], [Zones], [UseMaps])
+VALUES
+    (1, NULL, NULL, 0);
 
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261115081437_CustomerPhoneAndSocialLogin'
-)
-BEGIN
-    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261115081437_CustomerPhoneAndSocialLogin', N'10.0.15');
-END;
-
-COMMIT;
-GO
-
-BEGIN TRANSACTION;
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261116034218_MenuItemHotFlag'
-)
-BEGIN
-    ALTER TABLE [MenuItems] ADD [IsHot] bit NOT NULL DEFAULT CAST(0 AS bit);
-END;
-
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261116034218_MenuItemHotFlag'
-)
-BEGIN
-    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261116034218_MenuItemHotFlag', N'10.0.15');
-END;
-
-COMMIT;
-GO
-
-BEGIN TRANSACTION;
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261116035046_MenuItemDiscount'
-)
-BEGIN
-    ALTER TABLE [MenuItems] ADD [DiscountPercent] int NULL;
-END;
-
-IF NOT EXISTS (
-    SELECT * FROM [__EFMigrationsHistory]
-    WHERE [MigrationId] = N'20261116035046_MenuItemDiscount'
-)
-BEGIN
-    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
-    VALUES (N'20261116035046_MenuItemDiscount', N'10.0.15');
-END;
-
-COMMIT;
-GO
+COMMIT TRANSACTION;

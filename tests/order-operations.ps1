@@ -26,19 +26,24 @@ Set-TestStatus $pendingId Delivered 2
 Set-TestStatus $pendingId Cancelled 2
 $null = Get-Page "/AdminOrders/History/$pendingId"
 Assert-Value (Invoke-TestSql "SELECT COUNT(*) FROM OrderEvents WHERE OrderId='$pendingId'") 5 'Audit events'
-$ops = Get-Page '/AdminOrders/Operations'
+$ops = Get-Page '/AdminOrders/Operations?tab=refunds'
 if ($ops.Content -notmatch $cancelledId) { throw 'Missing refund' }
+$refundAmount = Invoke-TestSql "SELECT TotalAmount FROM Orders WHERE Id='$cancelledId'"
+$refund = @{ id=$cancelledId; reference='TEST-REFUND'; amount=$refundAmount }
+$null = Submit '/AdminOrders/Refund' $ops.Content $refund
+Assert-Value (Invoke-TestSql "SELECT COUNT(*) FROM OrderEvents WHERE OrderId='$cancelledId' AND IsRefund=1") 0 'Statement confirmation required'
+$refund.checkedStatement = 'true'
 foreach ($attempt in 1..2) {
-    $null = Submit '/AdminOrders/Refund' $ops.Content @{ id=$cancelledId; reference='TEST-REFUND' }
+    $null = Submit '/AdminOrders/Refund' $ops.Content $refund
 }
 Assert-Value (Invoke-TestSql "SELECT COUNT(*) FROM OrderEvents WHERE OrderId='$cancelledId' AND IsRefund=1") 1 'Refund once'
 $wrongAmount.id = [Random]::Shared.NextInt64(1,[long]::MaxValue)
 $wrongAmount.content = 'missing reference'
 $null = Send-Transfer $wrongAmount
-$ops = Get-Page '/AdminOrders/Operations'
+$ops = Get-Page '/AdminOrders/Operations?tab=reviews'
 if ($ops.Content -notmatch "$($wrongAmount.id)" -or $ops.Content -match $cancelledId) { throw 'Reconciliation queue incorrect' }
-$null = Submit '/AdminOrders/Resolve' $ops.Content @{ transactionId=$wrongAmount.id; resolution='Reviewed' }
-Assert-Value (Invoke-TestSql "SELECT Resolution FROM TransferReviews WHERE TransactionId=$($wrongAmount.id)") 'Reviewed' 'Resolution'
+$null = Submit '/AdminOrders/Resolve' $ops.Content @{ transactionId=$wrongAmount.id; outcome='other'; resolution='Reviewed'; checkedStatement='true' }
+Assert-Value (Invoke-TestSql "SELECT COUNT(*) FROM TransferReviews WHERE TransactionId=$($wrongAmount.id) AND ResolvedUtc IS NOT NULL AND Resolution=N'Kết quả khác · Reviewed'") 1 'Resolution'
 'PASS admin transitions, audit, refunds and reconciliation.'
 $client = $customer
 $null = Invoke-TestSql 'UPDATE LoyaltySettings SET RequiredOrders=1, DiscountPercent=10'

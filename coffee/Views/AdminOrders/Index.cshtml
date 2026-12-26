@@ -23,10 +23,10 @@
         </a>
     </div>
     <nav class="od-stats" aria-label="Tổng quan đơn hàng">
-        <a asp-action="Index">Tổng số đơn<strong>@Model.Counts.All đơn</strong></a>
-        <a asp-action="Index" asp-route-stage="Pending">Chờ xử lý<strong>@Model.Counts.Pending đơn</strong></a>
-        <a asp-action="Index" asp-route-payment="waiting" class="@(Model.Counts.Waiting > 0 ? "od-alert" : "")">Chờ chuyển khoản<strong>@Model.Counts.Waiting đơn</strong></a>
-        <a asp-action="Index" asp-route-stage="Delivered">Đã giao hàng<strong>@Model.Counts.Delivered đơn</strong></a>
+        <a asp-action="Index">Tổng số đơn<strong data-order-count="all">@Model.Counts.All đơn</strong></a>
+        <a asp-action="Index" asp-route-stage="Pending">Chờ xử lý<strong data-order-count="pending">@Model.Counts.Pending đơn</strong></a>
+        <a asp-action="Index" asp-route-payment="waiting" class="@(Model.Counts.Waiting > 0 ? "od-alert" : "")">Chờ chuyển khoản<strong data-order-count="waiting">@Model.Counts.Waiting đơn</strong></a>
+        <a asp-action="Index" asp-route-stage="Delivered">Đã giao hàng<strong data-order-count="delivered">@Model.Counts.Delivered đơn</strong></a>
     </nav>
     @if (ViewData["OpenClaims"] is int openClaims && openClaims > 0)
     {

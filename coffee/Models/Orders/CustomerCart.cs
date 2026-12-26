@@ -1,10 +1,10 @@
-using System.ComponentModel.DataAnnotations;
-
 namespace CafeDuaHau.Models;
 
-public class CustomerCart
+public partial class CustomerCart
 {
-    [Key] public Guid CustomerId { get; set; }
-    public string ItemsJson { get; set; } = "[]";
-    [ConcurrencyCheck] public Guid Revision { get; set; } = Guid.NewGuid();
+    public CustomerCart()
+    {
+        ItemsJson = "[]";
+        Revision = Guid.NewGuid();
+    }
 }

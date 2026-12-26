@@ -7,7 +7,7 @@
     const panel = widget.querySelector(".chat-panel");
     const launcher = widget.querySelector("[data-chat-open]");
     const minimize = widget.querySelector("[data-chat-minimize]");
-    const notice = widget.querySelector("[data-chat-notice]");
+    const announcement = widget.querySelector(".chat-announcement");
     const unread = widget.querySelector("[data-chat-unread]");
     const chatCount = widget.querySelector("[data-chat-count]");
     const picker = widget.querySelector("[data-chat-customer]");
@@ -17,9 +17,12 @@
     const input = form.elements.message;
     const send = form.querySelector("button");
     const isAdmin = widget.dataset.role === "admin";
-    // Keep the launcher out of the way of the filters and buy buttons on small screens.
+    // Account management and the audit log have their own header without a cart.
+    const adminHeader = document.querySelector(".accounts-top, .audit-top");
     const cartLink = document.querySelector("#main-header .quick-cart");
-    if (cartLink && !isAdmin && window.matchMedia) {
+    if (adminHeader) {
+        adminHeader.append(launcher);
+    } else if (cartLink && window.matchMedia) {
         const compact = window.matchMedia("(max-width: 768px)");
         const dock = () => {
             const focused = document.activeElement === launcher;
@@ -39,8 +42,14 @@
         launcher.setAttribute("aria-expanded", "true");
         panel.hidden = false;
         if (window.signalR) {
-            markRead();
-            loadMessages();
+            if (picker && unreadConversations.get(notifiedChat)?.size && notifiedChat !== selected &&
+                conversations.has(notifiedChat) && connected && !sending) {
+                picker.value = notifiedChat;
+                picker.dispatchEvent(new Event("change"));
+            } else {
+                markRead();
+                loadMessages();
+            }
         }
         list.scrollTop = list.scrollHeight;
         if (!input.disabled) input.focus();
@@ -64,7 +73,7 @@
         panel.hidden = true;
         launcher.hidden = false;
         launcher.setAttribute("aria-expanded", "false");
-        launcher.focus();
+        launcher.focus({ preventScroll: true });
     });
 
     if (!window.signalR) {
@@ -96,7 +105,13 @@
 
     function updateUnread() {
         const count = [...unreadConversations.values()].reduce((total, ids) => total + ids.size, 0);
-        notice.hidden = !unreadConversations.get(notifiedChat)?.size;
+        if (isAdmin && !unreadConversations.get(notifiedChat)?.size) {
+            notifiedChat = [...unreadConversations].find(([, ids]) => ids.size)?.[0] ?? null;
+        }
+        const sender = isAdmin ? conversations.get(notifiedChat) || "khách hàng" : "Dưa Hấu Coffee";
+        const message = count ? `${count} tin chưa đọc. Tin mới từ ${sender}` : "";
+        if (announcement.textContent !== message) announcement.textContent = message;
+        launcher.title = message || "Mở trò chuyện";
         unread.hidden = count === 0;
         unread.textContent = count > 99 ? "99+" : String(count);
         chatCount.hidden = count === 0;
@@ -109,15 +124,6 @@
         updateUnread();
         if (isAdmin) renderConversations();
     }
-
-    notice.addEventListener("click", () => {
-        if (picker && notifiedChat !== selected && conversations.has(notifiedChat) && connected && !sending) {
-            picker.value = notifiedChat;
-            picker.dispatchEvent(new Event("change"));
-        }
-        if (panel.hidden) launcher.click();
-        else minimize.focus();
-    });
 
     function selectForDeletion(id) {
         messageToDelete = id;
@@ -334,7 +340,7 @@
     }
 
     connection.on("NewOrder", id => window.dispatchEvent(new CustomEvent("order-arrived", { detail: id })));
-    function recordUnread(message, senderName) {
+    function recordUnread(message) {
         const key = isAdmin ? message.customerAccountId : null;
         if ((!panel.hidden && (!isAdmin || selected === key)) || deletedMessages.has(message.id)) return;
         if (!unreadConversations.has(key)) unreadConversations.set(key, new Set());
@@ -342,8 +348,6 @@
         if (ids.has(message.id)) return;
         ids.add(message.id);
         notifiedChat = key;
-        const name = isAdmin ? senderName || conversations.get(key) || "Khách hàng" : "Dưa Hấu Coffee";
-        notice.textContent = "Tin nhắn mới từ " + name;
     }
 
     connection.on("MessageReceived", (message, senderName) => {
@@ -358,7 +362,7 @@
         if (isIncoming) {
             if (catchingUp) liveDuringSync.add(message.id);
             else inboxCursor = Math.max(inboxCursor ?? 0, message.id);
-            recordUnread(message, senderName);
+            recordUnread(message);
             updateUnread();
         }
 
@@ -486,15 +490,24 @@
         updateControls();
     }
 
+    const checkAccount = () => window.dispatchEvent(new Event("account-check"));
+    window.addEventListener("account-ended", () => connection.stop(), { once: true });
+
     connection.onreconnecting(() => {
+        checkAccount();
         disconnectChat("Đang kết nối lại…");
     });
 
-    connection.onreconnected(restoreChat);
+    connection.onreconnected(() => {
+        checkAccount();
+        return restoreChat();
+    });
 
     async function connect() {
+        if (document.body.dataset.accountChanged) return;
         try {
             await connection.start();
+            checkAccount();
             await restoreChat();
         } catch {
             status.textContent = "Đang chờ kết nối…";
@@ -503,6 +516,8 @@
     }
 
     connection.onclose(() => {
+        if (document.body.dataset.accountChanged) return;
+        checkAccount();
         disconnectChat("Đã mất kết nối. Đang kết nối lại…");
         setTimeout(connect, 3000);
     });

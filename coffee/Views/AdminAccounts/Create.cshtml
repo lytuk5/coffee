@@ -1,0 +1,67 @@
+@model RegisterForm
+@{
+    ViewData["Title"] = "Thêm tài khoản khách hàng";
+}
+<section class="od member-create" aria-labelledby="create-heading">
+    <div class="od-frame">
+        <header>
+            <span class="create-icon">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M19 7v6m-3-3h6"/></svg>
+            </span>
+            <div>
+                <h1 id="create-heading">Thêm tài khoản khách hàng</h1>
+                <p>Khách có thể đăng nhập và đặt món ngay sau khi bạn tạo tài khoản.</p>
+            </div>
+        </header>
+        <form id="create-member" asp-action="Create" method="post" autocomplete="off">
+            <div asp-validation-summary="ModelOnly" class="admin-validation" role="alert"></div>
+            <div class="create-grid">
+                <div>
+                    <label asp-for="UserName">Tên đăng nhập</label>
+                    <input asp-for="UserName" minlength="3" maxlength="64" required autocomplete="off"
+                           autocapitalize="none" spellcheck="false" aria-describedby="username-note username-error" />
+                    <span id="username-error" asp-validation-for="UserName"></span>
+                    <small id="username-note">3–64 ký tự gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang.</small>
+                </div>
+                <div>
+                    <label asp-for="PhoneNumber">Số điện thoại</label>
+                    <input asp-for="PhoneNumber" type="tel" inputmode="numeric" pattern="@PhoneValidation.PhonePattern"
+                           maxlength="10" required aria-describedby="phone-note phone-error" />
+                    <span id="phone-error" asp-validation-for="PhoneNumber"></span>
+                    <small id="phone-note">10 chữ số, bắt đầu bằng số 0.</small>
+                </div>
+                <div class="create-name">
+                    <label asp-for="FullName">Họ và tên <span>(không bắt buộc)</span></label>
+                    <input asp-for="FullName" maxlength="100" aria-describedby="fullname-note fullname-error" />
+                    <span id="fullname-error" asp-validation-for="FullName"></span>
+                    <small id="fullname-note">Nếu để trống, tên đăng nhập sẽ được điền sẵn khi đặt món.</small>
+                </div>
+                <div>
+                    <label asp-for="Password">Mật khẩu</label>
+                    <div class="password-field">
+                        <input asp-for="Password" type="password" autocomplete="new-password" minlength="8" maxlength="256"
+                               aria-describedby="password-note password-error" required />
+                        <button type="button" data-password-toggle aria-controls="Password" aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button>
+                    </div>
+                    <span id="password-error" asp-validation-for="Password"></span>
+                    <small id="password-note">Ít nhất 8 ký tự.</small>
+                </div>
+                <div>
+                    <label asp-for="ConfirmPassword">Nhập lại mật khẩu</label>
+                    <div class="password-field">
+                        <input asp-for="ConfirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="256"
+                               aria-describedby="confirmation-error" required />
+                        <button type="button" data-password-toggle aria-controls="ConfirmPassword" aria-pressed="false" aria-label="Hiện mật khẩu nhập lại">Hiện</button>
+                    </div>
+                    <span id="confirmation-error" asp-validation-for="ConfirmPassword"></span>
+                </div>
+            </div>
+            <footer>
+                <a asp-action="Index" class="od-button">Hủy</a>
+                <button type="submit" class="od-button od-primary">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>Tạo tài khoản
+                </button>
+            </footer>
+        </form>
+    </div>
+</section>

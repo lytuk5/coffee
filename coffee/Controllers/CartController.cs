@@ -13,7 +13,14 @@ public partial class CartController(CartService cart, OrderRepository orders, Ca
     DeliveryRoutes routes, AddressLookup lookup, IHubContext<CafeChatHub> hub, ILogger<CartController> logger, BankTransfer transferSettings, IHostEnvironment environment) : Controller
 {
     [HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public IActionResult ViewScope() => Json(new { scope = CustomerIdentity.ViewScope(User) });
+    public async Task<IActionResult> ViewScope([FromServices] SessionLockNotices notices)
+    {
+        var scope = CustomerIdentity.ViewScope(User);
+        if (User.Identity?.IsAuthenticated != true &&
+            await notices.ForTabAsync(HttpContext, Request.Headers["X-View-Scope"].ToString()) is { } locked)
+            return Json(new { scope, locked });
+        return Json(new { scope });
+    }
 
     [HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public IActionResult Summary()
@@ -319,7 +326,7 @@ public partial class CartController(CartService cart, OrderRepository orders, Ca
     }
 
     // POST /Cart/Checkout
-    [HttpPost]
+    [HttpPost, TypeFilter<LockedCheckoutFilter>]
     [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("checkout")]
     public async Task<IActionResult> Checkout(CheckoutViewModel model, bool preview)
     {
@@ -594,8 +601,10 @@ public partial class CartController(CartService cart, OrderRepository orders, Ca
                 var preferred = model.Addresses.FirstOrDefault(a => a.IsDefault);
                 model.Address = preferred?.Address ?? "";
                 model.DeliveryPin = preferred?.DeliveryPin;
-                model.RecipientPhone = database.CustomerAccounts.Where(c => c.Id == id)
-                    .Select(c => c.PhoneNumber).SingleOrDefault() ?? "";
+                var contact = database.CustomerAccounts.Where(c => c.Id == id)
+                    .Select(c => new { c.UserName, c.FullName, c.PhoneNumber }).SingleOrDefault();
+                model.RecipientName = string.IsNullOrWhiteSpace(contact?.FullName) ? contact?.UserName ?? "" : contact.FullName;
+                model.RecipientPhone = contact?.PhoneNumber ?? "";
             }
         }
         var currentSettings = database.OnlineSettings.Find(1)!;

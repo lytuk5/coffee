@@ -1,10 +1,7 @@
 namespace CafeDuaHau.Models;
 
-public class SavedAddress
+public partial class SavedAddress
 {
-    public Guid Id { get; set; }
-    public Guid CustomerId { get; set; }
-    public string Address { get; set; } = "";
-    public string? DeliveryPin { get; set; }
-    public bool IsDefault { get; set; }
+    // The address editor uses Guid.Empty until EF adds the new row.
+    public SavedAddress() => Address = "";
 }

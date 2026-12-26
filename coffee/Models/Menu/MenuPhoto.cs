@@ -1,14 +1,13 @@
 namespace CafeDuaHau.Models;
 
-public class MenuPhoto
+public partial class MenuPhoto
 {
-    public Guid Id { get; set; } = Guid.NewGuid();
-    public string MenuItemId { get; set; } = "";
-    public int Position { get; set; }
-    public string ContentType { get; set; } = "";
-    public byte[] Content { get; set; } = [];
-    // Null means a legacy photo is pending conversion. An empty array keeps its original.
-    public byte[]? Thumbnail { get; set; }
+    public MenuPhoto()
+    {
+        Id = Guid.NewGuid();
+        MenuItemId = ContentType = "";
+        Content = [];
+    }
 
     public static string? DetectContentType(ReadOnlySpan<byte> bytes)
     {

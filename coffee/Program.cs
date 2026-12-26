@@ -41,6 +41,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Cookie.Name = cookiePrefix + ".Account";
         options.Events.OnCheckSlidingExpiration = context =>
         {
+            if (context.Request.RouteValues["action"]?.ToString() == "ViewScope")
+                context.ShouldRenew = false;
             if (context.Principal?.IsInRole("Admin") == true)
             {
                 // Respect the framework's half-life threshold. Background refreshes
@@ -77,17 +79,34 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             if (!principal.IsInRole("Customer"))
                 return;
 
+            var now = DateTime.UtcNow;
             var account = Guid.TryParseExact(principal.FindFirstValue(ClaimTypes.NameIdentifier), "N", out var id)
                 ? await database.CustomerAccounts.Where(customer => customer.Id == id)
                     .Select(customer => new
                     {
                         customer.LoginVersion,
+                        customer.IsLocked,
+                        customer.LockedUntilUtc,
+                        customer.LockReason,
                         PendingBonus = customer.RegistrationBonusNotified ? 0 : customer.RegistrationBonusPoints
                     })
                     .SingleOrDefaultAsync(context.HttpContext.RequestAborted)
                 : null;
-            if (account?.LoginVersion.ToString(CultureInfo.InvariantCulture) !=
-                (principal.FindFirstValue(CustomerIdentity.LoginVersionClaim) ?? "0"))
+            var version = principal.FindFirstValue(CustomerIdentity.LoginVersionClaim) ?? "0";
+            if (account is { IsLocked: true } && (account.LockedUntilUtc == null || account.LockedUntilUtc > now))
+            {
+                context.RejectPrincipal();
+                // A lock increments LoginVersion. Only the session it just revoked may see the reason.
+                if (account.LoginVersion > 0 &&
+                    (account.LoginVersion - 1).ToString(CultureInfo.InvariantCulture) == version &&
+                    principal.HasClaim(c => c.Type == "session_id"))
+                {
+                    context.HttpContext.RequestServices.GetRequiredService<SessionLockNotices>()
+                        .Capture(id, account.LoginVersion, new LockedSession(CustomerIdentity.ViewScope(principal),
+                            LoginLockNotice.Create(account.LockReason, account.LockedUntilUtc)));
+                }
+            }
+            else if (account?.LoginVersion.ToString(CultureInfo.InvariantCulture) != version)
                 context.RejectPrincipal();
             else if (account is { PendingBonus: > 0 })
                 context.HttpContext.Items[CustomerIdentity.PendingBonusKey] = account.PendingBonus;
@@ -127,6 +146,7 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddSingleton<ChatGuard>();
 builder.Services.AddSignalR(o => o.AddFilter<ChatGuard>());
 builder.Services.AddScoped<AccountSecurity>();
+builder.Services.AddScoped<SessionLockNotices>();
 
 builder.Services.AddControllersWithViews(options =>
 {
@@ -171,15 +191,12 @@ builder.Services.AddHostedService<TransferExpiry>();
 
 var app = builder.Build();
 
-using (var scope = app.Services.CreateScope())
+if (setupAdmin)
 {
+    using var scope = app.Services.CreateScope();
     var database = scope.ServiceProvider.GetRequiredService<CafeDbContext>();
-    database.Database.Migrate();
-    if (setupAdmin)
-    {
-        Environment.ExitCode = AdminSetup.Run(database);
-        return;
-    }
+    Environment.ExitCode = AdminSetup.Run(database);
+    return;
 }
 
 if (!app.Environment.IsDevelopment())

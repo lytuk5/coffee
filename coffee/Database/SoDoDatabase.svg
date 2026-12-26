@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1240" width="1500" height="1240" font-family="Segoe UI, Arial, sans-serif" fill="#18384b" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1320" width="1500" height="1320" font-family="Segoe UI, Arial, sans-serif" fill="#18384b" role="img" aria-labelledby="title desc">
 <title id="title">Dưa Hấu Coffee · Sơ đồ quan hệ SQL Server</title>
-<desc id="desc">13 khóa ngoại được nhóm theo bảng cha. Mỗi nhánh dẫn từ Id đến cột tương ứng trong bảng con. MenuReviews có hai khóa ngoại nên xuất hiện hai lần.</desc>
-<rect width="1500" height="1240" fill="#f2f6f8"/>
+<desc id="desc">14 khóa ngoại được nhóm theo bảng cha. Mỗi nhánh dẫn từ Id đến cột tương ứng trong bảng con. MenuReviews có hai khóa ngoại nên xuất hiện hai lần.</desc>
+<rect width="1500" height="1320" fill="#f2f6f8"/>
 <text x="45" y="47" font-size="17" font-weight="700" fill="#006960">DƯA HẤU COFFEE   /   SQL SERVER</text>
 <text x="45" y="96" font-size="37" font-weight="700" fill="#15374b">Quan hệ giữa các bảng</text>
-<text x="870" y="49" font-size="22" font-weight="700" fill="#006960">21 bảng nghiệp vụ   ·   156 cột   ·   13 khóa ngoại</text>
-<text x="870" y="88" font-size="18" font-weight="500" fill="#18384b">Phiên bản 20261221074002_DeliverySupport</text>
+<text x="870" y="49" font-size="22" font-weight="700" fill="#006960">24 bảng   ·   187 cột   ·   14 khóa ngoại</text>
+<text x="870" y="88" font-size="18" font-weight="500" fill="#18384b">Database First   ·   CafeDuaHau.sql</text>
 <text x="45" y="139" font-size="19" font-weight="500" fill="#18384b">Đọc từ trái sang phải. Mỗi nhánh nối Id của bảng cha với một khóa ngoại ở bảng con.</text>
-<text x="45" y="172" font-size="17" font-weight="500" fill="#18384b">0..1  tối đa một dòng con      0..N  không hoặc nhiều dòng con      NULL  có thể bỏ trống khóa ngoại      *  tạo bằng SQL trực tiếp</text>
+<text x="45" y="172" font-size="17" font-weight="500" fill="#18384b">0..1  tối đa một dòng con      0..N  không hoặc nhiều dòng con      NULL  có thể bỏ trống khóa ngoại</text>
 <rect x="42" y="202" width="690" height="554" rx="12" fill="#ffffff"/>
 <text x="64" y="234" font-size="14" font-weight="700" fill="#58707e">BẢNG CHA</text>
 <text x="310" y="234" font-size="14" font-weight="700" fill="#58707e">BẢNG CON  /  KHÓA NGOẠI</text>
@@ -28,7 +28,7 @@
 <path d="M288 440 h22" fill="none" stroke="#69949d" stroke-width="2"/>
 <rect x="310" y="413" width="398" height="65" rx="12" fill="#e7f4f1"/>
 <text x="326" y="438" font-size="19" font-weight="700" fill="#005c54">ChatMessages</text>
-<text x="326" y="463" font-size="16" font-weight="500" fill="#18384b">CustomerAccountId</text>
+<text x="326" y="463" font-size="16" font-weight="500" fill="#18384b">CustomerAccountId   ·   NULL</text>
 <text x="647" y="448" font-size="16" font-weight="700" fill="#005c54">0..N</text>
 <path d="M288 526 h22" fill="none" stroke="#69949d" stroke-width="2"/>
 <rect x="310" y="499" width="398" height="65" rx="12" fill="#e7f4f1"/>
@@ -45,13 +45,13 @@
 <text x="326" y="696" font-size="19" font-weight="700" fill="#005c54">MenuReviews</text>
 <text x="326" y="721" font-size="16" font-weight="500" fill="#18384b">CustomerAccountId</text>
 <text x="647" y="706" font-size="16" font-weight="700" fill="#005c54">0..N</text>
-<rect x="765" y="202" width="690" height="295" rx="12" fill="#ffffff"/>
+<rect x="765" y="202" width="690" height="381" rx="12" fill="#ffffff"/>
 <text x="787" y="234" font-size="14" font-weight="700" fill="#58707e">BẢNG CHA</text>
 <text x="1033" y="234" font-size="14" font-weight="700" fill="#58707e">BẢNG CON  /  KHÓA NGOẠI</text>
-<path d="M987 354 H1011 M1011 268 V440" fill="none" stroke="#69949d" stroke-width="2"/>
-<rect x="783" y="315" width="204" height="78" rx="12" fill="#143e51"/>
-<text x="797" y="350" font-size="18" font-weight="700" fill="#ffffff">Orders</text>
-<text x="797" y="375" font-size="15" font-weight="600" fill="#a7e9de">PK   Id</text>
+<path d="M987 397 H1011 M1011 268 V526" fill="none" stroke="#69949d" stroke-width="2"/>
+<rect x="783" y="358" width="204" height="78" rx="12" fill="#143e51"/>
+<text x="797" y="393" font-size="18" font-weight="700" fill="#ffffff">Orders</text>
+<text x="797" y="418" font-size="15" font-weight="600" fill="#a7e9de">PK   Id</text>
 <path d="M1011 268 h22" fill="none" stroke="#69949d" stroke-width="2"/>
 <rect x="1033" y="241" width="398" height="65" rx="12" fill="#e7f4f1"/>
 <text x="1049" y="266" font-size="19" font-weight="700" fill="#005c54">OrderItems</text>
@@ -67,28 +67,33 @@
 <text x="1049" y="438" font-size="19" font-weight="700" fill="#005c54">DeliveryClaims</text>
 <text x="1049" y="463" font-size="16" font-weight="500" fill="#18384b">OrderId</text>
 <text x="1370" y="448" font-size="16" font-weight="700" fill="#005c54">0..1</text>
-<rect x="765" y="511" width="690" height="295" rx="12" fill="#ffffff"/>
-<text x="787" y="543" font-size="14" font-weight="700" fill="#58707e">BẢNG CHA</text>
-<text x="1033" y="543" font-size="14" font-weight="700" fill="#58707e">BẢNG CON  /  KHÓA NGOẠI</text>
-<path d="M987 663 H1011 M1011 577 V749" fill="none" stroke="#69949d" stroke-width="2"/>
-<rect x="783" y="624" width="204" height="78" rx="12" fill="#143e51"/>
-<text x="797" y="659" font-size="18" font-weight="700" fill="#ffffff">MenuItems</text>
-<text x="797" y="684" font-size="15" font-weight="600" fill="#a7e9de">PK   Id</text>
-<path d="M1011 577 h22" fill="none" stroke="#69949d" stroke-width="2"/>
-<rect x="1033" y="550" width="398" height="65" rx="12" fill="#e7f4f1"/>
-<text x="1049" y="575" font-size="19" font-weight="700" fill="#005c54">MenuSizes</text>
-<text x="1049" y="600" font-size="16" font-weight="500" fill="#18384b">MenuItemId</text>
-<text x="1370" y="585" font-size="16" font-weight="700" fill="#005c54">0..N</text>
+<path d="M1011 526 h22" fill="none" stroke="#69949d" stroke-width="2"/>
+<rect x="1033" y="499" width="398" height="65" rx="12" fill="#e7f4f1"/>
+<text x="1049" y="524" font-size="19" font-weight="700" fill="#005c54">RefundInstructions</text>
+<text x="1049" y="549" font-size="16" font-weight="500" fill="#18384b">OrderId</text>
+<text x="1370" y="534" font-size="16" font-weight="700" fill="#005c54">0..1</text>
+<rect x="765" y="597" width="690" height="295" rx="12" fill="#ffffff"/>
+<text x="787" y="629" font-size="14" font-weight="700" fill="#58707e">BẢNG CHA</text>
+<text x="1033" y="629" font-size="14" font-weight="700" fill="#58707e">BẢNG CON  /  KHÓA NGOẠI</text>
+<path d="M987 749 H1011 M1011 663 V835" fill="none" stroke="#69949d" stroke-width="2"/>
+<rect x="783" y="710" width="204" height="78" rx="12" fill="#143e51"/>
+<text x="797" y="745" font-size="18" font-weight="700" fill="#ffffff">MenuItems</text>
+<text x="797" y="770" font-size="15" font-weight="600" fill="#a7e9de">PK   Id</text>
 <path d="M1011 663 h22" fill="none" stroke="#69949d" stroke-width="2"/>
 <rect x="1033" y="636" width="398" height="65" rx="12" fill="#e7f4f1"/>
-<text x="1049" y="661" font-size="19" font-weight="700" fill="#005c54">MenuPhotos</text>
+<text x="1049" y="661" font-size="19" font-weight="700" fill="#005c54">MenuSizes</text>
 <text x="1049" y="686" font-size="16" font-weight="500" fill="#18384b">MenuItemId</text>
 <text x="1370" y="671" font-size="16" font-weight="700" fill="#005c54">0..N</text>
 <path d="M1011 749 h22" fill="none" stroke="#69949d" stroke-width="2"/>
 <rect x="1033" y="722" width="398" height="65" rx="12" fill="#e7f4f1"/>
-<text x="1049" y="747" font-size="19" font-weight="700" fill="#005c54">MenuReviews</text>
+<text x="1049" y="747" font-size="19" font-weight="700" fill="#005c54">MenuPhotos</text>
 <text x="1049" y="772" font-size="16" font-weight="500" fill="#18384b">MenuItemId</text>
 <text x="1370" y="757" font-size="16" font-weight="700" fill="#005c54">0..N</text>
+<path d="M1011 835 h22" fill="none" stroke="#69949d" stroke-width="2"/>
+<rect x="1033" y="808" width="398" height="65" rx="12" fill="#e7f4f1"/>
+<text x="1049" y="833" font-size="19" font-weight="700" fill="#005c54">MenuReviews</text>
+<text x="1049" y="858" font-size="16" font-weight="500" fill="#18384b">MenuItemId</text>
+<text x="1370" y="843" font-size="16" font-weight="700" fill="#005c54">0..N</text>
 <rect x="42" y="770" width="690" height="132" rx="12" fill="#ffffff"/>
 <text x="64" y="802" font-size="14" font-weight="700" fill="#58707e">BẢNG CHA</text>
 <text x="310" y="802" font-size="14" font-weight="700" fill="#58707e">BẢNG CON  /  KHÓA NGOẠI</text>
@@ -98,11 +103,9 @@
 <text x="74" y="857" font-size="15" font-weight="600" fill="#a7e9de">PK   Id</text>
 <path d="M288 836 h22" fill="none" stroke="#69949d" stroke-width="2"/>
 <rect x="310" y="809" width="398" height="65" rx="12" fill="#e7f4f1"/>
-<text x="326" y="834" font-size="19" font-weight="700" fill="#005c54">AdminFactors *</text>
+<text x="326" y="834" font-size="19" font-weight="700" fill="#005c54">AdminFactors</text>
 <text x="326" y="859" font-size="16" font-weight="500" fill="#18384b">AdminId</text>
 <text x="647" y="844" font-size="16" font-weight="700" fill="#005c54">0..1</text>
-<text x="766" y="850" font-size="18" font-weight="700" fill="#005c54">MenuReviews liên kết cả tài khoản và món.</text>
-<text x="766" y="879" font-size="17" font-weight="500" fill="#18384b">Orders có hai khóa riêng cho chủ đơn và người được tích điểm.</text>
 <text x="44" y="958" font-size="26" font-weight="700" fill="#15374b">Bảng không tham gia khóa ngoại</text>
 <rect x="42" y="984" width="340" height="61" rx="12" fill="#ffffff"/>
 <text x="60" y="1021" font-size="19" font-weight="650" fill="#18384b">Categories</text>
@@ -111,13 +114,18 @@
 <rect x="756" y="984" width="340" height="61" rx="12" fill="#ffffff"/>
 <text x="774" y="1021" font-size="19" font-weight="650" fill="#18384b">OnlineSettings</text>
 <rect x="1113" y="984" width="340" height="61" rx="12" fill="#ffffff"/>
-<text x="1131" y="1021" font-size="19" font-weight="650" fill="#18384b">OrderEvents *</text>
+<text x="1131" y="1021" font-size="19" font-weight="650" fill="#18384b">OrderEvents</text>
 <rect x="42" y="1059" width="340" height="61" rx="12" fill="#ffffff"/>
 <text x="60" y="1096" font-size="19" font-weight="650" fill="#18384b">PaymentSettings</text>
 <rect x="399" y="1059" width="340" height="61" rx="12" fill="#ffffff"/>
-<text x="417" y="1096" font-size="19" font-weight="650" fill="#18384b">SecurityEvents *</text>
+<text x="417" y="1096" font-size="19" font-weight="650" fill="#18384b">SecurityEvents</text>
 <rect x="756" y="1059" width="340" height="61" rx="12" fill="#ffffff"/>
-<text x="774" y="1096" font-size="19" font-weight="650" fill="#18384b">TransferReviews *</text>
-<text x="45" y="1174" font-size="18" font-weight="500" fill="#18384b">OrderEvents và TransferReviews lưu mã đơn để đối chiếu. SQL không ràng buộc hai cột OrderId này bằng khóa ngoại.</text>
-<text x="45" y="1207" font-size="17" font-weight="500" fill="#486579">Tổng số bảng không gồm __EFMigrationsHistory. Xem SoDoDatabase.md để tra cứu từng cột và quy tắc xóa.</text>
+<text x="774" y="1096" font-size="19" font-weight="650" fill="#18384b">TransferReviews</text>
+<rect x="1113" y="1059" width="340" height="61" rx="12" fill="#ffffff"/>
+<text x="1131" y="1096" font-size="19" font-weight="650" fill="#18384b">LegacyAddressZones</text>
+<rect x="42" y="1134" width="340" height="61" rx="12" fill="#ffffff"/>
+<text x="60" y="1171" font-size="19" font-weight="650" fill="#18384b">LegacyDeliverySettings</text>
+<text x="417" y="1171" font-size="17" font-weight="500" fill="#486579">Hai bảng Legacy lưu dữ liệu giao hàng cũ và không có khóa chính.</text>
+<text x="45" y="1248" font-size="18" font-weight="500" fill="#18384b">OrderEvents và TransferReviews lưu mã đơn để đối chiếu. SQL không ràng buộc hai cột OrderId này bằng khóa ngoại.</text>
+<text x="45" y="1281" font-size="17" font-weight="500" fill="#486579">Tổng số bảng không gồm __EFMigrationsHistory. Xem SoDoDatabase.md để tra cứu từng cột và quy tắc xóa.</text>
 </svg>

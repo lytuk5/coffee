@@ -13,7 +13,8 @@
 <dialog id="login-dialog" class="login-dialog" aria-labelledby="login-dialog-title"
         data-login-back="@Url.Action("Index", "Menu")" open="@standalone">
     <div class="login-dialog-heading">
-        <h2 id="login-dialog-title">@title</h2>
+        <partial name="~/Views/Account/_LockIcon.cshtml" />
+        <h2 id="login-dialog-title">@((ViewData["LoginLock"] as LoginLockNotice)?.Title ?? title)</h2>
         @if (standalone)
         {
             <a class="login-dialog-close" asp-controller="Menu" asp-action="Index" aria-label="Đóng hộp thoại">×</a>

@@ -28,6 +28,10 @@
         <input type="hidden" asp-for="QuotedLoyaltyCost" />
         <input type="hidden" asp-for="SkipLoyalty" value="@(Model.SkipLoyalty ? "true" : "false")" />
         <input type="hidden" asp-for="CheckoutToken" />
+        @if (User.IsInRole("Customer"))
+        {
+            <input type="hidden" name="checkoutScope" value="@CafeDuaHau.Services.CustomerIdentity.ViewScope(User)" />
+        }
         <div asp-validation-summary="ModelOnly" role="alert" class="admin-validation"></div>
         <h3>Thông tin giao hàng</h3>
         <div class="checkout-form-group">
@@ -45,7 +49,7 @@
         <div class="checkout-form-group">
             @if (User.IsInRole("Customer"))
             {
-                <a data-manage-addresses asp-action="Index" asp-controller="Addresses">Quản lý sổ địa chỉ</a>
+                <a data-manage-addresses asp-action="Index" asp-controller="Addresses">Địa chỉ</a>
                 @if (Model.Addresses.Count > 0)
                 {
                     <select data-address-book aria-label="Dùng địa chỉ đã lưu">
@@ -101,7 +105,7 @@
             <label asp-for="PaymentMethod"></label>
             <div class="payment-picker">
             <select asp-for="PaymentMethod" aria-describedby="transfer-help">
-                <option value="cash">@(Model.Total == 0 ? "Không cần thanh toán" : "Thanh toán khi nhận hàng (COD)")</option>
+                <option value="cash">@(Model.Total == 0 ? "Không cần thanh toán" : "Trả khi nhận hàng (COD)")</option>
                 <option value="transfer" disabled="@(!Model.TransferAvailable)">@(Model.HasQr ? "Chuyển khoản (QR)" : "Chuyển khoản ngân hàng")</option>
             </select>
             <span aria-hidden="true">Thay đổi</span>

@@ -1,0 +1,158 @@
+@model AccountDetails
+@{
+    ViewData["Title"] = "Chi tiết tài khoản";
+    var account = Model.Account;
+    var filter = Model.Filter;
+    var hasName = !string.IsNullOrWhiteSpace(account.FullName);
+    var title = hasName ? account.FullName! : account.UserName;
+    var first = (filter.OrderPage - 1) * CafeDuaHau.Services.OrderRepository.HistoryPageSize + 1;
+    var pageStart = Math.Max(1, Math.Min(filter.OrderPage - 2, Model.Pages - 4));
+    string PageUrl(int n) => Url.Action("Details", filter.HistoryRoute(account.Id, n)) + "#member-history";
+    string LocalTime(DateTime? date) => date?.AddHours(7).ToString("dd/MM/yyyy · HH:mm") ?? "Chưa ghi nhận";
+}
+<section class="od member-details" aria-labelledby="member-title">
+    <a class="od-button member-back" href="@Url.Action("Index", filter.DirectoryRoute())">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Quản lý tài khoản
+    </a>
+    <header class="member-titlebar">
+        <span class="member-avatar" aria-hidden="true">@char.ToUpperInvariant(title.FirstOrDefault())</span>
+        <div>
+            <h1 id="member-title">@title</h1>
+            <p>@(hasName ? $"Tên đăng nhập · {account.UserName}" : "Chưa cập nhật họ tên")</p>
+        </div>
+        <div class="member-badges">
+            <span class="od-pill @(account.IsLocked ? "od-Cancelled" : "od-Delivered")">@(account.IsLocked ? "Đã khóa" : "Hoạt động")</span>
+            <span class="member-connection @(Model.Online ? "connected" : "")">@(Model.Online ? "Đang trực tuyến" : "Ngoại tuyến")</span>
+        </div>
+    </header>
+    @if (account.IsLocked)
+    {
+        <div class="member-lock">
+            <strong>@(account.LockedUntilUtc.HasValue ? $"Khóa đến {LocalTime(account.LockedUntilUtc)}" : "Khóa đến khi quản trị viên mở lại")</strong>
+            <p>@(string.IsNullOrWhiteSpace(account.LockReason) ? "Chưa ghi nhận lý do khóa." : account.LockReason)</p>
+        </div>
+    }
+    <dl class="member-info od-frame">
+        <div><dt>Số điện thoại đăng ký</dt><dd>@(string.IsNullOrEmpty(account.PhoneNumber) ? "Chưa có" : account.PhoneNumber)</dd></div>
+        <div><dt>Điểm thân thiết</dt><dd>@Model.Points điểm</dd></div>
+        <div><dt>Ngày đăng ký</dt><dd>@LocalTime(account.RegisteredAtUtc)</dd></div>
+        <div><dt>Đăng nhập gần nhất</dt><dd>@LocalTime(account.LastLoginUtc)</dd></div>
+    </dl>
+    <dl class="member-summary">
+        <div><dt>Tổng số đơn</dt><dd>@account.OrderCount</dd></div>
+        <div><dt>Đã giao</dt><dd>@Model.Delivered</dd></div>
+        <div><dt>Đã hủy</dt><dd>@Model.Cancelled</dd></div>
+        <div class="member-spent"><dt>Tổng chi tiêu</dt><dd>@Money.Format(account.Spending)</dd></div>
+    </dl>
+    <div class="member-extras">
+        <section class="member-favorites od-frame">
+            <h2>Món thường mua</h2>
+            @if (Model.Favorites.Count == 0)
+            {
+                <p>Chưa có món nào từ đơn đã giao.</p>
+            }
+            else
+            {
+                <ol>
+                    @foreach (var item in Model.Favorites)
+                    {
+                        <li><span>@item.Name</span><b>@item.Quantity phần</b></li>
+                    }
+                </ol>
+            }
+            <small>Chi tiêu và món thường mua tính trên đơn đã giao, trừ đơn đã hoàn tiền.</small>
+        </section>
+        <form class="member-note od-frame" method="post" asp-action="UpdateNote"
+              asp-route-q="@filter.Q" asp-route-state="@filter.State" asp-route-sort="@filter.Sort"
+              asp-route-page="@filter.Page" asp-route-orderPage="@filter.OrderPage"
+              asp-route-from="@(filter.From?.ToString("yyyy-MM-dd"))" asp-route-to="@(filter.To?.ToString("yyyy-MM-dd"))"
+              asp-route-status="@filter.Status">
+            <input type="hidden" name="id" value="@account.Id" />
+            <input type="hidden" name="revision" value="@Model.NoteRevision" />
+            <h2><label for="member-note">Ghi chú nội bộ</label></h2>
+            <textarea id="member-note" name="staffNote" rows="3" maxlength="1000" aria-describedby="note-privacy"
+                      placeholder="Thêm lưu ý khi phục vụ khách…">@Model.StaffNote</textarea>
+            <div>
+                <small id="note-privacy">Chỉ quản trị viên xem được. Tối đa 1.000 ký tự.</small>
+                <button type="submit" class="od-button">Lưu ghi chú</button>
+            </div>
+        </form>
+    </div>
+    <section class="member-history od-frame" id="member-history" aria-labelledby="history-title">
+        <header><h2 id="history-title">Lịch sử đơn hàng</h2><small>Giờ Việt Nam (GMT+7)</small></header>
+        <form method="get" asp-action="Details" asp-route-id="@account.Id" asp-fragment="member-history">
+            <input type="hidden" name="q" value="@filter.Q" />
+            <input type="hidden" name="state" value="@filter.State" />
+            <input type="hidden" name="sort" value="@filter.Sort" />
+            <input type="hidden" name="page" value="@filter.Page" />
+            <label>Từ ngày<input type="date" name="from" value="@(filter.From?.ToString("yyyy-MM-dd"))" /></label>
+            <label>Đến ngày<input type="date" name="to" value="@(filter.To?.ToString("yyyy-MM-dd"))" /></label>
+            <label>Trạng thái
+                <select name="status">
+                    <option value="">Tất cả</option>
+                    @foreach (var status in new[] { OrderStatus.Pending, OrderStatus.Preparing, OrderStatus.Shipping, OrderStatus.Delivered, OrderStatus.Cancelled })
+                    {
+                        <option value="@status" selected="@(filter.Status == status)">@status.Label()</option>
+                    }
+                </select>
+            </label>
+            <button type="submit" class="od-button od-primary">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18l-7 9v6l-4 2v-8z"/></svg>Lọc đơn
+            </button>
+            @if (filter.From != null || filter.To != null || filter.Status != null || Model.FilterError != null)
+            {
+                <a class="member-reset" asp-action="Details" asp-route-id="@account.Id"
+                   asp-route-q="@filter.Q" asp-route-state="@filter.State" asp-route-sort="@filter.Sort"
+                   asp-route-page="@filter.Page" asp-fragment="member-history">Xóa lọc</a>
+            }
+        </form>
+        @if (Model.FilterError != null)
+        {
+            <p class="member-warning" role="alert">@Model.FilterError</p>
+        }
+        else if (Model.Orders.Count == 0)
+        {
+            <p class="member-empty" role="status">@(account.OrderCount == 0 ? "Khách hàng chưa có đơn nào." : "Không có đơn hàng phù hợp với bộ lọc.")</p>
+        }
+        else
+        {
+            <div class="member-columns" aria-hidden="true">
+                <span>Mã đơn</span><span>Ngày đặt</span><span>Trạng thái</span><span>Giá trị đơn</span>
+            </div>
+            <ul>
+                @foreach (var order in Model.Orders)
+                {
+                    var code = (order.Id.Length > 6 ? order.Id[^6..] : order.Id).ToUpperInvariant();
+                    <li>
+                        <a asp-controller="AdminOrders" asp-action="History" asp-route-id="@order.Id" asp-route-showItems="true"
+                           aria-label="Chi tiết và nhật ký đơn #@code" title="Xem chi tiết đơn hàng">#@code
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>
+                        </a>
+                        <div>
+                            <time datetime="@order.Placed.ToString("yyyy-MM-ddTHH:mm:ss")+07:00">@order.Placed.ToString("dd/MM/yyyy · HH:mm")</time>
+                            @if (order.Assisted) { <small>Quán đặt hộ</small> }
+                        </div>
+                        <span class="od-pill od-@order.Status">@order.Status.Label()</span>
+                        <strong>@Money.Format(order.Amount)@if (order.Refunded) { <small>Đã hoàn tiền</small> }</strong>
+                    </li>
+                }
+            </ul>
+            <div class="od-footer">
+                <span>Hiển thị @first–@(first + Model.Orders.Count - 1) trong @Model.Matches đơn</span>
+                @if (Model.Pages > 1)
+                {
+                    <nav aria-label="Trang đơn hàng">
+                        <a href="@(filter.OrderPage > 1 ? PageUrl(filter.OrderPage - 1) : null)" aria-label="Trang trước"
+                           aria-disabled="@(filter.OrderPage == 1 ? "true" : "false")">‹</a>
+                        @for (var n = pageStart; n <= Math.Min(Model.Pages, pageStart + 4); n++)
+                        {
+                            <a href="@PageUrl(n)" aria-current="@(n == filter.OrderPage ? "page" : null)">@n</a>
+                        }
+                        <a href="@(filter.OrderPage < Model.Pages ? PageUrl(filter.OrderPage + 1) : null)" aria-label="Trang sau"
+                           aria-disabled="@(filter.OrderPage == Model.Pages ? "true" : "false")">›</a>
+                    </nav>
+                }
+            </div>
+        }
+    </section>
+</section>

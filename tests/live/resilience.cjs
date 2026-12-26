@@ -52,7 +52,12 @@ await test('58 reconnect and check each id after reload',async()=>{
  for(let n=0;n<3;n++)ids.push(await place(p,item))
  await a.context().setOffline(false)
  await a.waitForFunction(()=>document.querySelector('[data-latest]').textContent.includes('3 đơn chờ xử lý · 1 yêu cầu hủy'))
+ // One earlier order was delivered. The Pending filter includes the cancellation,
+ // while the notification reports that request separately.
+ const counters=()=>a.locator('[data-order-count]').allTextContents()
+ assert.deepEqual(await counters(),['5 đơn','4 đơn','0 đơn','1 đơn'])
  await a.reload()
+ assert.deepEqual(await counters(),['5 đơn','4 đơn','0 đơn','1 đơn'])
  for(let id of [first,...ids])assert.equal(await a.locator('dialog#order-'+id).count(),1)
  assert.equal(await a.locator('dialog#order-'+first+' form[action*="ReviewCancellation"]').count(),1)
 })

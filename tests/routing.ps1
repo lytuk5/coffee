@@ -18,7 +18,7 @@ if ((Invoke-TestSql 'SELECT PricePerKm FROM OnlineSettings') -ne '5000') { throw
 if ((Get-Page '/Store').Content -match 'name="(UseMaps|Zones|Extras)"') { throw 'Legacy settings visible' }
 $client = $customer
 $address = 'Nguyen Binh Khiem, HCMC'
-$null = Submit '/Addresses/Save' (Get-Page '/Addresses').Content @{ address=$address; deliveryPin=$pin; primary='true' }
+$null = Submit '/Addresses/Save' (Get-Page '/Addresses').Content @{ address=$address; deliveryPin=$pin }
 $page = (Submit '/Cart/Add' $detail.Content @{ itemId=$item; size=$size; quantity=1; topping='Pearl'; buyNow='true' }).Content
 if ((Read-Field $page 'DeliveryPin') -ne $pin) { throw 'Default pin missing' }
 $fields = @{
@@ -56,6 +56,9 @@ $null = Submit '/Addresses/Save' (Get-Page '/Addresses').Content @{ address='Ben
 $far = Get-Shipping $shop 'Ben xe An Suong'
 if ($far.StatusCode -ne 400 -or ($far.Content | ConvertFrom-Json).error -notmatch '10 km') { throw 'Outside range accepted' }
 $null = Submit '/Addresses/Save' (Get-Page '/Addresses').Content @{ address='Test nearby'; deliveryPin=$shop }
+if ((Invoke-TestSql "SELECT COUNT(*) FROM SavedAddresses WHERE IsDefault=1 AND Address=N'Test nearby'") -ne '1') {
+    throw 'Latest saved address should be the default'
+}
 $near = (Get-Shipping $shop 'Test nearby').Content | ConvertFrom-Json
 if (!$near.token -or $near.fee -ne 0) { throw 'Free radius failed' }
 $fields.RouteToken = $quote.token

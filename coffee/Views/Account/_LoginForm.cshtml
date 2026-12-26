@@ -1,7 +1,28 @@
 @model LoginForm
 @inject IConfiguration Configuration
 @inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Hosting
-<div data-account-content data-title="Đăng nhập">
+@{
+    var notice = ViewData["LoginLock"] as LoginLockNotice;
+}
+<div data-account-content data-title="@(notice?.Title ?? "Đăng nhập")">
+    @if (notice != null)
+    {
+        <section class="login-lock">
+            <div class="login-lock-info" id="login-lock-info">
+                <h3>Lý do khóa</h3>
+                <p dir="auto" class="login-lock-reason">@notice.Reason</p>
+                @if (notice.UntilUtc is DateTime until)
+                {
+                    var local = until.AddHours(7);
+                    <p class="login-lock-duration">Tự động mở khóa lúc <strong><time datetime="@local.ToString("yyyy-MM-ddTHH:mm:ss")+07:00">@local.ToString("HH:mm:ss") ngày @local.ToString("dd/MM/yyyy")</time></strong> (giờ Việt Nam).</p>
+                }
+            </div>
+            <p class="login-lock-help">@(notice.UntilUtc == null
+                ? "Vui lòng liên hệ quán để được hỗ trợ mở khóa."
+                : "Bạn có thể đăng nhập lại sau thời điểm trên hoặc liên hệ quán để được hỗ trợ.")</p>
+            <a class="btn-primary" data-back-to-login asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl">Quay lại đăng nhập</a>
+        </section>
+    }
     @if (Hosting.IsDevelopment() && Configuration.GetValue<bool>("BankTransfer:Demo"))
     {
         <p>Bản Demo dùng tài khoản riêng. Nếu chưa có tài khoản khách, hãy chọn Đăng ký. Khi đăng nhập, dùng tên đăng nhập thay vì số điện thoại.</p>
@@ -11,7 +32,10 @@
         <p role="status">@message</p>
     }
     <form data-account-form method="post" asp-controller="Account" asp-action="Login" class="admin-form">
-        <div asp-validation-summary="All" class="admin-validation login-validation" role="alert"></div>
+        @if (notice == null)
+        {
+            <div asp-validation-summary="All" class="admin-validation login-validation" role="alert"></div>
+        }
         <input type="hidden" asp-for="ReturnUrl" />
         <label for="login-user-name">Tên đăng nhập</label>
         <input asp-for="UserName" id="login-user-name" autofocus autocomplete="username" maxlength="64" required />

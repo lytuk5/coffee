@@ -3,26 +3,16 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace CafeDuaHau.Models;
 
-public class OnlineSettings : IValidatableObject
+[Microsoft.AspNetCore.Mvc.ModelMetadataType(typeof(OnlineSettingsValidation))]
+public partial class OnlineSettings : IValidatableObject
 {
-    public int Id { get; set; } = 1;
-    [MaxLength(400)] public string? ShopAddress { get; set; }
-    [Range(0, 1000000)] public int PricePerKm { get; set; }
-    [Range(0, 1000)] public double FreeKm { get; set; }
-    [MaxLength(48)] public string? ShopPin { get; set; }
-    [Range(0, 2000)] public double MaxKm { get; set; }
+    public OnlineSettings() => Id = 1;
 
     public int FeeFor(int meters)
     {
         var chargeable = Math.Max(0m, meters / 1000m - (decimal)FreeKm);
         return checked((int)Math.Round(chargeable * PricePerKm, MidpointRounding.AwayFromZero));
     }
-
-    public bool Paused { get; set; }
-    public TimeOnly Opens { get; set; }
-    public TimeOnly Closes { get; set; }
-    [MaxLength(4000)] public string? Coupons { get; set; }
-    [ConcurrencyCheck] public Guid Revision { get; set; }
 
     public bool IsOpen(TimeOnly now) => !Paused && (Opens == Closes ||
         (Opens < Closes ? now >= Opens && now < Closes : now >= Opens || now < Closes));
@@ -64,4 +54,14 @@ public class OnlineSettings : IValidatableObject
         catch (FormatException) { return [new ValidationResult("Kiểm tra tên mã, mã trùng và phần trăm giảm.", [nameof(Coupons)])]; }
         return [];
     }
+}
+
+internal sealed class OnlineSettingsValidation
+{
+    [MaxLength(400)] public string? ShopAddress { get; set; }
+    [Range(0, 1000000)] public int PricePerKm { get; set; }
+    [Range(0, 1000)] public double FreeKm { get; set; }
+    [MaxLength(48)] public string? ShopPin { get; set; }
+    [Range(0, 2000)] public double MaxKm { get; set; }
+    [MaxLength(4000)] public string? Coupons { get; set; }
 }

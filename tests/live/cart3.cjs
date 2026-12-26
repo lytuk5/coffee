@@ -60,6 +60,9 @@ await test('07 stale checkout',async()=>{
  assert.equal(r.status(),200)
  assert.match(await r.text(),/Giỏ hàng đã thay đổi|Gi&#x1ECF;/)
 })
+// The second browser has finished its concurrent edits. Close it before rotating
+// the test server's ephemeral keys so only the checkout browser retries its cookie.
+await m.context().close()
 await test('59 restart after commit before client follows redirect',async()=>{
  await checkout(p,id,0)
  const data=await form(p),n=await qty(p)

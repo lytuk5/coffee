@@ -1,0 +1,146 @@
+body { background:#f7f9f9; }
+.accounts-top,.accounts-board.od { font-family:"Segoe UI",Arial,sans-serif; color:#18262d; --green:#10543f; --line:#dce3e4; }
+.accounts-top { height:70px; padding:0 clamp(16px,2.1vw,40px); display:flex; align-items:center; justify-content:space-between; gap:8px; background:white; border-bottom:1px solid var(--line); }
+.accounts-top a { display:flex; align-items:center; min-height:44px; color:inherit; font-size:20px; font-weight:650; gap:16px; text-decoration:none; }
+.accounts-top a+a { gap:8px; font-size:16px; color:var(--green); font-weight:550; }
+.accounts-top a:hover { color:#128464; }
+.accounts-top svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.7; }
+body:has(.accounts-top) .app-root { min-height:calc(100vh - 70px); padding-top:0; }
+.accounts-board.od { width:min(1220px,90.5%); margin:38px auto 90px; font-size:16px; }
+.accounts-board .od-heading h1 { font:700 clamp(27px,2.85vw,36px)/1.3 "Segoe UI",Arial,sans-serif; letter-spacing:-.8px; color:#103f31; }
+.accounts-board .od-button,.accounts-board .od-heading .od-button { min-height:44px; border-radius:9px; padding:7px 16px; color:inherit; border-color:#d2dadd; font:550 15px/1.25 "Segoe UI",Arial,sans-serif; box-shadow:0 1px 3px #172b210a; }
+.accounts-board .od-button svg { width:19px; height:19px; }
+.accounts-board .od-primary { color:white; background:var(--green); border-color:var(--green); }
+.accounts-board .od-stats { position:relative; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; margin:24px 0 25px; }
+.accounts-board .od-stats a:not(.new-this-month) { display:block; position:relative; color:#43535b; font-size:16px; font-weight:450; padding:24px 26px; background:white; border-radius:13px; border-color:var(--line); }
+.accounts-board .od-stats a:not(.new-this-month):is(:hover,[aria-current]) { color:var(--green); border-color:#68a18c; background:linear-gradient(110deg,#e1f4e9,#edf7f1); }
+.accounts-board .od-stats strong { color:#17242a; font-size:36px; line-height:1.16; margin-top:5px; font-weight:650; font-variant-numeric:tabular-nums; }
+.accounts-board .od-stats a[aria-current] strong { color:inherit; }
+.accounts-board .od-stats svg { position:absolute; right:25px; top:26px; width:24px; height:24px; stroke-width:1.7; }
+.accounts-board .od-stats a:nth-child(2) svg { color:#1c8654; }
+.accounts-board a.new-this-month { position:absolute; right:calc(66.6667% + 35px); bottom:20px; padding:5px; font-size:13px; font-weight:550; border:0; border-radius:6px; box-shadow:none; color:#126049; background:transparent; }
+.accounts-board a.new-this-month:is(:hover,[aria-current]) { background:#c9ebda; text-decoration:underline; }
+.directory-bar { display:grid; grid-template-columns:minmax(0,1fr) 186px 44px 132px; gap:16px; align-items:center; margin-bottom:24px; }
+#member-search { display:contents; }
+.member-search { position:relative; min-width:0; }
+.member-search svg { position:absolute; left:14px; top:12px; width:20px; height:20px; color:#75828a; }
+.member-search input,.directory-bar select,.access-confirm :is(select,textarea) { width:100%; min-width:0; padding:0 11px; border:1px solid #cfd8db; border-radius:9px; height:44px; color:#21322c; background:white; font:inherit; box-shadow:0 1px 4px #20393406; }
+.member-search input { padding-left:45px; }
+.member-search input::placeholder { color:#687983; }
+.directory-bar select { font-size:15px; }
+.directory-bar .od-primary { grid-column:4; grid-row:1; gap:10px; font-size:16px; }
+.member-export { grid-column:3; grid-row:1; }
+.accounts-board .member-export button { width:44px; padding:0; }
+.member-export button:disabled { opacity:.45; cursor:default; }
+.directory-active { font-size:14px; margin:-8px 0 15px; color:#566861; display:flex; gap:14px; }
+.directory-active a { text-decoration:underline; }
+.accounts-board .od-frame { background:white; border:1px solid var(--line); box-shadow:0 2px 5px #253b3407; border-radius:13px; }
+.accounts-board .od-table { font-size:16px; }
+.accounts-board .od-table :is(td,th) { padding:17px clamp(10px,1.2vw,20px); border-color:#e5e9eb; }
+.accounts-board .od-table th { padding-block:18px; background:#f9fafb; color:#182530; font-weight:600; }
+.accounts-board .od-table :is(td,th):first-child { padding-left:26px; }
+.accounts-board .od-table :is(td,th):last-child { padding-right:26px; }
+.accounts-board .od-table small { font-size:13px; color:#576771; margin-top:4px; }
+.member-name a { display:flex; align-items:center; gap:13px; }
+.member-name a:hover b { text-decoration:underline; }
+.member-name .member-initial { display:grid; place-items:center; background:#e1f2e9; border-radius:50%; width:42px; height:42px; flex:none; font-size:19px; font-weight:650; }
+.member-name a > span+span { min-width:0; max-width:210px; overflow-wrap:anywhere; }
+.accounts-board .member-name small { white-space:normal; }
+.member-phone,.member-orders { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.member-phone button { display:inline-flex; justify-content:center; align-items:center; width:30px; height:34px; background:transparent; border:none; border-radius:5px; vertical-align:middle; color:#71808a; }
+.member-phone button:hover { background:#e5f2ed; color:var(--green); }
+.accounts-board .od-state .od-pill { display:inline-flex; gap:6px; align-items:center; padding:5px 10px; font-weight:550; font-size:13px; }
+.accounts-board .od-state .od-Delivered { color:#156039; background:#e0f8eb; }
+.accounts-board .od-pill::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
+.accounts-board .od-Delivered::before { background:#24a466; }
+.accounts-board .od-table .member-online { color:#17765c; }
+.accounts-board .od-actions { width:1%; }
+.accounts-board .od-actions>div { flex-wrap:nowrap; gap:11px; justify-content:flex-start; }
+.accounts-board .od-actions .od-button { min-height:38px; padding-inline:13px; gap:6px; font-size:15px; border-color:#d2dadd; font-weight:550; }
+.accounts-board .od-actions svg { width:17px; height:17px; }
+.accounts-board .od-actions [data-operation=Lock] { color:#ad3338; border-color:#e4c3c3; }
+.accounts-board .od-actions [data-operation=Lock]:hover { background:#fff0f0; }
+.accounts-board .od-actions [data-operation=Unlock] { background:#e5f5ed; color:var(--green); }
+.accounts-board .od-footer { padding:13px 26px; border-top:1px solid #e5e9eb; margin:0; font-size:15px; color:#55636e; }
+.accounts-board .od-footer nav a { color:#23382f; border:0; box-shadow:none; background:none; min-width:32px; height:32px; padding:5px; font-size:15px; }
+.accounts-board .od-footer nav a[aria-current] { background:#edf2f3; }
+.accounts-board .od-footer nav a[aria-disabled=true] { opacity:.35; }
+.accounts-board .access-confirm { width:min(460px,92vw); margin:auto; text-align:left; overflow-wrap:anywhere; font-size:15px; line-height:1.55; padding:24px; max-height:90dvh; }
+.access-confirm h2 { font:700 22px/1.3 "Segoe UI",Arial,sans-serif; margin:0 0 12px; color:var(--green); }
+.access-confirm p { color:#455961; margin-top:8px; }
+.access-confirm label { display:grid; gap:6px; margin-top:14px; font-weight:600; }
+.access-confirm :is(select,textarea) { font-weight:400; }
+.access-confirm textarea { height:auto; padding-block:9px; resize:vertical; }
+.access-confirm .od-detail-actions { justify-content:flex-end; margin-top:22px; }
+.accounts-board .access-confirm .lock-confirm { background:#a83237; color:white; border-color:#a83237; }
+.accounts-board .access-confirm .lock-confirm:hover { background:#861f24; color:white; }
+.copy-feedback { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); margin:0; padding:12px 18px; border-radius:10px; background:#123f32; color:white; font-size:14px; z-index:100; width:max-content; max-width:90vw; }
+@media (max-width:1160px) {
+    .accounts-board.od { width:95%; }
+    .accounts-board .od-table { font-size:14px; }
+    .accounts-board .od-table :is(td,th) { padding-inline:9px; }
+    .accounts-board .od-actions .od-button { font-size:14px; padding-inline:9px; }
+    .accounts-board .od-actions>div { gap:7px; }
+}
+@media(max-width:1010px) {
+    .accounts-board.od { margin-top:25px; }
+    .accounts-board .od-stats { gap:10px; }
+    .accounts-board .od-stats a:not(.new-this-month) { padding:17px; }
+    .accounts-board .od-stats svg { right:16px; top:17px; width:21px; height:21px; }
+    .accounts-board a.new-this-month { right:calc(66.6667% + 18px); bottom:15px; font-size:12px; }
+    .directory-bar { grid-template-columns:minmax(0,1fr) 175px 44px 124px; gap:9px; }
+    .accounts-board .od-frame:not(.od-empty) { background:none; border:0; box-shadow:none; overflow:visible; }
+    .accounts-board .od-table tr { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; padding:16px; background:white; }
+    .accounts-board .od-table tr td:nth-child(n) { width:auto; padding:0; border:none; }
+    .accounts-board .member-phone { grid-area:2/1; color:var(--muted); text-align:left; }
+    .accounts-board .member-orders { grid-area:2/2; text-align:right; }
+    .accounts-board .od-table td.od-state { text-align:right; }
+    .accounts-board .od-table tr .od-actions:nth-child(n) { padding-top:12px; border-top:1px solid var(--line); }
+    .accounts-board .od-actions .od-button { padding-inline:6px; min-height:42px; }
+    .accounts-board .od-actions :is(a,button)[data-operation],.accounts-board .od-actions > div > a { flex:auto; }
+    .accounts-board .od-footer { border:0; flex-wrap:wrap; padding:12px 0; }
+}
+@media(max-width:740px) {
+    .accounts-top { height:59px; padding:0 14px; }
+    .accounts-top a { font-size:16px; gap:6px; }
+    .accounts-top a+a { font-size:14px; gap:3px; }
+    .accounts-top svg { width:18px; height:18px; }
+    .accounts-board.od { width:93%; margin-top:6px; }
+    .accounts-board .od-stats { row-gap: 6px; }
+    .accounts-board .od-heading h1 { flex:1; font-size:24px; }
+    .accounts-board .od-heading a.od-button { flex:none; font-size:13px; padding:5px 9px; min-height:38px; }
+    .accounts-board .od-stats { gap:7px; margin:10px 0; }
+    .accounts-board .od-stats a:not(.new-this-month) { font-size:14px; padding:12px 10px 30px; }
+    .accounts-board .od-stats strong { font-size:27px; margin-top:6px; }
+    .accounts-board .od-stats svg { top:auto; bottom:32px; right:9px; width:17px; height:17px; }
+    .accounts-board a.new-this-month { right:auto; left:5px; bottom:3px; font-size:11.5px; }
+    .directory-bar { grid-template-columns:minmax(0,1fr) 44px 110px; gap:9px; margin-bottom:16px; }
+    .directory-bar .member-search { grid-column:1/-1; }
+    .directory-bar select { padding:0 5px; font-size:14px; }
+    .directory-bar .member-export { grid-column:2; grid-row:2; }
+    .directory-bar .od-primary { grid-column:3; grid-row:2; padding-inline:5px; gap:5px; font-size:14px; }
+    .accounts-board .od-table tr { padding:14px; gap:8px; }
+    .accounts-board .od-actions>div { gap:6px; }
+    .accounts-board .od-footer { justify-content:center; font-size:14px; }
+    .member-name .member-initial { width:34px; height:34px; font-size:16px; }
+    .member-name a { gap:8px; }
+    .accounts-board .od-actions .od-button { font-size:13px; gap:4px; }
+    .accounts-board .access-confirm { padding:17px; }
+}
+@media(max-width:450px) {
+    .accounts-board .od-heading h1 { font-size:22px; }
+    .accounts-board .od-heading a.od-button { font-size:12px; padding-inline:7px; gap:4px; }
+    .accounts-board .od-heading svg { display:none; }
+    .accounts-board .od-stats a:not(.new-this-month) { font-size:13px; }
+    .member-search input { font-size:14px; padding-left:36px; }
+    .member-search svg { left:10px; }
+    .accounts-board .od-actions .od-button { padding-inline:5px; }
+    .accounts-board .od-actions .od-button svg { display:none; }
+}
+@media(max-width:360px) {
+    .accounts-board a.new-this-month { font-size:10px; left:2px; }
+    .accounts-top a,.accounts-top a+a { font-size:13px; }
+    .accounts-board .od-heading h1 { font-size:19px; }
+    .accounts-board .od-actions .od-button { font-size:12px; }
+    .accounts-board .od-footer nav { gap:0; }
+}

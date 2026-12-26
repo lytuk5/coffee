@@ -20,6 +20,8 @@ public sealed class AuditFilter(CafeDbContext db, ILogger<AuditFilter> log) : IA
         }
         var actor = http.User.Identity?.Name ?? "Khách";
         var action = $"{controller}.{context.RouteData.Values["action"]}";
+        if (controller == "AdminAccounts" && context.ActionArguments.TryGetValue("id", out var target) && target is Guid id)
+            action += $" ({id:N})";
         var result = await next();
         actor = http.Items["AuthenticatedActor"] as string ?? actor;
         var outcome = result.Exception != null ? "Lỗi" :

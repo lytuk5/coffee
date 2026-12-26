@@ -15,6 +15,25 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 8V3H3v12h5"/></svg>
             </button><small role="status"></small>
         </p>
+        @if (Context.Request.Query["showItems"] == "true")
+        {
+            <section class="journal-box" aria-labelledby="order-items-title">
+                <h2 id="order-items-title">Chi tiết đơn hàng</h2>
+                <p><strong>@order.CustomerName</strong> · @order.CustomerPhone</p>
+                <p>@order.DeliveryAddress</p>
+                <ul class="member-order-items">
+                    @foreach (var item in order.Items)
+                    {
+                        <li>
+                            <span>@item.Quantity × @item.Name @if (!string.IsNullOrWhiteSpace(item.Size)) { <small>(@item.Size)</small> }</span>
+                            <strong>@Money.Format((long)item.Price * item.Quantity)</strong>
+                        </li>
+                    }
+                </ul>
+                <p>Phí giao hàng · @Money.Format(order.DeliveryFee)</p>
+                <p><strong>Tổng tiền đơn · @Money.Format(order.TotalAmount)</strong></p>
+            </section>
+        }
         @if (order.Status is OrderStatus.Shipping or OrderStatus.Delivered)
         {
             <p><a asp-controller="DeliverySupport" asp-action="Index" asp-route-id="@order.Id">Điểm giao và yêu cầu hỗ trợ</a></p>
